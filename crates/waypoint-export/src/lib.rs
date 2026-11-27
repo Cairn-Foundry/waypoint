@@ -1,4 +1,456 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! stub
+//! The markdown export: a readable, one-way and deterministic copy of a project or of the workspace.
+//!
+//! Same workspace, same files, to the byte: nothing depends on the time of the export or on a hash
+//! order, so a versioned export gives clean diffs.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::Value;
+use waypoint_api::{
+    Category, ChecklistKind, Configuration, ExportResult, Milestone, Project, Ticket, TicketFilter, TicketSummary,
+};
+use waypoint_core::{Error, Result, Workspace};
+
+pub mod readable;
+
+/// What to export.
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    /// One project by key; the whole workspace (and the Inbox) when absent.
+    pub project: Option<String>,
+    /// Archived projects and milestones too.
+    pub include_archived: bool,
+}
+
+const CONFIG_FILE: &str = "waypoint.config.json";
+const INBOX_DIR: &str = "inbox";
+
+fn io(error: std::io::Error, path: &Path) -> Error {
+    Error::Storage(format!("{}: {error}", path.display()))
+}
+
+/// A YAML scalar: plain when that is unambiguous, else double-quoted (JSON escaping is valid YAML).
+fn scalar(text: &str) -> String {
+    let is_plain = !text.is_empty()
+        && text.trim() == text
+        && !text.contains(": ")
+        && !text.contains(" #")
+        && !text.ends_with(':')
+        && text
+            .chars()
+            .all(|c| !c.is_control() && !matches!(c, '"' | '\'' | '[' | ']' | '{' | '}' | ',' | '`' | '\\'))
+        && !text.starts_with(|c: char| "-?:!&*|>%@#".contains(c))
+        && !matches!(
+            text.to_ascii_lowercase().as_str(),
+            "true" | "false" | "null" | "yes" | "no" | "on" | "off" | "~"
+        )
+        && text.parse::<f64>().is_err();
+    if is_plain {
+        text.to_owned()
+    } else {
+        serde_json::to_string(text).unwrap_or_default()
+    }
+}
+
+fn value(value: &Value) -> String {
+    match value {
+        Value::String(text) => scalar(text),
+        Value::Array(items) => list(items.iter().map(self::value)),
+        Value::Null => "null".into(),
+        other => other.to_string(),
+    }
+}
+
+fn list(items: impl Iterator<Item = String>) -> String {
+    format!("[{}]", items.collect::<Vec<_>>().join(", "))
+}
+
+/// `2026-11-27T11:40:00.000Z` as `2026-11-27 11:40`.
+fn minute(time: &str) -> String {
+    match (time.get(..10), time.get(11..16)) {
+        (Some(day), Some(clock)) => format!("{day} {clock}"),
+        _ => time.to_owned(),
+    }
+}
+
+fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if c.is_alphanumeric() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let out = out.trim_end_matches('-').chars().take(60).collect::<String>();
+    if out.is_empty() { "milestone".into() } else { out }
+}
+
+fn front_matter(lines: &[(String, String)]) -> String {
+    let mut out = String::from("---\n");
+    for (key, rendered) in lines {
+        if rendered.starts_with('\n') {
+            out.push_str(&format!("{key}:{rendered}\n"));
+        } else {
+            out.push_str(&format!("{key}: {rendered}\n"));
+        }
+    }
+    out.push_str("---\n");
+    out
+}
+
+fn section(out: &mut String, title: &str, body: &str) {
+    out.push_str(&format!("\n## {title}\n\n"));
+    let body = body.trim_end();
+    if !body.is_empty() {
+        out.push_str(body);
+        out.push('\n');
+    }
+}
+
+struct Context {
+    config: Configuration,
+    actors: Vec<waypoint_api::Actor>,
+}
+
+impl Context {
+    fn status_name(&self, id: &str) -> String {
+        self.config
+            .statuses
+            .iter()
+            .find(|s| s.id == id)
+            .map_or_else(|| id.to_owned(), |s| s.name.clone())
+    }
+
+    fn type_name(&self, id: &str) -> String {
+        self.config
+            .types
+            .iter()
+            .find(|t| t.id == id)
+            .map_or_else(|| id.to_owned(), |t| t.name.clone())
+    }
+}
+
+fn render_ticket(context: &Context, ticket: &Ticket, milestones: &[Milestone]) -> String {
+    let mut lines: Vec<(String, String)> = vec![
+        ("key".into(), scalar(&ticket.key)),
+        ("title".into(), scalar(&ticket.title)),
+        ("type".into(), scalar(&context.type_name(&ticket.type_id))),
+        ("status".into(), scalar(&context.status_name(&ticket.status_id))),
+        ("category".into(), ticket.category.as_str().into()),
+        ("priority".into(), ticket.priority.as_str().into()),
+    ];
+    if let Some(milestone) = ticket
+        .milestone_id
+        .as_ref()
+        .and_then(|id| milestones.iter().find(|m| m.id == *id))
+    {
+        lines.push(("milestone".into(), scalar(&milestone.name)));
+    }
+    if let Some(repository) = &ticket.repository {
+        lines.push(("repository".into(), scalar(&repository.name)));
+    }
+    let mut labels: Vec<&str> = ticket.labels.iter().map(|l| l.name.as_str()).collect();
+    labels.sort_unstable();
+    lines.push(("labels".into(), list(labels.into_iter().map(scalar))));
+    let mut depends: Vec<&str> = ticket.depends_on.iter().map(|d| d.key.as_str()).collect();
+    depends.sort_unstable();
+    lines.push(("depends_on".into(), list(depends.into_iter().map(scalar))));
+    let mut assignees: Vec<&str> = ticket.assignees.iter().map(|a| a.handle.as_str()).collect();
+    assignees.sort_unstable();
+    if !assignees.is_empty() {
+        lines.push(("assignees".into(), list(assignees.into_iter().map(scalar))));
+    }
+    if ticket.blocked_manual {
+        lines.push(("blocked".into(), "true".into()));
+        if let Some(reason) = &ticket.blocked_reason {
+            lines.push(("blocked_reason".into(), scalar(reason)));
+        }
+    }
+    let fields = readable::field_values(&context.config.custom_fields, &ticket.custom_fields, &context.actors);
+    if !fields.is_empty() {
+        let nested: String = fields
+            .iter()
+            .map(|(key, v)| format!("\n  {key}: {}", value(v)))
+            .collect();
+        lines.push(("custom_fields".into(), nested));
+    }
+    lines.push(("created_at".into(), scalar(&ticket.created_at)));
+    lines.push(("updated_at".into(), scalar(&ticket.updated_at)));
+    if let Some(completed) = &ticket.completed_at {
+        lines.push(("completed_at".into(), scalar(completed)));
+    }
+
+    let mut out = front_matter(&lines);
+    section(&mut out, "Description", &ticket.description);
+    let checklist = |kind: ChecklistKind| -> String {
+        ticket
+            .checklist
+            .iter()
+            .filter(|item| item.kind == kind)
+            .map(|item| format!("- [{}] {}\n", if item.checked { "x" } else { " " }, item.text))
+            .collect()
+    };
+    section(&mut out, "Acceptance criteria", &checklist(ChecklistKind::Criterion));
+    section(&mut out, "Subtasks", &checklist(ChecklistKind::Subtask));
+    if !ticket.links.is_empty() {
+        let links: String = ticket
+            .links
+            .iter()
+            .map(|link| {
+                let title = if link.title.is_empty() {
+                    link.url.as_str()
+                } else {
+                    link.title.as_str()
+                };
+                format!("- [{title}]({}) ({})\n", link.url, link.kind.as_str())
+            })
+            .collect();
+        section(&mut out, "Links", &links);
+    }
+    let comments: String = ticket
+        .comments
+        .iter()
+        .map(|c| {
+            format!(
+                "### {} - {}\n\n{}\n",
+                minute(&c.created_at),
+                c.author.handle,
+                c.body.trim_end()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    section(&mut out, "Comments", &comments);
+    out
+}
+
+fn render_project(project: &Project) -> String {
+    let mut lines = vec![
+        ("key".to_owned(), scalar(&project.key)),
+        ("name".into(), scalar(&project.name)),
+        ("color".into(), scalar(&project.color)),
+    ];
+    if project.archived_at.is_some() {
+        lines.push(("archived".into(), "true".into()));
+    }
+    let mut out = front_matter(&lines);
+    section(&mut out, "Description", &project.description);
+    let mut repositories = project.repositories.clone();
+    repositories.sort_by(|a, b| a.name.cmp(&b.name));
+    let repositories: String = repositories
+        .iter()
+        .map(|r| {
+            let url = if r.remote_url.is_empty() {
+                String::new()
+            } else {
+                format!(" - {}", r.remote_url)
+            };
+            format!("- {}{url} ({})\n", r.name, r.default_branch)
+        })
+        .collect();
+    section(&mut out, "Repositories", &repositories);
+    out
+}
+
+fn render_milestone(milestone: &Milestone, tickets: &[&TicketSummary]) -> String {
+    let mut lines = vec![
+        ("name".to_owned(), scalar(&milestone.name)),
+        ("state".into(), milestone.state.as_str().into()),
+    ];
+    if let Some(start) = &milestone.start_date {
+        lines.push(("start_date".into(), scalar(start)));
+    }
+    if let Some(target) = &milestone.target_date {
+        lines.push(("target_date".into(), scalar(target)));
+    }
+    lines.push((
+        "progress".into(),
+        scalar(&format!("{}/{}", milestone.progress.done, milestone.progress.total)),
+    ));
+    let mut out = front_matter(&lines);
+    section(&mut out, "Goal", &milestone.goal);
+    let list: String = tickets
+        .iter()
+        .map(|t| {
+            let mark = if t.category == Category::Done { "x" } else { " " };
+            let note = if t.category == Category::Cancelled {
+                " (cancelled)"
+            } else {
+                ""
+            };
+            format!("- [{mark}] {} {}{note}\n", t.key, t.title)
+        })
+        .collect();
+    section(&mut out, "Tickets", &list);
+    out
+}
+
+fn all_tickets(ws: &Workspace, mut filter: TicketFilter) -> Result<Vec<TicketSummary>> {
+    let mut out = Vec::new();
+    filter.limit = Some(1000);
+    loop {
+        let page = ws.list_tickets(&filter)?;
+        out.extend(page.items);
+        match page.next_cursor {
+            Some(cursor) => filter.cursor = Some(cursor),
+            None => break,
+        }
+    }
+    Ok(out)
+}
+
+fn number_of(key: &str) -> u32 {
+    key.rsplit_once('-').and_then(|(_, n)| n.parse().ok()).unwrap_or(0)
+}
+
+fn by_number(tickets: &mut [TicketSummary]) {
+    tickets.sort_by_key(|t| number_of(&t.key));
+}
+
+/// Every file of the export, by path relative to the export folder.
+pub fn render(ws: &Workspace, options: &Options) -> Result<BTreeMap<String, String>> {
+    let context = Context {
+        config: ws.configuration()?,
+        actors: ws.actors()?,
+    };
+    let mut files = BTreeMap::new();
+    let config = serde_json::to_string_pretty(&ws.export_config()?).map_err(|e| Error::Storage(e.to_string()))?;
+    files.insert(CONFIG_FILE.to_owned(), format!("{config}\n"));
+
+    let projects: Vec<Project> = match &options.project {
+        Some(key) => vec![ws.get_project(key)?.project],
+        None => ws.list_projects(options.include_archived)?,
+    };
+    for project in projects {
+        let detail = ws.get_project(&project.key)?;
+        let key = project.key.clone();
+        files.insert(format!("{key}/project.md"), render_project(&detail.project));
+        let mut tickets = all_tickets(
+            ws,
+            TicketFilter {
+                project: Some(key.clone()),
+                ..TicketFilter::default()
+            },
+        )?;
+        by_number(&mut tickets);
+        let milestones: Vec<&Milestone> = detail
+            .milestones
+            .iter()
+            .filter(|m| options.include_archived || m.archived_at.is_none())
+            .collect();
+        for (index, milestone) in milestones.iter().enumerate() {
+            let mine: Vec<&TicketSummary> = tickets
+                .iter()
+                .filter(|t| t.milestone_id.as_deref() == Some(milestone.id.as_str()))
+                .collect();
+            files.insert(
+                format!("{key}/milestones/{:02}-{}.md", index + 1, slug(&milestone.name)),
+                render_milestone(milestone, &mine),
+            );
+        }
+        for summary in &tickets {
+            let ticket = ws.get_ticket(&summary.key)?;
+            files.insert(
+                format!("{key}/tickets/{}.md", ticket.key),
+                render_ticket(&context, &ticket, &detail.milestones),
+            );
+        }
+    }
+    if options.project.is_none() {
+        let mut inbox = all_tickets(
+            ws,
+            TicketFilter {
+                without_project: Some(true),
+                ..TicketFilter::default()
+            },
+        )?;
+        by_number(&mut inbox);
+        for summary in inbox {
+            let ticket = ws.get_ticket(&summary.key)?;
+            files.insert(
+                format!("{INBOX_DIR}/{}.md", ticket.key),
+                render_ticket(&context, &ticket, &[]),
+            );
+        }
+    }
+    Ok(files)
+}
+
+/// Removes what an earlier export wrote, so a deleted ticket does not linger. A folder that holds
+/// anything else than an export is refused rather than emptied.
+fn clear_previous(dir: &Path) -> Result<()> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Ok(());
+    };
+    let entries: Vec<PathBuf> = entries.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+    if entries.is_empty() {
+        return Ok(());
+    }
+    if !dir.join(CONFIG_FILE).is_file() {
+        return Err(Error::Conflict(format!(
+            "{} is not empty and holds no earlier export: pick an empty folder",
+            dir.display()
+        )));
+    }
+    for path in entries {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let is_export = name == CONFIG_FILE || name == INBOX_DIR || path.join("project.md").is_file();
+        if !is_export {
+            continue;
+        }
+        if path.is_dir() {
+            std::fs::remove_dir_all(&path).map_err(|e| io(e, &path))?;
+        } else {
+            std::fs::remove_file(&path).map_err(|e| io(e, &path))?;
+        }
+    }
+    Ok(())
+}
+
+/// Writes the export into `dir`, which is created if needed.
+pub fn export(ws: &Workspace, dir: &Path, options: &Options) -> Result<ExportResult> {
+    let files = render(ws, options)?;
+    clear_previous(dir)?;
+    for (relative, content) in &files {
+        let path = dir.join(relative);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| io(e, parent))?;
+        }
+        std::fs::write(&path, content).map_err(|e| io(e, &path))?;
+    }
+    Ok(ExportResult {
+        directory: dir.to_string_lossy().into_owned(),
+        files: files.len() as u32,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quotes_only_ambiguous_scalars() {
+        assert_eq!(scalar("Order queue"), "Order queue");
+        assert_eq!(scalar("Fix: crash"), "\"Fix: crash\"");
+        assert_eq!(scalar("true"), "\"true\"");
+        assert_eq!(scalar("12"), "\"12\"");
+        assert_eq!(scalar("- dash"), "\"- dash\"");
+        assert_eq!(scalar("Prêt"), "Prêt");
+        assert_eq!(scalar(""), "\"\"");
+    }
+
+    #[test]
+    fn slugs_milestone_names() {
+        assert_eq!(slug("MVP cuisine"), "mvp-cuisine");
+        assert_eq!(slug("Éditions du jour!"), "éditions-du-jour");
+        assert_eq!(slug("***"), "milestone");
+    }
+}
