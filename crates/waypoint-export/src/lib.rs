@@ -19,7 +19,7 @@ pub mod readable;
 
 /// What to export.
 #[derive(Debug, Clone, Default)]
-pub struct Options {
+pub struct ExportOptions {
     /// One project by key; the whole workspace (and the Inbox) when absent.
     pub project: Option<String>,
     /// Archived projects and milestones too.
@@ -313,7 +313,7 @@ fn by_number(tickets: &mut [TicketSummary]) {
 }
 
 /// Every file of the export, by path relative to the export folder.
-pub fn render(ws: &Workspace, options: &Options) -> Result<BTreeMap<String, String>> {
+pub fn render(ws: &Workspace, options: &ExportOptions) -> Result<BTreeMap<String, String>> {
     let context = Context {
         config: ws.configuration()?,
         actors: ws.actors()?,
@@ -415,9 +415,13 @@ fn clear_previous(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Writes the export into `dir`, which is created if needed.
-pub fn export(ws: &Workspace, dir: &Path, options: &Options) -> Result<ExportResult> {
+/// The folder an export goes to, inside the folder the person picked.
+pub const EXPORT_DIR: &str = "waypoint-export";
+
+/// Writes the export into `<out_dir>/waypoint-export/`, created if needed.
+pub fn export(ws: &Workspace, out_dir: &Path, options: &ExportOptions) -> Result<ExportResult> {
     let files = render(ws, options)?;
+    let dir = &out_dir.join(EXPORT_DIR);
     clear_previous(dir)?;
     for (relative, content) in &files {
         let path = dir.join(relative);

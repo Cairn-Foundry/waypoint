@@ -17,7 +17,7 @@ use waypoint_api::{
     NewSelectOption, NewTicket,
 };
 use waypoint_core::Workspace;
-use waypoint_export::{Options, export, render};
+use waypoint_export::{ExportOptions, export, render};
 use waypoint_store_sqlite::SqliteStore;
 
 fn ticket(title: &str) -> NewTicket {
@@ -194,7 +194,7 @@ fn read_tree(dir: &Path) -> BTreeMap<String, String> {
 #[test]
 fn the_export_matches_the_golden_files() {
     let ws = fixture();
-    let mut files = render(&ws, &Options::default()).expect("render");
+    let mut files = render(&ws, &ExportOptions::default()).expect("render");
     // The configuration carries random ids: checked for shape, not compared.
     let config: serde_json::Value =
         serde_json::from_str(&files.remove("waypoint.config.json").expect("config")).expect("json");
@@ -228,30 +228,33 @@ fn the_export_matches_the_golden_files() {
 fn two_exports_are_identical_and_a_rerun_cleans_up() {
     let ws = fixture();
     let dir = tempfile::tempdir().expect("dir");
-    let options = Options {
+    let options = ExportOptions {
         include_archived: true,
-        ..Options::default()
+        ..ExportOptions::default()
     };
     let first = export(&ws, dir.path(), &options).expect("export");
-    let before = read_tree(dir.path());
+    let root = dir.path().join(waypoint_export::EXPORT_DIR);
+    let before = read_tree(&root);
     assert!(before.contains_key("OLD/project.md"));
     let second = export(&ws, dir.path(), &options).expect("again");
     assert_eq!(first.files, second.files);
-    assert_eq!(before, read_tree(dir.path()));
+    assert_eq!(before, read_tree(&root));
     // A ticket deleted between two exports leaves the folder too.
     let me = ws.human_ctx().expect("human");
     ws.delete_ticket(&me, "DEMO-2").expect("delete");
     export(&ws, dir.path(), &options).expect("third");
-    assert!(!read_tree(dir.path()).contains_key("DEMO/tickets/DEMO-2.md"));
+    assert!(!read_tree(&root).contains_key("DEMO/tickets/DEMO-2.md"));
 }
 
 #[test]
 fn refuses_a_folder_that_is_not_an_export() {
     let ws = fixture();
     let dir = tempfile::tempdir().expect("dir");
-    std::fs::write(dir.path().join("notes.txt"), "keep me").expect("write");
-    assert!(export(&ws, dir.path(), &Options::default()).is_err());
-    assert!(dir.path().join("notes.txt").exists());
+    let root = dir.path().join(waypoint_export::EXPORT_DIR);
+    std::fs::create_dir_all(&root).expect("mkdir");
+    std::fs::write(root.join("notes.txt"), "keep me").expect("write");
+    assert!(export(&ws, dir.path(), &ExportOptions::default()).is_err());
+    assert!(root.join("notes.txt").exists());
 }
 
 #[test]
@@ -259,7 +262,7 @@ fn exports_one_project_without_the_inbox() {
     let ws = fixture();
     let files = render(
         &ws,
-        &Options {
+        &ExportOptions {
             project: Some("DEMO".into()),
             include_archived: false,
         },
