@@ -1,0 +1,55 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/waypoint-api",
+  "crates/waypoint-core",
+  "crates/waypoint-store-sqlite",
+  "crates/waypoint-export",
+  "crates/waypoint-mcp",
+  "crates/waypoint-cli",
+]
+# The desktop shell needs the system webview libraries: it is built on request, not by default.
+default-members = [
+  "crates/waypoint-api",
+  "crates/waypoint-core",
+  "crates/waypoint-store-sqlite",
+  "crates/waypoint-export",
+  "crates/waypoint-mcp",
+  "crates/waypoint-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "AGPL-3.0-or-later"
+authors = ["Benjamin Bonneton"]
+repository = "https://github.com/Cairn-Foundry/waypoint"
+publish = false
+
+[workspace.lints.rust]
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+waypoint-api = { path = "crates/waypoint-api" }
+waypoint-core = { path = "crates/waypoint-core" }
+waypoint-store-sqlite = { path = "crates/waypoint-store-sqlite" }
+waypoint-export = { path = "crates/waypoint-export" }
+waypoint-mcp = { path = "crates/waypoint-mcp" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+schemars = "1.2"
+ts-rs = { version = "12", features = ["serde-json-impl"] }
+uuid = { version = "1", features = ["v7"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+rusqlite = { version = "0.43", features = ["bundled", "fallible_uint"] }
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"

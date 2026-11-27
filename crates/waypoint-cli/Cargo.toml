@@ -1,0 +1,23 @@
+[package]
+name = "waypoint-cli"
+description = "Waypoint, by Cairn Foundry - the waypoint binary: mcp, export, backup, doctor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+waypoint-api.workspace = true
+waypoint-core.workspace = true
+waypoint-store-sqlite.workspace = true
+waypoint-export.workspace = true
+waypoint-mcp.workspace = true
+serde_json.workspace = true
+[[bin]]
+name = "waypoint"
+path = "src/main.rs"

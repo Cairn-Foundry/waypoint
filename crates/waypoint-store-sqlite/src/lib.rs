@@ -1,0 +1,213 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The SQLite implementation of the core's `Store`: one file per workspace, WAL, shared by the
+//! application, the MCP server and the CLI.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+use waypoint_core::{Error, Result, Store, Tx};
+
+pub mod backup;
+pub mod paths;
+mod schema;
+mod tx;
+
+use tx::SqliteTx;
+
+const READERS: usize = 4;
+
+pub(crate) fn storage(error: rusqlite::Error) -> Error {
+    match &error {
+        rusqlite::Error::SqliteFailure(code, _) if code.code == rusqlite::ErrorCode::DatabaseBusy => {
+            Error::Conflict("the workspace is busy, try again".into())
+        }
+        rusqlite::Error::SqliteFailure(code, _) if code.code == rusqlite::ErrorCode::ConstraintViolation => {
+            Error::Conflict(format!("constraint violated: {error}"))
+        }
+        _ => Error::Storage(error.to_string()),
+    }
+}
+
+pub struct SqliteStore {
+    writer: Mutex<Connection>,
+    readers: Vec<Mutex<Connection>>,
+    next_reader: AtomicUsize,
+    /// A connection that never writes, so its `data_version` moves on every commit of another connection.
+    watcher: Mutex<Connection>,
+    path: Option<PathBuf>,
+}
+
+fn configure(connection: &Connection) -> Result<()> {
+    connection.busy_timeout(Duration::from_secs(5)).map_err(storage)?;
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;")
+        .map_err(storage)
+}
+
+fn migrate(connection: &mut Connection) -> Result<()> {
+    // The write lock serializes two processes that open a new file at the same time.
+    let tx = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(storage)?;
+    let version: usize = tx
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(storage)?;
+    if version > schema::MIGRATIONS.len() {
+        return Err(Error::Conflict(format!(
+            "this workspace was written by a newer Waypoint (schema {version}); update the application"
+        )));
+    }
+    for (index, migration) in schema::MIGRATIONS.iter().enumerate().skip(version) {
+        tx.execute_batch(migration).map_err(storage)?;
+        tx.execute_batch(&format!("PRAGMA user_version = {}", index + 1))
+            .map_err(storage)?;
+    }
+    tx.commit().map_err(storage)
+}
+
+impl SqliteStore {
+    /// Opens (and creates or migrates) the workspace file at `path`.
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| Error::Storage(format!("cannot create {}: {e}", parent.display())))?;
+        }
+        let mut writer = Connection::open(path).map_err(storage)?;
+        writer.execute_batch("PRAGMA journal_mode = WAL;").map_err(storage)?;
+        configure(&writer)?;
+        migrate(&mut writer)?;
+        restrict_permissions(path);
+        let open_reader = || -> Result<Connection> {
+            let connection = Connection::open_with_flags(
+                path,
+                OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )
+            .map_err(storage)?;
+            configure(&connection)?;
+            Ok(connection)
+        };
+        let readers = (0..READERS)
+            .map(|_| open_reader().map(Mutex::new))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(SqliteStore {
+            writer: Mutex::new(writer),
+            readers,
+            next_reader: AtomicUsize::new(0),
+            watcher: Mutex::new(open_reader()?),
+            path: Some(path.to_owned()),
+        })
+    }
+
+    /// A private in-memory workspace, for tests.
+    pub fn in_memory() -> Result<Self> {
+        let mut writer = Connection::open_in_memory().map_err(storage)?;
+        configure(&writer)?;
+        migrate(&mut writer)?;
+        Ok(SqliteStore {
+            writer: Mutex::new(writer),
+            readers: Vec::new(),
+            next_reader: AtomicUsize::new(0),
+            watcher: Mutex::new(Connection::open_in_memory().map_err(storage)?),
+            path: None,
+        })
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    /// Copies the whole workspace into `target` with `VACUUM INTO`: a consistent snapshot, even while in use.
+    pub fn snapshot_to(&self, target: &Path) -> Result<()> {
+        let connection = self
+            .writer
+            .lock()
+            .map_err(|_| Error::Storage("poisoned connection".into()))?;
+        connection
+            .execute("VACUUM INTO ?1", [target.to_string_lossy()])
+            .map_err(storage)?;
+        restrict_permissions(target);
+        Ok(())
+    }
+
+    /// Runs `PRAGMA integrity_check` and returns the problems found (empty when healthy).
+    pub fn integrity_check(&self) -> Result<Vec<String>> {
+        let connection = self
+            .writer
+            .lock()
+            .map_err(|_| Error::Storage("poisoned connection".into()))?;
+        let mut statement = connection.prepare("PRAGMA integrity_check").map_err(storage)?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(storage)?;
+        let problems: Vec<String> = rows.collect::<rusqlite::Result<_>>().map_err(storage)?;
+        Ok(problems.into_iter().filter(|p| p != "ok").collect())
+    }
+
+    pub fn schema_version(&self) -> Result<usize> {
+        let connection = self
+            .writer
+            .lock()
+            .map_err(|_| Error::Storage("poisoned connection".into()))?;
+        connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .map_err(storage)
+    }
+}
+
+/// The workspace holds what the person types: only its owner may read the file.
+fn restrict_permissions(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
+impl Store for SqliteStore {
+    fn read(&self, work: &mut dyn FnMut(&dyn Tx) -> Result<()>) -> Result<()> {
+        let slot = if self.readers.is_empty() {
+            &self.writer
+        } else {
+            &self.readers[self.next_reader.fetch_add(1, Ordering::Relaxed) % self.readers.len()]
+        };
+        let mut connection = slot.lock().map_err(|_| Error::Storage("poisoned connection".into()))?;
+        // A deferred transaction gives the whole read one consistent snapshot.
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(storage)?;
+        work(&SqliteTx { conn: &tx })?;
+        tx.commit().map_err(storage)
+    }
+
+    fn write(&self, work: &mut dyn FnMut(&mut dyn Tx) -> Result<()>) -> Result<()> {
+        let mut connection = self
+            .writer
+            .lock()
+            .map_err(|_| Error::Storage("poisoned connection".into()))?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage)?;
+        work(&mut SqliteTx { conn: &tx })?;
+        tx.commit().map_err(storage)
+    }
+
+    fn data_version(&self) -> Result<i64> {
+        let connection = self
+            .watcher
+            .lock()
+            .map_err(|_| Error::Storage("poisoned connection".into()))?;
+        connection
+            .query_row("PRAGMA data_version", [], |row| row.get(0))
+            .map_err(storage)
+    }
+}
+
+#[cfg(test)]
+mod tests;

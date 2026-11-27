@@ -1,0 +1,77 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Actors: the local human and every MCP client, recorded on first contact.
+
+use waypoint_api::{Actor, ActorKind};
+
+use super::config::handle_from;
+use crate::rules::NAME_MAX;
+use crate::{ActorCtx, Error, Result, Workspace, new_id};
+
+impl Workspace {
+    pub fn actors(&self) -> Result<Vec<Actor>> {
+        self.read(|tx| tx.actors())
+    }
+
+    /// The context of the local human, created by [`Workspace::initialize`].
+    pub fn human_ctx(&self) -> Result<ActorCtx> {
+        let human = self
+            .read(|tx| tx.actors())?
+            .into_iter()
+            .find(|actor| actor.kind == ActorKind::Human);
+        human
+            .map(|actor| ActorCtx {
+                actor_id: actor.id,
+                kind: ActorKind::Human,
+            })
+            .ok_or_else(|| Error::Conflict("the workspace is not initialized".into()))
+    }
+
+    /// The agent actor of an MCP client, by its name; created the first time the name is seen.
+    pub fn ensure_agent(&self, name: &str) -> Result<ActorCtx> {
+        let handle = handle_from(name);
+        let display_name: String = name.trim().chars().take(NAME_MAX).collect();
+        self.write(|tx| {
+            let actors = tx.actors()?;
+            if let Some(actor) = actors.iter().find(|actor| actor.handle == handle) {
+                return Ok(ActorCtx {
+                    actor_id: actor.id.clone(),
+                    kind: actor.kind,
+                });
+            }
+            let actor = Actor {
+                id: new_id(),
+                kind: ActorKind::Agent,
+                handle: handle.clone(),
+                display_name: if display_name.is_empty() {
+                    handle.clone()
+                } else {
+                    display_name.clone()
+                },
+                created_at: self.now(),
+            };
+            tx.insert_actor(&actor)?;
+            Ok(ActorCtx {
+                actor_id: actor.id,
+                kind: ActorKind::Agent,
+            })
+        })
+    }
+
+    /// Renames an actor; the handle follows the name for the local human only if asked.
+    pub fn rename_actor(&self, ctx: &ActorCtx, id: &str, display_name: &str) -> Result<Actor> {
+        super::require_human(ctx, "rename an actor")?;
+        let display_name = super::clean_text("display_name", display_name, NAME_MAX, true)?;
+        self.write(|tx| {
+            let mut actor = tx
+                .actors()?
+                .into_iter()
+                .find(|actor| actor.id == id)
+                .ok_or_else(|| Error::not_found(format!("actor `{id}`")))?;
+            actor.display_name = display_name;
+            tx.insert_actor(&actor)?;
+            Ok(actor)
+        })
+    }
+}

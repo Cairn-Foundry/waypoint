@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+.playwright-mcp/
+target/
+apps/desktop/src-tauri/gen/
+.cargo/
+.pnpm-store/
+.claude/worktrees/
+.claude/agent-memory/
+*.db
+*.db-wal
+*.db-shm

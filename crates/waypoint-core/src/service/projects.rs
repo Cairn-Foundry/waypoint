@@ -1,0 +1,298 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Projects and their repositories. A project overrides almost nothing of the global configuration.
+
+use serde_json::json;
+use waypoint_api::{NewProject, NewRepository, Project, ProjectPatch, Repository, RepositoryPatch};
+
+use super::{Entity, clean_text, find_project, require_human};
+use crate::rules::{NAME_MAX, TEXT_MAX, is_valid_color, is_valid_project_key, ticket_key};
+use crate::store::{ProjectRow, TicketQuery, Tx};
+use crate::{ActorCtx, Error, Issues, Result, Workspace, new_id};
+
+const PROJECT_COLORS: [&str; 8] = [
+    "#0EA5E9", "#E11D48", "#8B5CF6", "#059669", "#F59E0B", "#18181B", "#DB2777", "#2563EB",
+];
+
+fn check_repository(input: &NewRepository, issues: &mut Issues, prefix: &str) {
+    issues.check(
+        !input.name.trim().is_empty() && input.name.len() <= NAME_MAX,
+        format!("{prefix}name"),
+        "required, 80 characters at most",
+    );
+    issues.check(
+        input.remote_url.len() <= 2048,
+        format!("{prefix}remote_url"),
+        "too long",
+    );
+    if let Some(path) = &input.local_path {
+        issues.check(path.len() <= 4096, format!("{prefix}local_path"), "too long");
+    }
+}
+
+fn repository_from(project_id: &str, input: NewRepository) -> Repository {
+    Repository {
+        id: new_id(),
+        project_id: project_id.to_owned(),
+        name: input.name.trim().to_owned(),
+        remote_url: input.remote_url.trim().to_owned(),
+        local_path: input.local_path.map(|p| p.trim().to_owned()).filter(|p| !p.is_empty()),
+        default_branch: input
+            .default_branch
+            .map(|b| b.trim().to_owned())
+            .filter(|b| !b.is_empty())
+            .unwrap_or_else(|| "main".into()),
+    }
+}
+
+impl Workspace {
+    pub fn create_project(&self, ctx: &ActorCtx, input: NewProject) -> Result<Project> {
+        let key = input.key.trim().to_ascii_uppercase();
+        let mut issues = Issues::default();
+        issues.check(is_valid_project_key(&key), "key", "2 to 6 capital letters");
+        issues.check(
+            !input.name.trim().is_empty() && input.name.trim().chars().count() <= NAME_MAX,
+            "name",
+            "required, 80 characters at most",
+        );
+        if let Some(color) = &input.color {
+            issues.check(is_valid_color(color), "color", "expected a color #RRGGBB");
+        }
+        for (index, repository) in input.repositories.iter().flatten().enumerate() {
+            check_repository(repository, &mut issues, &format!("repositories[{index}]."));
+        }
+        issues.finish()?;
+        let description = clean_text(
+            "description",
+            input.description.as_deref().unwrap_or(""),
+            TEXT_MAX,
+            false,
+        )?;
+        let id = self.write(|tx| {
+            let projects = tx.projects()?;
+            if projects.iter().any(|p| p.key == key) {
+                return Err(Error::invalid("key", format!("the key {key} is taken")));
+            }
+            let project = ProjectRow {
+                id: new_id(),
+                key: key.clone(),
+                name: input.name.trim().to_owned(),
+                description: description.clone(),
+                color: input
+                    .color
+                    .map(|c| c.to_uppercase())
+                    .unwrap_or_else(|| PROJECT_COLORS[projects.len() % PROJECT_COLORS.len()].into()),
+                icon: input.icon.unwrap_or_else(|| "folder".into()),
+                default_type_id: None,
+                is_favorite: false,
+                ticket_seq: 0,
+                archived_at: None,
+                created_at: self.now(),
+            };
+            tx.upsert_project(&project)?;
+            for repository in input.repositories.into_iter().flatten() {
+                tx.upsert_repository(&repository_from(&project.id, repository))?;
+            }
+            self.log(
+                tx,
+                ctx,
+                Entity::project(&project),
+                "project.created",
+                json!({ "key": project.key, "name": project.name }),
+            )?;
+            Ok(project.id)
+        })?;
+        self.project_view(&id)
+    }
+
+    pub fn update_project(&self, ctx: &ActorCtx, key: &str, patch: ProjectPatch) -> Result<Project> {
+        let id = self.write(|tx| {
+            let mut project = find_project(tx, key)?;
+            let mut changes = serde_json::Map::new();
+            if let Some(new_key) = patch
+                .key
+                .map(|k| k.trim().to_ascii_uppercase())
+                .filter(|k| *k != project.key)
+            {
+                require_human(ctx, "change a project key")?;
+                if !is_valid_project_key(&new_key) {
+                    return Err(Error::invalid("key", "2 to 6 capital letters"));
+                }
+                if tx.projects()?.iter().any(|p| p.key == new_key) {
+                    return Err(Error::invalid("key", format!("the key {new_key} is taken")));
+                }
+                // Old keys keep resolving: every ticket gets an alias under the former project key.
+                let query = TicketQuery {
+                    project_id: Some(project.id.clone()),
+                    include_deleted: true,
+                    ..Default::default()
+                };
+                for row in tx.list_tickets(&query)? {
+                    tx.insert_alias(&ticket_key(Some(&project.key), row.ticket.number), &row.ticket.id)?;
+                }
+                changes.insert("key".into(), json!({ "from": project.key, "to": new_key }));
+                project.key = new_key;
+            }
+            if let Some(name) = patch.name {
+                project.name = clean_text("name", &name, NAME_MAX, true)?;
+                changes.insert("name".into(), json!(project.name));
+            }
+            if let Some(description) = patch.description {
+                project.description = clean_text("description", &description, TEXT_MAX, false)?;
+                changes.insert("description".into(), json!(true));
+            }
+            if let Some(color) = patch.color {
+                if !is_valid_color(&color) {
+                    return Err(Error::invalid("color", "expected a color #RRGGBB"));
+                }
+                project.color = color.to_uppercase();
+            }
+            if let Some(icon) = patch.icon {
+                project.icon = clean_text("icon", &icon, 40, true)?;
+            }
+            if let Some(default_type) = patch.default_type_id {
+                project.default_type_id = match default_type {
+                    Some(wanted) => Some(crate::Loaded::load(tx)?.resolve_type(&wanted)?.id.clone()),
+                    None => None,
+                };
+            }
+            if let Some(is_favorite) = patch.is_favorite {
+                project.is_favorite = is_favorite;
+            }
+            tx.upsert_project(&project)?;
+            self.log(
+                tx,
+                ctx,
+                Entity::project(&project),
+                "project.updated",
+                serde_json::Value::Object(changes),
+            )?;
+            Ok(project.id)
+        })?;
+        self.project_view(&id)
+    }
+
+    pub fn archive_project(&self, ctx: &ActorCtx, key: &str, archived: bool) -> Result<Project> {
+        require_human(ctx, "archive a project")?;
+        let id = self.write(|tx| {
+            let mut project = find_project(tx, key)?;
+            project.archived_at = if archived {
+                project.archived_at.or_else(|| Some(self.now()))
+            } else {
+                None
+            };
+            tx.upsert_project(&project)?;
+            self.log(
+                tx,
+                ctx,
+                Entity::project(&project),
+                if archived {
+                    "project.archived"
+                } else {
+                    "project.restored"
+                },
+                json!({}),
+            )?;
+            Ok(project.id)
+        })?;
+        self.project_view(&id)
+    }
+
+    pub fn add_repository(&self, ctx: &ActorCtx, project: &str, input: NewRepository) -> Result<Repository> {
+        let mut issues = Issues::default();
+        check_repository(&input, &mut issues, "");
+        issues.finish()?;
+        self.write(|tx| {
+            let project = find_project(tx, project)?;
+            if tx
+                .repositories()?
+                .iter()
+                .any(|r| r.project_id == project.id && r.name.eq_ignore_ascii_case(input.name.trim()))
+            {
+                return Err(Error::invalid(
+                    "name",
+                    "the project already has a repository with this name",
+                ));
+            }
+            let repository = repository_from(&project.id, input);
+            tx.upsert_repository(&repository)?;
+            self.log(
+                tx,
+                ctx,
+                Entity::project(&project),
+                "repository.added",
+                json!({ "name": repository.name }),
+            )?;
+            Ok(repository)
+        })
+    }
+
+    pub fn update_repository(&self, ctx: &ActorCtx, id: &str, patch: RepositoryPatch) -> Result<Repository> {
+        self.write(|tx| {
+            let mut repository = tx
+                .repositories()?
+                .into_iter()
+                .find(|r| r.id == id)
+                .ok_or_else(|| Error::not_found(format!("repository `{id}`")))?;
+            if let Some(name) = patch.name {
+                repository.name = clean_text("name", &name, NAME_MAX, true)?;
+            }
+            if let Some(url) = patch.remote_url {
+                repository.remote_url = clean_text("remote_url", &url, 2048, false)?;
+            }
+            if let Some(path) = patch.local_path {
+                repository.local_path = path.map(|p| p.trim().to_owned()).filter(|p| !p.is_empty());
+            }
+            if let Some(branch) = patch.default_branch {
+                repository.default_branch = clean_text("default_branch", &branch, 200, true)?;
+            }
+            tx.upsert_repository(&repository)?;
+            let project = find_project(tx, &repository.project_id)?;
+            self.log(
+                tx,
+                ctx,
+                Entity::project(&project),
+                "repository.updated",
+                json!({ "name": repository.name }),
+            )?;
+            Ok(repository)
+        })
+    }
+
+    /// Removes a repository; the tickets that targeted it lose their target.
+    pub fn remove_repository(&self, ctx: &ActorCtx, id: &str) -> Result<()> {
+        require_human(ctx, "remove a repository")?;
+        self.write(|tx| {
+            let repository = tx
+                .repositories()?
+                .into_iter()
+                .find(|r| r.id == id)
+                .ok_or_else(|| Error::not_found(format!("repository `{id}`")))?;
+            let query = TicketQuery {
+                repository_id: Some(id.to_owned()),
+                include_deleted: true,
+                ..Default::default()
+            };
+            for row in tx.list_tickets(&query)? {
+                let mut ticket = row.ticket;
+                ticket.repository_id = None;
+                tx.update_ticket(&ticket)?;
+            }
+            tx.delete_repository(id)?;
+            let project = find_project(tx, &repository.project_id)?;
+            self.log(
+                tx,
+                ctx,
+                Entity::project(&project),
+                "repository.removed",
+                json!({ "name": repository.name }),
+            )?;
+            Ok(())
+        })
+    }
+}
+
+pub(crate) fn project_has_repositories(tx: &dyn Tx, project_id: &str) -> Result<bool> {
+    Ok(tx.repositories()?.iter().any(|r| r.project_id == project_id))
+}
