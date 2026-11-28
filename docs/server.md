@@ -84,9 +84,15 @@ claude mcp add waypoint-team -- waypoint mcp --profile team
 ```
 
 The desktop application opens the same workspace: **Servers...** in the menu at the bottom of the
-navigation adds a profile (a name, the address, a token) and switches to it. Profiles live in
+navigation adds a profile (a name, the address, your handle and password) and switches to it: the
+application signs in once and keeps the session, never the password. Profiles live in
 `profiles.json` next to the local workspace (readable by its owner only), shared with the command
-line; the application keeps the token in its shell and the page never sees it.
+line; the session stays in the shell and the page never sees it.
+
+A personal access token opens `/mcp` only: the rest of the API (`/api/rpc`, the tokens themselves)
+needs a signed-in session, so a leaked agent token can neither delete nor change the configuration.
+Every member has the same rights on the workspace; the admin flag marks who manages the server and
+restricts nothing yet.
 
 The client acts as the member who owns the token: its changes show under that member in the
 activity. A client that speaks MCP over HTTP can use `https://waypoint.example.com/mcp` directly with

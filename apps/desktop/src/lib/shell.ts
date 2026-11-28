@@ -39,8 +39,9 @@ export interface ProfileInfo {
 
 export const profiles = {
   list: () => invoke<ProfileInfo[]>('list_profiles'),
-  /** The shell checks the token against the server before it keeps the profile. */
-  add: (name: string, url: string, token: string) => invoke<ProfileInfo>('add_profile', { name, url, token }),
+  /** The shell signs in once and keeps the session; the password is never stored. */
+  add: (name: string, url: string, handle: string, password: string) =>
+    invoke<ProfileInfo>('add_profile', { name, url, handle, password }),
   remove: (name: string) => invoke<void>('remove_profile', { name }),
 };
 

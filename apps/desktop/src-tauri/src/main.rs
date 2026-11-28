@@ -82,8 +82,13 @@ async fn list_profiles() -> Result<Vec<remote::ProfileInfo>, ErrorBody> {
 }
 
 #[tauri::command]
-async fn add_profile(name: String, url: String, token: String) -> Result<remote::ProfileInfo, ErrorBody> {
-    tauri::async_runtime::spawn_blocking(move || remote::add(&name, &url, &token))
+async fn add_profile(
+    name: String,
+    url: String,
+    handle: String,
+    password: String,
+) -> Result<remote::ProfileInfo, ErrorBody> {
+    tauri::async_runtime::spawn_blocking(move || remote::add(&name, &url, &handle, &password))
         .await
         .map_err(internal)?
 }

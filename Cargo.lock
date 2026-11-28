@@ -5206,6 +5206,7 @@ dependencies = [
 name = "waypoint-desktop"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "chrono",
  "serde",
  "serde_json",
@@ -5217,10 +5218,13 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
+ "tempfile",
+ "tokio",
  "ureq",
  "waypoint-api",
  "waypoint-core",
  "waypoint-export",
+ "waypoint-server",
  "waypoint-store-sqlite",
 ]
 

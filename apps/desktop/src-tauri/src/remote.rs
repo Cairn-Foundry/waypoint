@@ -33,7 +33,7 @@ fn agent() -> &'static ureq::Agent {
 }
 
 /// A profile as the page sees it: never its token.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct ProfileInfo {
     pub name: String,
     pub url: String,
@@ -89,8 +89,9 @@ pub fn list() -> Result<Vec<ProfileInfo>, ErrorBody> {
         .collect())
 }
 
-/// Checks the token against the server before keeping it, so a typo never lands in the file.
-pub fn add(name: &str, url: &str, token: &str) -> Result<ProfileInfo, ErrorBody> {
+/// Signs in as the member and keeps the session the server gives: a personal access token opens
+/// only /mcp, the application needs the whole door. The password is sent once and never stored.
+pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<ProfileInfo, ErrorBody> {
     let name = name.trim();
     if !is_valid_name(name) {
         return Err(error(
@@ -99,16 +100,16 @@ pub fn add(name: &str, url: &str, token: &str) -> Result<ProfileInfo, ErrorBody>
         ));
     }
     let url = profiles::check_url(url).map_err(|message| error(ErrorCode::ValidationFailed, message))?;
-    let token = token.trim();
-    if token.is_empty() {
-        return Err(error(ErrorCode::ValidationFailed, "the token is empty"));
-    }
+    let body = serde_json::json!({ "handle": handle.trim(), "password": password });
     let response = agent()
-        .get(format!("{url}/api/auth/me"))
-        .header("Authorization", format!("Bearer {token}"))
-        .call()
+        .post(format!("{url}/api/auth/login"))
+        .header("Content-Type", "application/json")
+        .send(body.to_string())
         .map_err(unreachable)?;
-    answer(response)?;
+    let session = answer(response)?;
+    let token = session["token"]
+        .as_str()
+        .ok_or_else(|| error(ErrorCode::Internal, "the server answered without a session"))?;
     let mut all = load()?;
     all.insert(
         name.to_owned(),
@@ -162,5 +163,57 @@ mod tests {
         assert!(!is_valid_method("../auth/logout"));
         assert!(!is_valid_method("x?y=1"));
         assert!(!is_valid_method(""));
+    }
+
+    /// The whole path of a profile against a real server: sign in, call the core as the member,
+    /// keep the session in the file and never the password. Every name and value is invented.
+    #[test]
+    fn a_profile_signs_in_once_and_calls_the_server_as_its_member() {
+        use std::sync::Arc;
+        use waypoint_core::Workspace;
+        use waypoint_server::auth::AuthStore;
+        use waypoint_server::{AppState, Config, router};
+        use waypoint_store_sqlite::SqliteStore;
+
+        let dir = tempfile::tempdir().expect("dir");
+        let ws = Workspace::new(Arc::new(
+            SqliteStore::open(&dir.path().join("server.db")).expect("store"),
+        ));
+        ws.seed("en").expect("seed");
+        let auth = Arc::new(AuthStore::open(&dir.path().join("auth.db")).expect("auth"));
+        let sam = ws.create_human("sam", "Sam Example").expect("member");
+        auth.add_user(&sam.id, "sam", "a long enough secret", false)
+            .expect("user");
+        let state = AppState::new(
+            ws,
+            auth,
+            Config {
+                web_dir: None,
+                public_url: None,
+            },
+        );
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let listener = runtime
+            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+            .expect("listen");
+        let url = format!("http://127.0.0.1:{}", listener.local_addr().expect("address").port());
+        runtime.spawn(async move { axum::serve(listener, router(state)).await });
+        let file = dir.path().join("profiles.json");
+        // SAFETY: the only test of this binary that reads the variable; nothing else runs with it.
+        unsafe { std::env::set_var("WAYPOINT_PROFILES", &file) };
+
+        let refused = add("team", &url, "sam", "not the password").expect_err("wrong password");
+        assert_eq!(refused.code, ErrorCode::Unauthorized);
+        add("team", &url, "sam", "a long enough secret").expect("added");
+        let me = rpc("team", "current_actor", &Value::Null).expect("current actor");
+        assert_eq!(me["handle"], "sam");
+        let saved = std::fs::read_to_string(&file).expect("profiles");
+        assert!(!saved.contains("a long enough secret"), "the password is never stored");
+        assert_eq!(list().expect("list").len(), 1);
+        remove("team").expect("removed");
+        assert_eq!(
+            rpc("team", "overview", &Value::Null).expect_err("gone").code,
+            ErrorCode::NotFound
+        );
     }
 }

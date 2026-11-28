@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The workspace of the desktop application: the local one or a remote profile. Switching restarts
-// the page on the other client; the token of a profile is handed to the shell and never read back.
+// the page on the other client; the password goes to the shell once and the session stays there.
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isErrorBody } from '@waypoint/client';
@@ -95,18 +95,20 @@ function ProfilesDialog({
   const { data: list } = useProfiles();
   const [name, setName] = useState('');
   const [url, setUrl] = useState('https://');
-  const [token, setToken] = useState('');
+  const [handle, setHandle] = useState('');
+  const [password, setPassword] = useState('');
   const [isAdding, setAdding] = useState(false);
 
   const add = async (event: React.FormEvent) => {
     event.preventDefault();
     setAdding(true);
     try {
-      const added = await profiles.add(name.trim(), url.trim(), token.trim());
+      const added = await profiles.add(name.trim(), url.trim(), handle.trim(), password);
       toast.success(t('profiles.added', { name: added.name }));
       setName('');
       setUrl('https://');
-      setToken('');
+      setHandle('');
+      setPassword('');
       void queryClient.invalidateQueries({ queryKey: profilesKey });
     } catch (error) {
       toast.error(failure(error));
@@ -176,18 +178,30 @@ function ProfilesDialog({
             <Label htmlFor="profile-url">{t('profiles.url')}</Label>
             <Input id="profile-url" type="url" value={url} spellCheck={false} onChange={(event) => setUrl(event.target.value)} />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-token">{t('profiles.token')}</Label>
-            <Input
-              id="profile-token"
-              type="password"
-              autoComplete="off"
-              value={token}
-              spellCheck={false}
-              onChange={(event) => setToken(event.target.value)}
-            />
+          <div className="flex gap-3">
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Label htmlFor="profile-handle">{t('login.handle')}</Label>
+              <Input
+                id="profile-handle"
+                value={handle}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                onChange={(event) => setHandle(event.target.value)}
+              />
+            </div>
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Label htmlFor="profile-password">{t('login.password')}</Label>
+              <Input
+                id="profile-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </div>
           </div>
-          <Button type="submit" disabled={isAdding || !name.trim() || !url.trim() || !token.trim()}>
+          <Button type="submit" disabled={isAdding || !name.trim() || !url.trim() || !handle.trim() || !password}>
             {isAdding ? t('profiles.adding') : t('profiles.add')}
           </Button>
         </form>
