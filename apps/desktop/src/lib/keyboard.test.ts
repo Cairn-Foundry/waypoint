@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { formatShortcut, moveCursor } from '@/lib/keyboard';
+import { formatShortcut, isMac, moveCursor } from '@/lib/keyboard';
 
 describe('moveCursor', () => {
   const keys = ['DEMO-1', 'DEMO-2', 'DEMO-3'];
@@ -20,13 +20,43 @@ describe('moveCursor', () => {
   });
 });
 
+describe('isMac', () => {
+  it('prefers the client hints, then the platform, then the user agent', () => {
+    expect(isMac({ userAgentData: { platform: 'macOS' }, platform: 'Win32' })).toBe(true);
+    expect(isMac({ userAgentData: { platform: 'Windows' }, platform: 'MacIntel' })).toBe(false);
+    expect(isMac({ platform: 'MacIntel' })).toBe(true);
+    expect(isMac({ platform: 'Linux x86_64' })).toBe(false);
+    expect(isMac({ platform: '', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)' })).toBe(true);
+    expect(isMac({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })).toBe(false);
+    expect(isMac(undefined)).toBe(false);
+  });
+});
+
 describe('formatShortcut', () => {
+  const mac = { isMac: true };
+  const other = { isMac: false };
+
   it('draws the symbols of a Mac keyboard', () => {
-    expect(formatShortcut('CommandOrControl+Shift+Space', 'Espace', true)).toBe('⌘⇧Espace');
+    expect(formatShortcut('CommandOrControl+Shift+Space', { ...mac, space: 'Espace' })).toBe('⌘⇧Espace');
+    expect(formatShortcut('CmdOrCtrl+K', mac)).toBe('⌘K');
+    expect(formatShortcut('CommandOrControl+Enter', mac)).toBe('⌘↵');
+    expect(formatShortcut('Alt+T', mac)).toBe('⌥T');
+    expect(formatShortcut('Control+Option+k', mac)).toBe('⌃⌥K');
+    expect(formatShortcut('Delete', mac)).toBe('⌫');
   });
 
-  it('spells the keys elsewhere', () => {
-    expect(formatShortcut('CommandOrControl+Shift+Space', 'Space', false)).toBe('Ctrl+Shift+Space');
-    expect(formatShortcut('Alt+k', 'Space', false)).toBe('Alt+K');
+  it('names the Mac keys aloud', () => {
+    expect(formatShortcut('CommandOrControl+K', { ...mac, isSpoken: true })).toBe('Command+K');
+    expect(formatShortcut('Alt+Shift+Space', { ...mac, isSpoken: true })).toBe('Option+Shift+Space');
+  });
+
+  it('spells the keys on Windows and Linux, without a Mac symbol or name', () => {
+    expect(formatShortcut('CommandOrControl+Shift+Space', other)).toBe('Ctrl+Shift+Space');
+    expect(formatShortcut('CmdOrCtrl+K', { ...other, isSpoken: true })).toBe('Ctrl+K');
+    expect(formatShortcut('CommandOrControl+Enter', other)).toBe('Ctrl+Enter');
+    expect(formatShortcut('Alt+k', other)).toBe('Alt+K');
+    expect(formatShortcut('Option+T', other)).toBe('Alt+T');
+    expect(formatShortcut('Super+Space', { ...other, space: 'Espace' })).toBe('Super+Espace');
+    expect(formatShortcut('Delete', other)).toBe('Del');
   });
 });

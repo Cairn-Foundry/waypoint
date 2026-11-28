@@ -50,7 +50,6 @@ const en = {
     openedBy: 'Opened by {{shortcut}} from any application, closed as soon as it is saved.',
     unknownProject: 'unknown project #{{key}}',
   },
-  shortcutSpace: 'Space',
   trash: {
     title: 'Trash',
     subtitle_one: '{{count}} deleted ticket',
@@ -114,7 +113,6 @@ const fr: typeof en = {
     openedBy: "Ouverte par {{shortcut}} depuis n'importe quelle application, refermée dès l'enregistrement.",
     unknownProject: 'projet #{{key}} inconnu',
   },
-  shortcutSpace: 'Espace',
   trash: {
     title: 'Corbeille',
     subtitle_one: '{{count}} ticket supprimé',

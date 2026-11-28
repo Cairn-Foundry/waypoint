@@ -15,11 +15,11 @@ import { EmptyState } from '@/components/EmptyState';
 import { useChangeStatus } from '@/components/StatusGate';
 import { Button } from '@/components/ui/button';
 import { useWindowKeydown } from '@/lib/hooks';
-import { isTyping, moveCursor } from '@/lib/keyboard';
+import { isTyping, moveCursor, useCaptureShortcut } from '@/lib/keyboard';
 import { useAction, useProjects, useTickets } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
 import { relativeTime } from '@/lib/dates';
-import { CaptureDialog, useCaptureShortcut } from '@/views/inbox/CaptureDialog';
+import { CaptureDialog } from '@/views/inbox/CaptureDialog';
 import { groupCaptures } from '@/views/inbox/grouping';
 import { TriagePane, type TriageHandle } from '@/views/inbox/TriagePane';
 

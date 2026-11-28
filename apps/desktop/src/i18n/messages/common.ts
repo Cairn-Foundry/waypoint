@@ -3,6 +3,7 @@
 
 const en = {
   appName: 'Waypoint',
+  keys: { space: 'Space' },
   nav: {
     inbox: 'Inbox',
     home: 'Overview',
@@ -83,6 +84,7 @@ const en = {
 
 const fr: typeof en = {
   appName: 'Waypoint',
+  keys: { space: 'Espace' },
   nav: {
     inbox: 'Inbox',
     home: 'Vue globale',

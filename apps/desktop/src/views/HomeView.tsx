@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ShortcutHint } from '@/components/bits';
 import { Button } from '@/components/ui/button';
+import { useCaptureShortcut } from '@/lib/keyboard';
 import { useOverview } from '@/lib/queries';
 import { useUi } from '@/lib/ui';
 import { formatDay } from '@/lib/dates';
@@ -17,7 +18,7 @@ import { FirstRun } from '@/views/home/FirstRun';
 import { InProgress } from '@/views/home/InProgress';
 import { ReadyQueue } from '@/views/home/ReadyQueue';
 import { Trajectory } from '@/views/home/Trajectory';
-import { CaptureDialog, useCaptureShortcut } from '@/views/inbox/CaptureDialog';
+import { CaptureDialog } from '@/views/inbox/CaptureDialog';
 import { todayIso } from '@/views/roadmap/scale';
 
 export function HomeView() {

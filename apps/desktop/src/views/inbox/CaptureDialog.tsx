@@ -7,8 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { useConfiguration } from '@/lib/queries';
-import { formatShortcut } from '@/lib/keyboard';
+import { useCaptureShortcut } from '@/lib/keyboard';
 import { CaptureForm } from '@/views/inbox/CaptureForm';
 
 export function CaptureDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -33,9 +32,3 @@ export function CaptureDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   );
 }
 
-/** The global capture shortcut of the settings, as the keyboard shows it. */
-export function useCaptureShortcut() {
-  const { t } = useTranslation();
-  const { data } = useConfiguration();
-  return formatShortcut(data?.settings.capture_shortcut ?? 'CommandOrControl+Shift+Space', t('inbox.shortcutSpace'));
-}

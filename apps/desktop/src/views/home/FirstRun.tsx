@@ -14,9 +14,9 @@ import { Logo } from '@/components/Logo';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
+import { useCaptureShortcut } from '@/lib/keyboard';
 import { MCP_COMMAND } from '@/lib/integrations';
 import { dialogs, isDesktop, shell } from '@/lib/shell';
-import { useCaptureShortcut } from '@/views/inbox/CaptureDialog';
 
 function CopyCommand({ command }: { command: string }) {
   return (

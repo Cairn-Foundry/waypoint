@@ -5,7 +5,7 @@ import { screen } from '@testing-library/react';
 import type { Overview } from '@waypoint/client';
 import { describe, expect, it } from 'vitest';
 
-import { createFakeClient, milestone, project, tickets } from '@/test/fake-client';
+import { configuration, createFakeClient, milestone, project, tickets } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 import { HomeView } from '@/views/HomeView';
 
@@ -37,6 +37,16 @@ describe('HomeView', () => {
     renderWithApp(<HomeView />, client);
     expect(await screen.findByRole('heading', { name: 'Welcome to Waypoint' })).toBeTruthy();
     expect(screen.getByText('waypoint mcp')).toBeTruthy();
+  });
+
+  it('shows the capture shortcut of the settings, spelled for the platform', async () => {
+    const empty: Overview = { projects: [], ready: [], in_progress: [], watch: [], inbox_count: 0, milestones: [] };
+    const { client } = createFakeClient({
+      overview: async () => empty,
+      configuration: async () => ({ ...configuration, settings: { ...configuration.settings, capture_shortcut: 'CmdOrCtrl+Alt+N' } }),
+    });
+    renderWithApp(<HomeView />, client);
+    expect(await screen.findByText('Ctrl+Alt+N', { selector: 'kbd' })).toBeTruthy();
   });
 
   it('lists the ready queue by project and who works on what', async () => {
