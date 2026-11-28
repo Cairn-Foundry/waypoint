@@ -8,7 +8,7 @@ use rusqlite::{OptionalExtension, Row, params, params_from_iter};
 use serde_json::Value;
 use waypoint_api::{
     Actor, ActorKind, Category, ChecklistItem, ChecklistKind, CustomField, FieldType, Label, Link, LinkKind,
-    MilestoneState, Priority, Repository, Status, TicketType,
+    MilestoneState, Preferences, Priority, Repository, Status, TicketType,
 };
 use waypoint_core::store::{ActivityRow, CommentRow, MilestoneRow, ProjectRow, TicketListRow, TicketQuery, TicketRow};
 use waypoint_core::{Error, Result, Tx};
@@ -147,6 +147,31 @@ impl Tx for SqliteTx<'_> {
                 actor.display_name,
                 actor.created_at
             ],
+        )?;
+        Ok(())
+    }
+
+    fn preferences(&self, actor_id: &str) -> Result<Option<Preferences>> {
+        self.conn
+            .query_row(
+                "SELECT theme, language FROM actor_preference WHERE actor_id = ?1",
+                [actor_id],
+                |row| {
+                    Ok(Preferences {
+                        theme: row.get(0)?,
+                        language: row.get(1)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(storage)
+    }
+
+    fn set_preferences(&mut self, actor_id: &str, preferences: &Preferences) -> Result<()> {
+        self.run(
+            "INSERT INTO actor_preference (actor_id, theme, language) VALUES (?1, ?2, ?3)
+             ON CONFLICT(actor_id) DO UPDATE SET theme = excluded.theme, language = excluded.language",
+            params![actor_id, preferences.theme, preferences.language],
         )?;
         Ok(())
     }

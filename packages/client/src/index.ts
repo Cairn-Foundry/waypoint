@@ -31,6 +31,8 @@ import type {
   NewTicketType,
   Overview,
   Page,
+  Preferences,
+  PreferencesPatch,
   Project,
   ProjectDetail,
   ProjectPatch,
@@ -98,6 +100,8 @@ export interface WaypointClient {
   actors(): Promise<Actor[]>;
   /** The actor this client acts as: the signed-in member on a server, the local human on the desktop. */
   currentActor(): Promise<Actor>;
+  /** The theme and the language of the caller alone; nobody else reads or changes them. */
+  myPreferences(): Promise<Preferences>;
   actorActivity(): Promise<ActorActivity[]>;
   exportConfig(): Promise<ConfigFile>;
 
@@ -151,6 +155,7 @@ export interface WaypointClient {
   updateSettings(patch: SettingsPatch): Promise<Settings>;
   importConfig(file: ConfigFile): Promise<Configuration>;
   renameActor(id: string, displayName: string): Promise<Actor>;
+  updateMyPreferences(patch: PreferencesPatch): Promise<Preferences>;
 
   /** Called with the activity written by anyone (this app, the MCP, the CLI) since the last call. */
   subscribe(onChange: (events: ActivityEvent[]) => void): Unsubscribe;
@@ -177,6 +182,7 @@ export function createClient(transport: Transport): WaypointClient {
       call('search', { text, include_closed: includeClosed, limit }),
     actors: () => call('actors'),
     currentActor: () => call('current_actor'),
+    myPreferences: () => call('my_preferences'),
     actorActivity: () => call('actor_activity'),
     exportConfig: () => call('export_config'),
 
@@ -228,6 +234,7 @@ export function createClient(transport: Transport): WaypointClient {
     updateSettings: (patch) => call('update_settings', { ...patch }),
     importConfig: (file) => call('import_config', { ...file }),
     renameActor: (id, displayName) => call('rename_actor', { id, display_name: displayName }),
+    updateMyPreferences: (patch) => call('update_my_preferences', { ...patch }),
 
     subscribe: (onChange) => transport.subscribe(onChange),
   };

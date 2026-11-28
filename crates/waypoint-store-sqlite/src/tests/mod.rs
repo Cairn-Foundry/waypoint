@@ -15,6 +15,7 @@ use crate::SqliteStore;
 mod activity;
 mod backups;
 mod config;
+mod preferences;
 mod rpc;
 mod tickets;
 mod workflow;

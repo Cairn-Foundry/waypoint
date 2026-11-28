@@ -90,7 +90,12 @@ project_id: string | null, name: string, color: string, };
 
 export type DorSettings = { description: boolean, acceptance_criterion: boolean, repository: boolean, milestone: boolean, };
 
-export type Settings = { dor: DorSettings, stale_ticket_days: number, stale_project_days: number, capture_shortcut: string, 
+export type Settings = { dor: DorSettings, stale_ticket_days: number, stale_project_days: number, capture_shortcut: string, };
+
+/**
+ * What one person chooses for themselves, never shared with the other members.
+ */
+export type Preferences = { 
 /**
  * `system`, `light` or `dark`.
  */
@@ -257,7 +262,9 @@ export type NewLabel = { project?: string, name: string, color?: string, };
 
 export type LabelPatch = { name?: string, color?: string, };
 
-export type SettingsPatch = { dor?: DorSettings, stale_ticket_days?: number, stale_project_days?: number, capture_shortcut?: string, theme?: string, language?: string, };
+export type SettingsPatch = { dor?: DorSettings, stale_ticket_days?: number, stale_project_days?: number, capture_shortcut?: string, };
+
+export type PreferencesPatch = { theme?: string, language?: string, };
 
 /**
  * The portable global configuration, `waypoint.config.json`.

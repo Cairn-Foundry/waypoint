@@ -6,8 +6,8 @@
 //! The services hold every rule; a store only persists rows and answers the queries the views need.
 
 use waypoint_api::{
-    Actor, Category, ChecklistItem, CustomField, Label, Link, MilestoneState, Priority, Repository, Status,
-    TicketFilter, TicketType,
+    Actor, Category, ChecklistItem, CustomField, Label, Link, MilestoneState, Preferences, Priority, Repository,
+    Status, TicketFilter, TicketType,
 };
 
 use crate::Result;
@@ -138,6 +138,9 @@ pub trait Tx {
     // Actors
     fn actors(&self) -> Result<Vec<Actor>>;
     fn insert_actor(&mut self, actor: &Actor) -> Result<()>;
+    /// `None` when the actor never chose: it follows the system.
+    fn preferences(&self, actor_id: &str) -> Result<Option<Preferences>>;
+    fn set_preferences(&mut self, actor_id: &str, preferences: &Preferences) -> Result<()>;
 
     // Settings
     fn setting(&self, key: &str) -> Result<Option<serde_json::Value>>;

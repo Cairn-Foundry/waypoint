@@ -50,8 +50,6 @@ fn stagnation_and_lateness_show_on_the_overview() {
             dor: None,
             stale_ticket_days: None,
             capture_shortcut: None,
-            theme: None,
-            language: None,
         },
     )
     .expect("settings");

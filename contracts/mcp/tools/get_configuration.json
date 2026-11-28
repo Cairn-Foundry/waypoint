@@ -252,23 +252,13 @@
           },
           "capture_shortcut": {
             "type": "string"
-          },
-          "theme": {
-            "type": "string",
-            "description": "`system`, `light` or `dark`."
-          },
-          "language": {
-            "type": "string",
-            "description": "`system`, `en` or `fr`."
           }
         },
         "required": [
           "dor",
           "stale_ticket_days",
           "stale_project_days",
-          "capture_shortcut",
-          "theme",
-          "language"
+          "capture_shortcut"
         ]
       },
       "limits": {

@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { showError } from '@/lib/errors';
-import { useAction, useCurrentActor } from '@/lib/queries';
+import { useAction, useCurrentActor, useMyPreferences } from '@/lib/queries';
 import { useCapabilities } from '@/lib/session';
 import { isDesktop, shell } from '@/lib/shell';
 
@@ -24,11 +24,13 @@ const LANGUAGES = ['system', 'en', 'fr'] as const;
 export function GeneralSection({ config }: { config: Configuration }) {
   const { t } = useTranslation();
   const { data: human } = useCurrentActor();
+  const { data: preferences } = useMyPreferences();
   const { canUseLocalWorkspace } = useCapabilities();
   const [shortcut, setShortcut] = useState(config.settings.capture_shortcut);
   useEffect(() => setShortcut(config.settings.capture_shortcut), [config.settings.capture_shortcut]);
 
-  const save = useAction((client, patch: { theme?: string; language?: string; capture_shortcut?: string }) => client.updateSettings(patch));
+  const save = useAction((client, patch: { capture_shortcut?: string }) => client.updateSettings(patch));
+  const choose = useAction((client, patch: { theme?: string; language?: string }) => client.updateMyPreferences(patch));
   const rename = useAction((client, id: string, name: string) => client.renameActor(id, name));
 
   const saveShortcut = async () => {
@@ -47,7 +49,7 @@ export function GeneralSection({ config }: { config: Configuration }) {
   return (
     <SettingsSection id="general" title={t('settings.sections.general')}>
       <SettingRow title={t('settings.general.theme')}>
-        <Select value={config.settings.theme} onValueChange={(theme) => void save.run({ theme })}>
+        <Select value={preferences?.theme ?? 'system'} onValueChange={(theme) => void choose.run({ theme })}>
           <SelectTrigger className="w-40" aria-label={t('settings.general.theme')}>
             <SelectValue />
           </SelectTrigger>
@@ -61,7 +63,7 @@ export function GeneralSection({ config }: { config: Configuration }) {
         </Select>
       </SettingRow>
       <SettingRow title={t('settings.general.language')}>
-        <Select value={config.settings.language} onValueChange={(language) => void save.run({ language })}>
+        <Select value={preferences?.language ?? 'system'} onValueChange={(language) => void choose.run({ language })}>
           <SelectTrigger className="w-40" aria-label={t('settings.general.language')}>
             <SelectValue />
           </SelectTrigger>

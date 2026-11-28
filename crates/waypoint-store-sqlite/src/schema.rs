@@ -3,7 +3,8 @@
 
 //! The schema, as an ordered list of migrations: `PRAGMA user_version` says how many have run.
 
-pub const MIGRATIONS: &[&str] = &[r#"
+pub const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE actor (
   id           TEXT PRIMARY KEY,
   kind         TEXT NOT NULL CHECK (kind IN ('human', 'agent')),
@@ -214,4 +215,28 @@ CREATE TRIGGER ticket_fts_update AFTER UPDATE OF title, description ON ticket BE
   INSERT INTO ticket_fts(ticket_fts, rowid, title, description) VALUES ('delete', old.rowid, old.title, old.description);
   INSERT INTO ticket_fts(rowid, title, description) VALUES (new.rowid, new.title, new.description);
 END;
-"#];
+"#,
+    // 2: the theme and the language become the choice of each person. Every human keeps the values the
+    // workspace held, a value outside the known ones falls back to the system, and the shared settings
+    // drop both.
+    r#"
+CREATE TABLE actor_preference (
+  actor_id TEXT PRIMARY KEY REFERENCES actor(id) ON DELETE CASCADE,
+  theme    TEXT NOT NULL DEFAULT 'system' CHECK (theme IN ('system', 'light', 'dark')),
+  language TEXT NOT NULL DEFAULT 'system' CHECK (language IN ('system', 'en', 'fr'))
+);
+
+INSERT INTO actor_preference (actor_id, theme, language)
+SELECT actor.id,
+       CASE WHEN json_extract(old.value, '$.theme') IN ('system', 'light', 'dark')
+            THEN json_extract(old.value, '$.theme') ELSE 'system' END,
+       CASE WHEN json_extract(old.value, '$.language') IN ('system', 'en', 'fr')
+            THEN json_extract(old.value, '$.language') ELSE 'system' END
+FROM actor
+LEFT JOIN (SELECT value FROM setting WHERE key = 'settings' AND json_valid(value)) AS old
+WHERE actor.kind = 'human';
+
+UPDATE setting SET value = json_remove(value, '$.theme', '$.language')
+WHERE key = 'settings' AND json_valid(value);
+"#,
+];

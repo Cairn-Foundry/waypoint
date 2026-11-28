@@ -4,7 +4,7 @@
 //! The global configuration: statuses in fixed categories, ticket types, custom fields, labels, settings.
 
 use waypoint_api::{
-    Actor, ActorKind, Category, Configuration, CustomField, Label, Limits, Settings, Status, TicketType,
+    Actor, ActorKind, Category, Configuration, CustomField, Label, Limits, Preferences, Settings, Status, TicketType,
 };
 
 use crate::rules::{NAME_MAX, active_dor_rules, is_valid_color};
@@ -189,6 +189,12 @@ impl Workspace {
                 created_at: self.now(),
             };
             tx.insert_actor(&human)?;
+            // The first person reads the application in the language its statuses were seeded in.
+            let preferences = Preferences {
+                language: seed_language(language).into(),
+                ..Preferences::default()
+            };
+            tx.set_preferences(&human.id, &preferences)?;
             Ok(human)
         })
     }
@@ -218,17 +224,13 @@ fn seed_configuration(tx: &mut dyn Tx, language: &str) -> Result<()> {
         for kind in &types {
             tx.upsert_ticket_type(kind)?;
         }
-        let settings = Settings {
-            language: if language.starts_with("fr") {
-                "fr".into()
-            } else {
-                "en".into()
-            },
-            ..Settings::default()
-        };
-        write_settings(tx, &settings)?;
+        write_settings(tx, &Settings::default())?;
     }
     Ok(())
+}
+
+fn seed_language(language: &str) -> &'static str {
+    if language.starts_with("fr") { "fr" } else { "en" }
 }
 
 /// A handle from a display name: lower case, letters, digits and dashes.

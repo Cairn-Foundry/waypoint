@@ -33,6 +33,7 @@ export const keys = {
   activity: (key: string) => ['activity', key] as const,
   actors: ['actors'] as const,
   currentActor: ['current-actor'] as const,
+  myPreferences: ['my-preferences'] as const,
   actorActivity: ['actor-activity'] as const,
   search: (text: string, includeClosed: boolean) => ['search', text, includeClosed] as const,
   // Not reads of the core: the shell and the auth routes of the server answer them.
@@ -114,6 +115,12 @@ export function useActors() {
 export function useCurrentActor() {
   const client = useClient();
   return useQuery({ queryKey: keys.currentActor, queryFn: () => client.currentActor(), staleTime: Infinity });
+}
+
+/** The theme and the language of the caller, never those of another member. */
+export function useMyPreferences() {
+  const client = useClient();
+  return useQuery({ queryKey: keys.myPreferences, queryFn: () => client.myPreferences() });
 }
 
 export function useActorActivity() {

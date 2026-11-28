@@ -10,7 +10,8 @@ use serde_json::{Value, json};
 use waypoint_api::{
     CaptureInput, ChecklistKind, ConfigFile, CustomFieldPatch, LabelPatch, LinkKind, MilestonePatch, MoveTicket,
     NewCustomField, NewLabel, NewMilestone, NewProject, NewRepository, NewStatus, NewTicket, NewTicketType,
-    ProjectPatch, RepositoryPatch, SettingsPatch, StatusPatch, TicketFilter, TicketPatch, TicketTypePatch,
+    PreferencesPatch, ProjectPatch, RepositoryPatch, SettingsPatch, StatusPatch, TicketFilter, TicketPatch,
+    TicketTypePatch,
 };
 
 use crate::{ActorCtx, Error, Result, Workspace};
@@ -217,6 +218,8 @@ operations! {
     };
     Member "actors" => |ws, _, _| out(ws.actors()?);
     Member "current_actor" => |ws, ctx, _| out(ws.current_actor(ctx)?);
+    Member "my_preferences" => |ws, ctx, _| out(ws.my_preferences(ctx)?);
+    Member "update_my_preferences" => |ws, ctx, input| out(ws.update_my_preferences(ctx, params::<PreferencesPatch>(input)?)?);
     Member "actor_activity" => |ws, _, _| out(ws.actor_activity()?);
     Member "activity_since" => |ws, _, input| {
         let p: ActivitySince = params(input)?;

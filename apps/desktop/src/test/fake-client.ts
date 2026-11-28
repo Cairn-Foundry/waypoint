@@ -90,8 +90,6 @@ export const configuration: Configuration = {
     stale_ticket_days: 7,
     stale_project_days: 14,
     capture_shortcut: 'CommandOrControl+Shift+Space',
-    theme: 'light',
-    language: 'en',
   },
   limits: { statuses_per_category: 6, ticket_types: 10, active_custom_fields: 20, fields_on_card: 4 },
   active_dor_rules: ['project', 'description', 'acceptance_criterion', 'repository', 'required_fields'],
@@ -267,6 +265,7 @@ export function createFakeClient(overrides: Partial<WaypointClient> = {}) {
     search: async () => tickets,
     actors: async () => [human, agent],
     currentActor: async () => human,
+    myPreferences: async () => ({ theme: 'light', language: 'en' }),
     actorActivity: async () => [],
     subscribe: () => () => {},
   };

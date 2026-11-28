@@ -342,6 +342,10 @@ dto! {
         pub stale_ticket_days: u32,
         pub stale_project_days: u32,
         pub capture_shortcut: String,
+    }
+
+    /// What one person chooses for themselves, never shared with the other members.
+    pub struct Preferences {
         /// `system`, `light` or `dark`.
         pub theme: String,
         /// `system`, `en` or `fr`.
@@ -914,6 +918,9 @@ dto! {
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub capture_shortcut: Option<String>,
+    }
+
+    pub struct PreferencesPatch {
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub theme: Option<String>,
@@ -1008,6 +1015,13 @@ impl Default for Settings {
             stale_ticket_days: 7,
             stale_project_days: 14,
             capture_shortcut: "CommandOrControl+Shift+Space".into(),
+        }
+    }
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Preferences {
             theme: "system".into(),
             language: "system".into(),
         }

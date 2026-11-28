@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The settings of the workspace: Definition of Ready, stagnation, capture shortcut, theme, language.
+//! The settings of the workspace: Definition of Ready, stagnation, capture shortcut.
 
 use serde_json::json;
 use waypoint_api::{Settings, SettingsPatch};
@@ -32,18 +32,6 @@ impl Workspace {
             }
             if let Some(shortcut) = patch.capture_shortcut {
                 settings.capture_shortcut = clean_text("capture_shortcut", &shortcut, 60, true)?;
-            }
-            if let Some(theme) = patch.theme {
-                if !["system", "light", "dark"].contains(&theme.as_str()) {
-                    return Err(Error::invalid("theme", "system, light or dark"));
-                }
-                settings.theme = theme;
-            }
-            if let Some(language) = patch.language {
-                if !["system", "en", "fr"].contains(&language.as_str()) {
-                    return Err(Error::invalid("language", "system, en or fr"));
-                }
-                settings.language = language;
             }
             write_settings(tx, &settings)?;
             self.log(

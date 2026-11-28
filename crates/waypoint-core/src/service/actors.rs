@@ -1,11 +1,13 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Actors: the local human and every MCP client, recorded on first contact.
+//! Actors: the local human and every MCP client, recorded on first contact, and what each person chose.
 
-use waypoint_api::{Actor, ActorKind};
+use serde_json::json;
+use waypoint_api::{Actor, ActorKind, Preferences, PreferencesPatch};
 
 use super::config::handle_from;
+use super::{Entity, require_human};
 use crate::rules::NAME_MAX;
 use crate::{ActorCtx, Error, Result, Workspace, new_id};
 
@@ -116,4 +118,49 @@ impl Workspace {
             Ok(actor)
         })
     }
+
+    /// The theme and the language of the caller; whoever never chose follows the system.
+    pub fn my_preferences(&self, ctx: &ActorCtx) -> Result<Preferences> {
+        self.read(|tx| Ok(tx.preferences(&ctx.actor_id)?.unwrap_or_default()))
+    }
+
+    /// Changes the preferences of the caller, and only theirs: the row is the one of `ctx`, never one
+    /// named by the params, so a member of a server cannot reach the choice of another.
+    pub fn update_my_preferences(&self, ctx: &ActorCtx, patch: PreferencesPatch) -> Result<Preferences> {
+        require_human(ctx, "change the preferences")?;
+        if let Some(theme) = &patch.theme
+            && !THEMES.contains(&theme.as_str())
+        {
+            return Err(Error::invalid("theme", "system, light or dark"));
+        }
+        if let Some(language) = &patch.language
+            && !LANGUAGES.contains(&language.as_str())
+        {
+            return Err(Error::invalid("language", "system, en or fr"));
+        }
+        self.write(|tx| {
+            if !tx.actors()?.iter().any(|actor| actor.id == ctx.actor_id) {
+                return Err(Error::not_found(format!("actor `{}`", ctx.actor_id)));
+            }
+            let mut preferences = tx.preferences(&ctx.actor_id)?.unwrap_or_default();
+            if let Some(theme) = &patch.theme {
+                preferences.theme.clone_from(theme);
+            }
+            if let Some(language) = &patch.language {
+                preferences.language.clone_from(language);
+            }
+            tx.set_preferences(&ctx.actor_id, &preferences)?;
+            self.log(
+                tx,
+                ctx,
+                Entity::config("actor", &ctx.actor_id),
+                "actor.preferences_updated",
+                json!({ "theme": preferences.theme, "language": preferences.language }),
+            )?;
+            Ok(preferences)
+        })
+    }
 }
+
+const THEMES: [&str; 3] = ["system", "light", "dark"];
+const LANGUAGES: [&str; 3] = ["system", "en", "fr"];

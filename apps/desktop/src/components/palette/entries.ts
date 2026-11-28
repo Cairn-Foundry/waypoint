@@ -70,7 +70,7 @@ export function usePaletteEntries({
   const formatKeys = useFormatShortcut();
   const captureShortcut = useCaptureShortcut();
   const { data: projects } = useProjects();
-  const setTheme = useAction((client, theme: string) => client.updateSettings({ theme }));
+  const setTheme = useAction((client, theme: string) => client.updateMyPreferences({ theme }));
 
   return useMemo<Entry[]>(() => {
     const list: Entry[] = [
