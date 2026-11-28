@@ -8,7 +8,7 @@
 # The build context is the root of the repository; Dockerfile.dockerignore next to this file trims it.
 
 # The web front, built once for every platform.
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS front
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS front
 WORKDIR /src/front
 RUN corepack enable
 COPY front/package.json front/pnpm-workspace.yaml front/pnpm-lock.yaml ./
