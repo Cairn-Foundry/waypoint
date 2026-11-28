@@ -572,3 +572,24 @@ async fn only_an_administrator_changes_what_every_member_shares() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn a_member_who_is_not_an_administrator_chooses_their_own_preferences() {
+    let s = setup();
+    let alex = bearer_of(&s.app, "alex").await;
+    let sam = bearer_of(&s.app, "sam").await;
+    let chosen = rpc(
+        &s.app,
+        &alex,
+        "update_my_preferences",
+        json!({ "theme": "dark", "language": "fr" }),
+    )
+    .await;
+    assert_eq!(chosen.status, StatusCode::OK, "{:?}", chosen.body);
+    assert_eq!(chosen.body, json!({ "theme": "dark", "language": "fr" }));
+    let read = rpc(&s.app, &alex, "my_preferences", json!({})).await;
+    assert_eq!(read.body, json!({ "theme": "dark", "language": "fr" }));
+    let other = rpc(&s.app, &sam, "my_preferences", json!({})).await;
+    assert_eq!(other.status, StatusCode::OK);
+    assert_eq!(other.body, json!({ "theme": "system", "language": "system" }));
+}
