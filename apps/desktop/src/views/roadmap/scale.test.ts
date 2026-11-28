@@ -10,6 +10,7 @@ import {
   dragDays,
   dragSpan,
   isoWeek,
+  packRows,
   place,
   spanOf,
   startOfQuarter,
@@ -80,5 +81,24 @@ describe('spans and drags', () => {
     expect(dragSpan(span, 'move', 5)).toEqual({ start: '2026-11-06', end: '2026-11-15' });
     expect(dragSpan(span, 'start', 20)).toEqual({ start: '2026-11-10', end: '2026-11-10' });
     expect(dragSpan(span, 'end', -30)).toEqual({ start: '2026-11-01', end: '2026-11-01' });
+  });
+});
+
+describe('packRows', () => {
+  it('stacks overlapping spans and reuses a freed row', () => {
+    const { rows, count } = packRows([
+      { start: '2026-11-01', end: '2026-12-28' },
+      { start: '2026-10-01', end: '2026-11-28' },
+      { start: '2026-12-01', end: '2027-01-10' },
+      { start: '2027-01-11', end: '2027-02-01' },
+    ]);
+    expect(rows).toEqual([1, 0, 0, 0]);
+    expect(count).toBe(2);
+  });
+
+  it('keeps a span that starts the day after another on the same row, and one that shares a day apart', () => {
+    expect(packRows([{ start: '2026-11-01', end: '2026-11-10' }, { start: '2026-11-11', end: '2026-11-20' }]).rows).toEqual([0, 0]);
+    expect(packRows([{ start: '2026-11-01', end: '2026-11-10' }, { start: '2026-11-10', end: '2026-11-20' }]).rows).toEqual([0, 1]);
+    expect(packRows([]).count).toBe(1);
   });
 });

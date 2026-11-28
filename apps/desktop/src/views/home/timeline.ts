@@ -5,7 +5,7 @@
 
 import type { Milestone } from '@waypoint/client';
 
-import { addMonths, daysBetween, spanOf, startOfMonth } from '@/views/roadmap/scale';
+import { addMonths, daysBetween, packRows, spanOf, startOfMonth } from '@/views/roadmap/scale';
 
 export interface Axis {
   start: string;
@@ -33,20 +33,29 @@ export interface LotBar {
   left: number;
   width: number;
   percent: number;
+  /** Sub-row of the bar, so overlapping milestones of one project never hide each other. */
+  row: number;
 }
 
-/** The dated milestones of a project that cross the axis, as percentages of its width. */
-export function lotBars(axis: Axis, milestones: Milestone[]): LotBar[] {
+/** The dated milestones of a project that cross the axis, as percentages of its width, stacked when they overlap. */
+export function lotBars(axis: Axis, milestones: Milestone[]): { bars: LotBar[]; rows: number } {
   const bars: LotBar[] = [];
+  const spans: { start: string; end: string }[] = [];
   for (const milestone of milestones) {
     const span = spanOf(milestone.start_date, milestone.target_date);
     if (!span || span.end < axis.start || span.start >= axis.end) continue;
     const left = percentOf(axis, span.start);
     const right = span.end >= axis.end ? 100 : percentOf(axis, span.end) + 100 / axis.days;
     const { done, total } = milestone.progress;
-    bars.push({ milestone, left, width: Math.max(right - left, 1.5), percent: total === 0 ? 0 : Math.round((done / total) * 100) });
+    spans.push(span);
+    bars.push({ milestone, left, width: Math.max(right - left, 1.5), percent: total === 0 ? 0 : Math.round((done / total) * 100), row: 0 });
   }
-  return bars;
+  const packed = packRows(spans);
+  packed.rows.forEach((row, index) => {
+    const bar = bars[index];
+    if (bar) bar.row = row;
+  });
+  return { bars, rows: packed.count };
 }
 
 /** Opacity steps of a heatmap cell: none, low, middle, high, relative to the busiest day. */

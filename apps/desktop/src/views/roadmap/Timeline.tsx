@@ -21,6 +21,7 @@ import {
   dragDays,
   dragSpan,
   isoWeek,
+  packRows,
   place,
   spanOf,
   ticks,
@@ -29,7 +30,10 @@ import {
 } from '@/views/roadmap/scale';
 
 export const LABEL_WIDTH = 168;
-const LANE_HEIGHT = 64;
+/** A lane holds one row of 32 px bars per overlap level, 16 px above and below, 8 px between rows. */
+const LANE_PADDING = 16;
+const ROW_STEP = 40;
+const laneHeight = (rows: number) => LANE_PADDING * 2 + rows * ROW_STEP - 8;
 export const MILESTONE_MIME = 'application/x-waypoint-milestone';
 
 type DragMode = 'move' | 'start' | 'end';
@@ -79,6 +83,19 @@ export function Timeline({
     }
     return map;
   }, [milestones]);
+
+  // Rows come from the stored dates, not the drag preview, so a bar never jumps rows while it moves.
+  const lanes = useMemo(() => {
+    const map = new Map<string, { rows: Map<string, number>; count: number }>();
+    for (const [projectId, list] of byProject) {
+      const spans = list.map((m) => spanOf(m.start_date, m.target_date) ?? { start: '', end: '' });
+      const packed = packRows(spans);
+      map.set(projectId, { rows: new Map(list.map((m, index) => [m.id, packed.rows[index] ?? 0])), count: packed.count });
+    }
+    return map;
+  }, [byProject]);
+  const heightOf = (projectId: string) => laneHeight(lanes.get(projectId)?.count ?? 1);
+  const totalHeight = projects.reduce((sum, project) => sum + heightOf(project.id), 0);
 
   const todayOffset = place(range, today, today).offset;
 
@@ -174,7 +191,7 @@ export function Timeline({
           </div>
 
           <div className="relative">
-            <svg aria-hidden="true" className="pointer-events-none absolute top-0" style={{ left: LABEL_WIDTH }} width={width} height={projects.length * LANE_HEIGHT}>
+            <svg aria-hidden="true" className="pointer-events-none absolute top-0" style={{ left: LABEL_WIDTH }} width={width} height={totalHeight}>
               {columns.map((column) => {
                 const x = place(range, column.date, column.date).offset * px;
                 return <line key={column.date} x1={x} x2={x} y1={0} y2="100%" stroke="var(--line)" strokeWidth={1} />;
@@ -185,7 +202,7 @@ export function Timeline({
               <div
                 key={project.id}
                 className={cn('flex border-b border-line', dropLane === project.id && 'bg-ready-soft/60')}
-                style={{ height: LANE_HEIGHT }}
+                style={{ height: heightOf(project.id) }}
                 onDragOver={(event) => {
                   if (!event.dataTransfer.types.includes(MILESTONE_MIME)) return;
                   event.preventDefault();
@@ -244,12 +261,12 @@ export function Timeline({
                         }}
                         onKeyDown={(event) => onKey(event, milestone)}
                         className={cn(
-                          'group absolute top-4 flex h-8 cursor-grab touch-none items-center gap-1.5 overflow-hidden rounded-lg border bg-card px-2.5 text-left select-none active:cursor-grabbing',
+                          'group absolute flex h-8 cursor-grab touch-none items-center gap-1.5 overflow-hidden rounded-lg border bg-card px-2.5 text-left select-none active:cursor-grabbing',
                           milestone.is_late ? 'border-late' : 'border-border',
                           milestone.state === 'done' && 'bg-background',
                           drag?.id === milestone.id && 'z-10 shadow-md',
                         )}
-                        style={{ left: offset * px, width: barWidth, paddingLeft: 10 + hidden }}
+                        style={{ left: offset * px, width: barWidth, paddingLeft: 10 + hidden, top: LANE_PADDING + (lanes.get(project.id)?.rows.get(milestone.id) ?? 0) * ROW_STEP }}
                       >
                         <span className="truncate text-xs font-medium">{milestone.name}</span>
                         <span className={cn('text-[11px] whitespace-nowrap', milestone.is_late ? 'text-late-text' : 'text-muted-foreground')}>

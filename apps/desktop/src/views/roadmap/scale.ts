@@ -163,3 +163,24 @@ export function dragSpan(
   const end = addDays(span.end, days);
   return { start: span.start, end: end < span.start ? span.start : end };
 }
+
+/**
+ * Stacks overlapping spans in sub-rows, greedily: by start date, each span takes the first row whose
+ * last span ended before it starts. Returns the row of each span, in input order, and the row count.
+ */
+export function packRows(spans: { start: string; end: string }[]): { rows: number[]; count: number } {
+  const order = spans.map((span, index) => ({ span, index })).sort((a, b) => (a.span.start < b.span.start ? -1 : a.span.start > b.span.start ? 1 : a.index - b.index));
+  const lastEnd: string[] = [];
+  const rows: number[] = new Array<number>(spans.length).fill(0);
+  for (const { span, index } of order) {
+    let row = lastEnd.findIndex((end) => end < span.start);
+    if (row === -1) {
+      row = lastEnd.length;
+      lastEnd.push(span.end);
+    } else {
+      lastEnd[row] = span.end;
+    }
+    rows[index] = row;
+  }
+  return { rows, count: Math.max(1, lastEnd.length) };
+}

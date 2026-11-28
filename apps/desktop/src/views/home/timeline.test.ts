@@ -36,16 +36,26 @@ describe('trajectoryAxis', () => {
 describe('lotBars', () => {
   it('keeps the milestones that cross the axis and clips them', () => {
     const axis = trajectoryAxis('2026-11-27');
-    const bars = lotBars(axis, [
+    const { bars, rows } = lotBars(axis, [
       milestone('Before', '2026-09-01', '2026-10-01'),
       milestone('Inside', '2026-11-01', '2026-11-30', 1, 4),
       milestone('Across', '2027-01-20', '2027-03-01'),
       milestone('Undated', null, null),
     ]);
     expect(bars.map((b) => b.milestone.name)).toEqual(['Inside', 'Across']);
+    expect(rows).toBe(1);
     expect(bars[0]?.left).toBe(0);
     expect(bars[0]?.percent).toBe(25);
     expect((bars[1]?.left ?? 0) + (bars[1]?.width ?? 0)).toBeCloseTo(100);
+  });
+});
+
+describe('lotBars stacking', () => {
+  it('puts overlapping milestones of a project on two rows', () => {
+    const axis = trajectoryAxis('2026-11-27');
+    const { bars, rows } = lotBars(axis, [milestone('Foundation', '2026-10-01', '2026-11-28'), milestone('First release', '2026-11-01', '2026-12-28')]);
+    expect(rows).toBe(2);
+    expect(bars.map((b) => b.row)).toEqual([0, 1]);
   });
 });
 

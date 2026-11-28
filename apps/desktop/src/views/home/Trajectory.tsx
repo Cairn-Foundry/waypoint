@@ -15,6 +15,11 @@ import { useOpenTicket } from '@/lib/ui';
 import { formatDay } from '@/views/home/dates';
 import { heatLevel, lotBars, percentOf, trajectoryAxis, type Axis } from '@/views/home/timeline';
 
+/** A bar is 32 px high; stacked rows keep a 6 px gap. */
+const BAR_TOP = 18;
+const BAR_GAP = 6;
+const BAR_STEP = 32 + BAR_GAP;
+
 const HEAT_OPACITY = [1, 0.35, 0.65, 1];
 
 function Heat({ counts, color }: { counts: number[]; color: string }) {
@@ -52,7 +57,7 @@ const Row = memo(function Row({
   const { t } = useTranslation();
   const { open } = useOpenTicket();
   const { project, next_ready: next } = item;
-  const bars = useMemo(() => lotBars(axis, milestones), [axis, milestones]);
+  const { bars, rows } = useMemo(() => lotBars(axis, milestones), [axis, milestones]);
 
   // Wide windows show the next step as a column; narrow ones as a line under the row.
   const nextStep = next ? (
@@ -93,18 +98,18 @@ const Row = memo(function Row({
           </span>
           <Heat counts={item.heat} color={project.color} />
         </Link>
-        <div className="relative flex-1">
-          {bars.map(({ milestone, left, width, percent }) => (
+        <div className="relative flex-1" style={{ minHeight: BAR_TOP * 2 + rows * BAR_STEP - BAR_GAP }}>
+          {bars.map(({ milestone, left, width, percent, row }) => (
             <Link
               key={milestone.id}
               to="/roadmap"
               title={milestone.name}
               className={cn(
-                'absolute top-[18px] flex h-8 items-center gap-1.5 overflow-hidden rounded-lg border px-2',
+                'absolute flex h-8 items-center gap-1.5 overflow-hidden rounded-lg border px-2',
                 milestone.is_late ? 'border-late' : 'border-border',
                 milestone.state === 'done' ? 'bg-background' : 'bg-card',
               )}
-              style={{ left: `${left}%`, width: `${width}%` }}
+              style={{ left: `${left}%`, width: `${width}%`, top: BAR_TOP + row * BAR_STEP }}
             >
               <span className="truncate text-xs font-medium">{milestone.name}</span>
               <span className={cn('text-[11px] whitespace-nowrap', milestone.is_late ? 'text-late-text' : 'text-muted-foreground')}>
