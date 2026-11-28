@@ -23,6 +23,7 @@ Usage:
   waypoint-server user list
   waypoint-server user passwd <handle>
   waypoint-server user disable <handle>
+  waypoint-server health [--bind <address>]           Exit 0 when the running server answers
   waypoint-server --version | --help
 
 Each option has an environment twin: WAYPOINT_BIND, WAYPOINT_DATA (default ./waypoint-data),
@@ -298,10 +299,33 @@ fn user(args: &[String]) -> Result<(), Failure> {
     }
 }
 
+/// Asks a running server for `/api/health`, for container health checks that ship no HTTP client.
+fn health(args: &[String]) -> Result<(), Failure> {
+    use std::io::Read;
+    let args = parse(args, &["--bind"], &[])?;
+    let bind = args.value("--bind").or_else(|| env("WAYPOINT_BIND")).unwrap_or_else(|| "127.0.0.1:8470".into());
+    let mut address: SocketAddr = bind.parse().map_err(|_| usage(format!("--bind: not an address: {bind}")))?;
+    if address.ip().is_unspecified() {
+        address.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
+    }
+    let mut stream = std::net::TcpStream::connect_timeout(&address, Duration::from_secs(3)).map_err(fail)?;
+    stream.set_read_timeout(Some(Duration::from_secs(3))).map_err(fail)?;
+    stream.write_all(b"GET /api/health HTTP/1.0\r\nHost: localhost\r\n\r\n").map_err(fail)?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).map_err(fail)?;
+    if answer.starts_with("HTTP/1.0 200") || answer.starts_with("HTTP/1.1 200") {
+        println!("ok");
+        Ok(())
+    } else {
+        Err(fail("the server is not healthy"))
+    }
+}
+
 fn run(args: &[String]) -> Result<(), Failure> {
     match args.first().map(String::as_str) {
         Some("serve") => serve(&args[1..]),
         Some("user") => user(&args[1..]),
+        Some("health") => health(&args[1..]),
         Some("--version" | "-V") => {
             println!("waypoint-server {}", env!("CARGO_PKG_VERSION"));
             Ok(())

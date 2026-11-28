@@ -122,6 +122,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @waypoint/desktop tauri build --bundles ${{ matrix.bundles }}
 
+  # The server image builds (front and binary), without being pushed anywhere.
+  docker:
+    name: Server image
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --tag waypoint-server:ci .
+      - name: The image starts and answers its health check
+        run: |
+          docker run -d --name waypoint-ci waypoint-server:ci
+          for _ in $(seq 1 20); do
+            if docker exec waypoint-ci waypoint-server health; then exit 0; fi
+            sleep 1
+          done
+          docker logs waypoint-ci
+          exit 1
+
   # Known vulnerabilities in the dependencies, on a schedule: a new advisory never blocks a merge.
   audit:
     name: Audit

@@ -11,3 +11,4 @@ supersedes it.
 | [0003](0003-single-rpc-door.md) | One `rpc` door into the core for the shell and the server |
 | [0004](0004-activity-sequence.md) | Activity entries carry an increasing integer id |
 | [0005](0005-inbox-keys.md) | Tickets without project are numbered `INBOX-n` from a global sequence |
+| [0006](0006-server-credentials.md) | The server keeps passwords, sessions and tokens in its own `auth.db` |

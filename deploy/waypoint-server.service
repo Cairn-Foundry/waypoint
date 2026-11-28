@@ -1,0 +1,49 @@
+# systemd unit for a Waypoint server installed as /usr/local/bin/waypoint-server, with the web front
+# in /usr/local/share/waypoint/web. Install:
+#   sudo cp deploy/waypoint-server.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now waypoint-server
+# Members are added as the same dynamic user, in the same state directory:
+#   sudo systemd-run --pipe --wait -p DynamicUser=yes -p StateDirectory=waypoint \
+#     -E WAYPOINT_DATA=/var/lib/waypoint \
+#     /usr/local/bin/waypoint-server user add <handle> --name "<display name>" --admin
+
+[Unit]
+Description=Waypoint server, by Cairn Foundry
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/waypoint-server serve
+Environment=WAYPOINT_BIND=127.0.0.1:8470
+Environment=WAYPOINT_DATA=/var/lib/waypoint
+Environment=WAYPOINT_WEB=/usr/local/share/waypoint/web
+# Environment=WAYPOINT_PUBLIC_URL=https://waypoint.example.com
+Restart=on-failure
+RestartSec=2
+
+DynamicUser=yes
+StateDirectory=waypoint
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

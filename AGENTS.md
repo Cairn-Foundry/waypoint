@@ -16,6 +16,9 @@ call it:
 - the **MCP server** (`crates/waypoint-mcp`) and the **CLI** (`crates/waypoint-cli`, binary
   `waypoint`): `waypoint mcp` opens the database directly, so it works with the application closed;
 - the **export** (`crates/waypoint-export`): the deterministic markdown copy of a workspace;
+- the **server** (`crates/waypoint-server`, binary `waypoint-server`): the same core for a team, with
+  sign-in, personal access tokens, the rpc door over HTTP, a WebSocket of the activity, MCP over HTTP
+  and the web build of the front (see [docs/server.md](docs/server.md));
 - the **desktop shell** (`apps/desktop/src-tauri`): one `rpc` command into the core, the watch of
   `PRAGMA data_version`, the quick capture window and its global shortcut;
 - the **front** (`apps/desktop/src`): React 19, TypeScript strict, Vite, Tailwind 4, shadcn/ui,
@@ -37,6 +40,11 @@ the root or from a package).
 | `crates/waypoint-store-sqlite/src/schema.rs` | The schema, as an ordered list of migrations |
 | `crates/waypoint-store-sqlite/src/tests.rs` | The rules run against a real SQLite workspace, concurrent claims included |
 | `crates/waypoint-mcp/` | The MCP server: tools, prompts, JSON-RPC over stdio |
+| `crates/waypoint-server/src/lib.rs` | The HTTP routes, the authentication extractor, CSRF and security headers |
+| `crates/waypoint-server/src/auth.rs` | `auth.db`: password hashes, sessions, personal access tokens |
+| `crates/waypoint-cli/src/remote.rs` | Server profiles and the stdio-to-HTTP MCP bridge |
+| `packages/client/src/http.ts` | The HTTP transport of `WaypointClient`, for a server |
+| `deploy/`, `Dockerfile` | The server image, compose with TLS, a hardened systemd unit |
 | `contracts/mcp/` | The generated MCP contract (do not edit by hand) |
 | `packages/client/src/contract.ts` | The generated TypeScript twin of `waypoint-api` (do not edit by hand) |
 | `packages/client/src/index.ts` | `WaypointClient`, one typed method per core operation, over a `Transport` |
@@ -116,6 +124,10 @@ The Rust is the only description of what the core sends and accepts.
 - **The export is deterministic**: same database, same files, byte for byte.
 - **The interface, the code, the states and the documentation never name another tool** that
   consumes Waypoint. Every MCP client is treated the same way.
+- **Security of the server**: every route but `/api/health` and `/api/auth/login` requires a
+  credential; a write authenticated by the cookie needs `X-Waypoint-Request: 1` and a same origin;
+  secrets are stored only as SHA-256 hashes and never logged; the server binds `127.0.0.1` unless told
+  otherwise. A new route keeps these checks and gets a test in `crates/waypoint-server/tests/api.rs`.
 - **Security of the shell**: the CSP of `tauri.conf.json` allows no remote origin; markdown is
   rendered without raw HTML; links open only for `http`, `https` and `mailto`. A new capability in
   `capabilities/default.json` needs a reason.
@@ -147,6 +159,6 @@ The Rust is the only description of what the core sends and accepts.
 
 - Conventional commits, ticket at the end of the subject: `type(scope): description, WPT-4`.
 - Subject of 80 characters at most, saying what the change brings.
-- Usual scopes: `core`, `store`, `mcp`, `cli`, `export`, `desktop`, `web`, `client`, `contract`, `repo`, `ci`.
+- Usual scopes: `core`, `store`, `mcp`, `cli`, `export`, `server`, `desktop`, `web`, `client`, `contract`, `repo`, `ci`.
 - One logical change per commit. Branches: `{type}/{ticket}/{name}`.
 - Every commit is signed off (`git commit -s`): see [CONTRIBUTING.md](CONTRIBUTING.md).
