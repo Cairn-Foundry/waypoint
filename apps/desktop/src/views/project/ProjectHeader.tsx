@@ -9,7 +9,7 @@ import { cn } from 'cn';
 import { Flag } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { PROJECT_TABS, type ProjectTab } from '@/router';
+import { PROJECT_TABS, type ProjectTab } from './tabs';
 
 export function ProjectHeader({ detail, tab }: { detail: ProjectDetail; tab: ProjectTab }) {
   const { t } = useTranslation();

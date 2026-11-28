@@ -9,13 +9,13 @@ import { useTranslation } from 'react-i18next';
 
 import { EmptyState } from '@/components/EmptyState';
 import { useProject } from '@/lib/queries';
-import { PROJECT_TABS, type ProjectTab } from '@/router';
 import { BoardTab } from '@/views/project/BoardTab';
 import { emptyFilters, type Filters } from '@/views/project/filters';
 import { ListTab } from '@/views/project/ListTab';
 import { LotsTab } from '@/views/project/LotsTab';
 import { ProjectHeader } from '@/views/project/ProjectHeader';
 import { SettingsTab } from '@/views/project/SettingsTab';
+import { isProjectTab } from '@/views/project/tabs';
 
 export function ProjectView() {
   const { t } = useTranslation();
@@ -23,7 +23,7 @@ export function ProjectView() {
   const { data: detail, isError } = useProject(key);
   const [filters, setFilters] = useState<Filters>(emptyFilters);
 
-  if (!PROJECT_TABS.includes(tab as ProjectTab)) {
+  if (!isProjectTab(tab)) {
     return <Navigate to="/projects/$key/$tab" params={{ key, tab: 'board' }} replace />;
   }
   if (isError) return <EmptyState title={t('project.notFound')} />;
@@ -31,7 +31,7 @@ export function ProjectView() {
 
   return (
     <div className="flex min-h-full flex-col gap-4 px-6 pt-6 pb-8">
-      <ProjectHeader detail={detail} tab={tab as ProjectTab} />
+      <ProjectHeader detail={detail} tab={tab} />
       {detail.project.archived_at && (
         <p role="status" className="m-0 rounded-lg border bg-muted px-3 py-2 text-[13px] text-subtle">
           {t('project.archivedBanner')}

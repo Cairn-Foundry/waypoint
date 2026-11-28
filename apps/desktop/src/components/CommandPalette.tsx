@@ -34,6 +34,7 @@ import { useDebounced } from '@/lib/hooks';
 import { useAction, useConfiguration, useProjects, useSearch } from '@/lib/queries';
 import { useOpenTicket, useUi } from '@/lib/ui';
 import { isDesktop, shell } from '@/lib/shell';
+import { PROJECT_TABS } from '@/views/project/tabs';
 import { SETTINGS_SECTIONS } from '@/views/settings/sections';
 
 interface Entry {
@@ -45,8 +46,6 @@ interface Entry {
   hint?: string | undefined;
   run: () => void;
 }
-
-const TABS = ['board', 'list', 'lots', 'settings'] as const;
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation();
@@ -104,7 +103,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       },
     ];
     for (const project of projects ?? []) {
-      for (const tab of TABS) {
+      for (const tab of PROJECT_TABS) {
         list.push({
           id: `project-${project.key}-${tab}`,
           group: 'projects',

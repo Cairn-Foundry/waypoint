@@ -46,9 +46,6 @@ const roadmapRoute = createRoute({ getParentRoute: () => rootRoute, path: '/road
 const trashRoute = createRoute({ getParentRoute: () => rootRoute, path: '/trash', component: TrashView });
 const captureRoute = createRoute({ getParentRoute: () => rootRoute, path: '/capture', component: CaptureView });
 
-export const PROJECT_TABS = ['board', 'list', 'lots', 'settings'] as const;
-export type ProjectTab = (typeof PROJECT_TABS)[number];
-
 const projectIndexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/projects/$key',

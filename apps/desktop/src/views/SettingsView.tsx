@@ -4,6 +4,7 @@
 // The global settings: one configuration for every project, one section at a time.
 
 import { Link, useParams } from '@tanstack/react-router';
+import type { Configuration } from '@waypoint/client';
 import { cn } from 'cn';
 import { useTranslation } from 'react-i18next';
 
@@ -14,21 +15,30 @@ import { DorSection } from '@/views/settings/DorSection';
 import { FieldsSection } from '@/views/settings/FieldsSection';
 import { GeneralSection } from '@/views/settings/GeneralSection';
 import { IntegrationsSection } from '@/views/settings/IntegrationsSection';
-import { SETTINGS_SECTIONS, type SettingsSectionId } from '@/views/settings/sections';
+import { isSettingsSection, SETTINGS_SECTIONS, type SettingsSectionId } from '@/views/settings/sections';
 import { LabelsSection } from '@/views/settings/LabelsSection';
 import { SignalsSection } from '@/views/settings/SignalsSection';
 import { StatusesSection } from '@/views/settings/StatusesSection';
 import { TypesSection } from '@/views/settings/TypesSection';
 
-function isSection(value: string): value is SettingsSectionId {
-  return (SETTINGS_SECTIONS as readonly string[]).includes(value);
-}
+/** Each section of the navigation and what it draws; a new section is one entry here and in sections.ts. */
+const SECTION_VIEWS: Record<SettingsSectionId, (config: Configuration) => React.ReactNode> = {
+  statuses: (config) => <StatusesSection config={config} />,
+  types: (config) => <TypesSection config={config} />,
+  fields: (config) => <FieldsSection config={config} />,
+  labels: (config) => <LabelsSection config={config} />,
+  dor: (config) => <DorSection config={config} />,
+  signals: (config) => <SignalsSection config={config} />,
+  integrations: () => <IntegrationsSection />,
+  data: () => <DataSection />,
+  general: (config) => <GeneralSection config={config} />,
+};
 
 export function SettingsView() {
   const { t } = useTranslation();
   const { isConfigReadOnly } = useCapabilities();
   const { section: raw } = useParams({ strict: false }) as { section?: string };
-  const section: SettingsSectionId = raw && isSection(raw) ? raw : 'statuses';
+  const section: SettingsSectionId = raw && isSettingsSection(raw) ? raw : 'statuses';
   const { data: config } = useConfiguration();
 
   return (
@@ -60,21 +70,7 @@ export function SettingsView() {
           ))}
         </nav>
         <div className="flex min-w-0 flex-1 flex-col gap-5">
-          {!config ? (
-            <p className="text-[13px] text-muted-foreground">{t('common.loading')}</p>
-          ) : (
-            <>
-              {section === 'statuses' && <StatusesSection config={config} />}
-              {section === 'types' && <TypesSection config={config} />}
-              {section === 'fields' && <FieldsSection config={config} />}
-              {section === 'labels' && <LabelsSection config={config} />}
-              {section === 'dor' && <DorSection config={config} />}
-              {section === 'signals' && <SignalsSection config={config} />}
-              {section === 'integrations' && <IntegrationsSection />}
-              {section === 'data' && <DataSection />}
-              {section === 'general' && <GeneralSection config={config} />}
-            </>
-          )}
+          {!config ? <p className="text-[13px] text-muted-foreground">{t('common.loading')}</p> : SECTION_VIEWS[section](config)}
         </div>
       </div>
     </div>
