@@ -36,6 +36,10 @@ pub fn load() -> Result<Profiles, String> {
 /// Writes the profiles readable by their owner only: they hold tokens.
 pub fn save(profiles: &Profiles) -> Result<(), String> {
     let path = profiles_path().ok_or("cannot find the data folder: set WAYPOINT_PROFILES")?;
+    save_to(&path, profiles)
+}
+
+fn save_to(path: &std::path::Path, profiles: &Profiles) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -48,8 +52,15 @@ pub fn save(profiles: &Profiles) -> Result<(), String> {
         options.mode(0o600);
     }
     let mut file = options
-        .open(&path)
+        .open(path)
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    // The mode of `open` applies only to a new file: one that existed keeps its mode otherwise.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("cannot protect {}: {e}", path.display()))?;
+    }
     file.write_all(text.as_bytes()).map_err(|e| e.to_string())
 }
 
@@ -99,7 +110,28 @@ pub fn check_url(url: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::check_url;
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_saved_profiles_file_is_private_even_if_it_existed_open() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("profiles.json");
+        std::fs::write(&path, "{}\n").expect("file");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("mode");
+        let mut profiles = Profiles::new();
+        profiles.insert(
+            "demo".into(),
+            Profile {
+                url: "https://waypoint.example.com".into(),
+                token: "wpt_demo".into(),
+            },
+        );
+        save_to(&path, &profiles).expect("saved");
+        let mode = std::fs::metadata(&path).expect("meta").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
 
     #[test]
     fn only_https_or_this_machine_in_clear() {
