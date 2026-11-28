@@ -39,13 +39,8 @@ ln -s /Applications/Waypoint.app/Contents/MacOS/waypoint /usr/local/bin/waypoint
 
 ## Connect an agent
 
-With Claude Code:
-
-```sh
-claude mcp add waypoint -- waypoint mcp
-```
-
-Any other MCP client takes the generic configuration:
+Any MCP client starts the server with one command, `waypoint mcp` (standard input and output). In
+the configuration most clients read:
 
 ```json
 { "mcpServers": { "waypoint": { "command": "waypoint", "args": ["mcp"] } } }

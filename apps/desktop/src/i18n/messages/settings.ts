@@ -125,8 +125,8 @@ const en = {
   },
   integrations: {
     title: 'Integrations - MCP server',
-    claudeCode: 'Claude Code',
-    otherClients: 'Other clients (JSON configuration)',
+    command: 'The command your MCP client runs',
+    json: 'The same, as a JSON configuration',
     cli: 'Command line',
     cliPath: 'Bundled CLI',
     cliMissing:
@@ -145,7 +145,7 @@ const en = {
     worksClosed: 'The MCP server opens the workspace itself: it works even when the application is closed.',
     server: {
       hint: 'An agent connects to this server with a personal access token: it then acts as you, and its changes show under your name.',
-      profile: 'With the waypoint command line',
+      profile: 'With the waypoint command line: add the profile, then your MCP client runs the second command',
       direct: 'A client that speaks MCP over HTTP',
       tokens: 'Personal access tokens',
       noTokens: 'No token yet.',
@@ -320,8 +320,8 @@ const fr: typeof en = {
   },
   integrations: {
     title: 'Intégrations - serveur MCP',
-    claudeCode: 'Claude Code',
-    otherClients: 'Autres clients (configuration JSON)',
+    command: 'La commande que lance ton client MCP',
+    json: 'La même, en configuration JSON',
     cli: 'Ligne de commande',
     cliPath: 'CLI fournie',
     cliMissing:
@@ -341,7 +341,7 @@ const fr: typeof en = {
     worksClosed: "Le serveur MCP ouvre l'espace lui-même : il fonctionne même quand l'application est fermée.",
     server: {
       hint: "Un agent se connecte à ce serveur avec un jeton d'accès personnel : il agit alors en ton nom, et ses changements apparaissent sous ton nom.",
-      profile: 'Avec la ligne de commande waypoint',
+      profile: 'Avec la ligne de commande waypoint : ajoute le profil, puis ton client MCP lance la seconde commande',
       direct: 'Un client qui parle MCP en HTTP',
       tokens: "Jetons d'accès personnels",
       noTokens: 'Aucun jeton pour le moment.',

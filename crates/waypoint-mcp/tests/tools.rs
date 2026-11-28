@@ -151,7 +151,7 @@ fn negotiates_the_protocol_and_lists_tools_and_prompts() {
 
 #[test]
 fn breaks_a_project_down_in_one_call() {
-    let mut session = Session::new("claude-code");
+    let mut session = Session::new("demo-agent");
     demo(&mut session);
     for (name, goal) in [("First cut", "Serve one table"), ("Second cut", "Serve a full room")] {
         let milestone = session.ok(
@@ -195,7 +195,7 @@ fn breaks_a_project_down_in_one_call() {
 
 #[test]
 fn the_dor_refusal_names_the_missing_rule() {
-    let mut session = Session::new("claude-code");
+    let mut session = Session::new("demo-agent");
     demo(&mut session);
     session.ok(
         "create_tickets",
@@ -216,7 +216,7 @@ fn the_dor_refusal_names_the_missing_rule() {
 
 #[test]
 fn an_agent_reads_takes_comments_checks_links_and_moves_a_ticket() {
-    let mut session = Session::new("claude-code");
+    let mut session = Session::new("demo-agent");
     demo(&mut session);
     session.ok(
         "create_tickets",
@@ -245,7 +245,7 @@ fn an_agent_reads_takes_comments_checks_links_and_moves_a_ticket() {
     );
     let claimed = session.ok("claim_ticket", json!({ "key": "DEMO-1" }));
     assert_eq!(claimed["category"], "in_progress");
-    assert_eq!(claimed["assignees"], json!(["claude-code"]));
+    assert_eq!(claimed["assignees"], json!(["demo-agent"]));
     assert_eq!(
         session.err("claim_ticket", json!({ "key": "DEMO-1" }))["code"],
         "already_claimed"
@@ -257,7 +257,7 @@ fn an_agent_reads_takes_comments_checks_links_and_moves_a_ticket() {
     );
     assert_eq!(checked["acceptance_criteria"][0]["checked"], true);
     let commented = session.ok("add_comment", json!({ "key": "DEMO-1", "body": "Queue model done." }));
-    assert_eq!(commented["comments"][0]["author"], "claude-code");
+    assert_eq!(commented["comments"][0]["author"], "demo-agent");
     assert_eq!(commented["comments"][0]["author_kind"], "agent");
     let linked = session.ok("add_link", json!({ "key": "DEMO-1", "url": "https://git.example.com/demo/game/merge_requests/1", "kind": "merge_request", "title": "MR 1" }));
     assert_eq!(linked["links"][0]["kind"], "merge_request");
@@ -325,7 +325,7 @@ fn captures_and_reads_the_configuration_and_projects() {
 
 #[test]
 fn reports_field_errors_and_readable_custom_fields() {
-    let mut session = Session::new("claude-code");
+    let mut session = Session::new("demo-agent");
     demo(&mut session);
     let me = session.ws.human_ctx().expect("human");
     session

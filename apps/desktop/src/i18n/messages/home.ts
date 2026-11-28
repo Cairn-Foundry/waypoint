@@ -58,11 +58,11 @@ const en = {
     createProject: 'Create a project',
     importConfig: 'Import a configuration',
     imported: 'Configuration imported',
-    step2Title: 'Plug in Claude Code',
-    step2Body: 'The MCP server works even when the application is closed.',
+    step2Title: 'Plug in your MCP client',
+    step2Body: 'Your MCP client runs this command (the JSON configuration is in Settings > Integrations). It works even when the application is closed.',
     step3Title: 'Capture an idea, any time',
     step3Body: 'From any application: {{shortcut}}, a title, Enter. It waits for you in the Inbox.',
-    then: 'Then ask Claude Code to "break this project down into milestones and tickets": the breakdown_project prompt creates everything in the draft status, you only have to review.',
+    then: 'Then ask your agent to "break this project down into milestones and tickets": the breakdown_project prompt creates everything in the draft status, you only have to review.',
   },
 };
 
@@ -121,11 +121,11 @@ const fr: typeof en = {
     createProject: 'Créer un projet',
     importConfig: 'Importer une configuration',
     imported: 'Configuration importée',
-    step2Title: 'Brancher Claude Code',
-    step2Body: "Le MCP fonctionne même quand l'application est fermée.",
+    step2Title: 'Brancher ton client MCP',
+    step2Body: "Ton client MCP lance cette commande (la configuration JSON est dans Réglages > Intégrations). Il fonctionne même quand l'application est fermée.",
     step3Title: "Capturer une idée, n'importe quand",
     step3Body: "Depuis n'importe quelle application : {{shortcut}}, un titre, Entrée. Elle t'attend dans l'Inbox.",
-    then: 'Ensuite, demande à Claude Code « découpe ce projet en lots et en tickets » : le prompt breakdown_project crée tout en état « À cadrer », il ne reste qu\'à relire.',
+    then: 'Ensuite, demande à ton agent « découpe ce projet en lots et en tickets » : le prompt breakdown_project crée tout en état « À cadrer », il ne reste qu\'à relire.',
   },
 };
 

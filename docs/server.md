@@ -86,7 +86,13 @@ or the settings of the interface. An MCP client then talks to the server through
 
 ```sh
 waypoint profile add team https://waypoint.example.com   # paste the token, or set WAYPOINT_TOKEN
-claude mcp add waypoint-team -- waypoint mcp --profile team
+waypoint mcp --profile team                              # the command the MCP client runs
+```
+
+In the configuration most clients read:
+
+```json
+{ "mcpServers": { "waypoint-team": { "command": "waypoint", "args": ["mcp", "--profile", "team"] } } }
 ```
 
 The desktop application opens the same workspace: **Servers...** in the menu at the bottom of the

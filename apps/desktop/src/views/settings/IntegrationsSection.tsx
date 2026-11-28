@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// How to plug an agent: the MCP command for Claude Code, the JSON for other clients, the clients seen.
+// How to plug an agent: the command any MCP client runs, the same as JSON, the clients seen.
 
 import { Bot } from 'lucide-react';
 import { useState } from 'react';
@@ -44,11 +44,11 @@ export function IntegrationsSection() {
       ) : (
         <>
       <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.claudeCode')}</span>
+        <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.command')}</span>
         <CodeLine text={MCP_COMMAND} />
       </div>
       <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.otherClients')}</span>
+        <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.json')}</span>
         <div className="flex items-start gap-2">
           <pre className="m-0 flex-1 overflow-x-auto rounded-lg border bg-muted px-3 py-2 font-mono text-xs">{MCP_JSON}</pre>
           <CopyButton text={MCP_JSON} />

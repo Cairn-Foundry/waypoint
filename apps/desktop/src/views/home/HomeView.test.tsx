@@ -36,7 +36,7 @@ describe('HomeView', () => {
     const { client } = createFakeClient({ overview: async () => empty });
     renderWithApp(<HomeView />, client);
     expect(await screen.findByRole('heading', { name: 'Welcome to Waypoint' })).toBeTruthy();
-    expect(screen.getByText('claude mcp add waypoint -- waypoint mcp')).toBeTruthy();
+    expect(screen.getByText('waypoint mcp')).toBeTruthy();
   });
 
   it('lists the ready queue by project and who works on what', async () => {
