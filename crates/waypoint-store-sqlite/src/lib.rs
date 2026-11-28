@@ -14,6 +14,7 @@ use waypoint_core::{Error, Result, Store, Tx};
 
 pub mod backup;
 pub mod paths;
+pub mod profiles;
 mod schema;
 mod tx;
 
