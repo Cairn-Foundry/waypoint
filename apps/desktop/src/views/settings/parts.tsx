@@ -1,14 +1,13 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Building blocks of the settings sections: a titled card, an inline name, a color swatch, a copy button.
+// Building blocks of the settings sections: a titled card, an inline name, a color swatch, a line of
+// code to copy, a labelled row.
 
-import { Check, Copy } from 'lucide-react';
 import { cn } from 'cn';
 import { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 
-import { Button } from '@/components/ui/button';
+import { CopyButton } from '@/components/CopyButton';
 
 export function SettingsSection({
   id,
@@ -96,25 +95,14 @@ export function ColorSwatch({ value, label, onChange }: { value: string; label: 
   );
 }
 
-export function CopyButton({ text, label }: { text: string; label?: string }) {
-  const { t } = useTranslation();
-  const [isCopied, setCopied] = useState(false);
+/** A command on one line with its copy button, and any action that goes with it. */
+export function CodeLine({ text, children }: { text: string; children?: React.ReactNode }) {
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 1500);
-        });
-      }}
-      aria-label={label}
-    >
-      {isCopied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-      {isCopied ? t('common.actions.copied') : t('common.actions.copy')}
-    </Button>
+    <div className="flex items-center gap-2">
+      <code className="flex-1 overflow-x-auto rounded-lg border bg-muted px-3 py-2 font-mono text-xs whitespace-nowrap">{text}</code>
+      <CopyButton text={text} />
+      {children}
+    </div>
   );
 }
 

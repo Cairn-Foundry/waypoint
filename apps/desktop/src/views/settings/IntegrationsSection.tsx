@@ -9,18 +9,17 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CopyButton } from '@/components/CopyButton';
 import { Button } from '@/components/ui/button';
 import { relativeTime } from '@/lib/dates';
 import { showError } from '@/lib/errors';
+import { MCP_COMMAND, MCP_JSON } from '@/lib/integrations';
 import { useActorActivity, useAppInfo } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { shell } from '@/lib/shell';
 
-import { CopyButton, SettingsSection } from './parts';
+import { CodeLine, SettingsSection } from './parts';
 import { ServerIntegrations } from './ServerIntegrations';
-
-export const MCP_COMMAND = 'claude mcp add waypoint -- waypoint mcp';
-export const MCP_JSON = JSON.stringify({ mcpServers: { waypoint: { command: 'waypoint', args: ['mcp'] } } }, null, 2);
 
 export function IntegrationsSection() {
   const { t } = useTranslation();
@@ -46,10 +45,7 @@ export function IntegrationsSection() {
         <>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.claudeCode')}</span>
-        <div className="flex items-center gap-2">
-          <code className="flex-1 overflow-x-auto rounded-lg border bg-muted px-3 py-2 font-mono text-xs whitespace-nowrap">{MCP_COMMAND}</code>
-          <CopyButton text={MCP_COMMAND} />
-        </div>
+        <CodeLine text={MCP_COMMAND} />
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.otherClients')}</span>
@@ -62,13 +58,11 @@ export function IntegrationsSection() {
         <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.cliPath')}</span>
         {info?.cli_path ? (
           <>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 overflow-x-auto rounded-lg border bg-muted px-3 py-2 font-mono text-xs whitespace-nowrap">{info.cli_path}</code>
-              <CopyButton text={info.cli_path} />
+            <CodeLine text={info.cli_path}>
               <Button type="button" size="sm" onClick={() => setConfirming(true)}>
                 {t('settings.integrations.install')}
               </Button>
-            </div>
+            </CodeLine>
             <p className="m-0 text-xs text-muted-foreground">{t('settings.integrations.cliHint')}</p>
           </>
         ) : (

@@ -4,40 +4,25 @@
 // The first screen of an empty workspace: create a project, plug the MCP in, learn the capture.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { Kbd } from '@/components/bits';
+import { CopyButton } from '@/components/CopyButton';
 import { Logo } from '@/components/Logo';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
+import { MCP_COMMAND } from '@/lib/integrations';
 import { dialogs, isDesktop, shell } from '@/lib/shell';
 import { useCaptureShortcut } from '@/views/inbox/CaptureDialog';
 
-export const MCP_COMMAND = 'claude mcp add waypoint -- waypoint mcp';
-
-export function CopyCommand({ command }: { command: string }) {
-  const { t } = useTranslation();
-  const [isCopied, setCopied] = useState(false);
+function CopyCommand({ command }: { command: string }) {
   return (
     <div className="flex items-center gap-2 rounded-lg border bg-background py-1.5 pr-1.5 pl-3">
       <code className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{command}</code>
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => {
-          void navigator.clipboard.writeText(command).then(() => {
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
-          });
-        }}
-      >
-        {isCopied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-        {isCopied ? t('common.actions.copied') : t('common.actions.copy')}
-      </Button>
+      <CopyButton text={command} />
     </div>
   );
 }

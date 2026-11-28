@@ -16,26 +16,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { relativeTime } from '@/lib/dates';
 import { showError } from '@/lib/errors';
+import { serverCommands } from '@/lib/integrations';
 import { keys, useTokens } from '@/lib/queries';
 
-import { CopyButton } from './parts';
-
-function CodeLine({ text }: { text: string }) {
-  return (
-    <div className="flex items-center gap-2">
-      <code className="flex-1 overflow-x-auto rounded-lg border bg-muted px-3 py-2 font-mono text-xs whitespace-nowrap">{text}</code>
-      <CopyButton text={text} />
-    </div>
-  );
-}
-
-/** The commands that connect an MCP client to this server, for the origin the page is served from. */
-export function serverCommands(origin: string) {
-  return {
-    profile: [`waypoint profile add team ${origin}`, 'claude mcp add waypoint-team -- waypoint mcp --profile team'],
-    direct: `${origin}/mcp`,
-  };
-}
+import { CodeLine } from './parts';
 
 export function ServerIntegrations({ http }: { http: HttpOptions }) {
   const { t } = useTranslation();
