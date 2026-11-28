@@ -62,15 +62,15 @@ function CategoryRow({ category, config }: { category: Category; config: Configu
   };
 
   return (
-    <div className="grid gap-3 p-3 md:grid-cols-[220px_1fr]">
+    <div className="grid gap-3 p-3 min-[1200px]:grid-cols-[220px_minmax(0,1fr)]">
       <div className="flex flex-col gap-1">
         <span className="font-mono text-xs font-medium">{category}</span>
         <span className="text-xs text-muted-foreground">{t(`settings.statuses.categoryHints.${category}`)}</span>
       </div>
-      <div className="flex flex-col gap-1.5">
+      <div className="flex min-w-0 flex-col gap-1.5">
         <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={categoryName}>
           {active.map((status, index) => (
-            <li key={status.id} className="flex items-center gap-2 rounded-lg border bg-background px-2 py-1">
+            <li key={status.id} className="flex min-w-0 items-center gap-2 rounded-lg border bg-background px-2 py-1">
               <ColorSwatch
                 value={status.color}
                 label={t('settings.statuses.color', { name: status.name })}
@@ -80,7 +80,7 @@ function CategoryRow({ category, config }: { category: Category; config: Configu
                 value={status.name}
                 label={t('settings.statuses.rename', { name: status.name })}
                 onSave={(next) => void update.run(status.id, { name: next })}
-                className="flex-1"
+                className="min-w-0 flex-1"
               />
               {status.is_default ? (
                 <span className="rounded-full bg-muted px-2 py-px text-[11px] text-subtle">{t('settings.statuses.default')}</span>

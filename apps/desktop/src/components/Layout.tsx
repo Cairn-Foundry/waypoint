@@ -6,6 +6,7 @@
 
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { CommandPalette } from '@/components/CommandPalette';
 import { NewTicketDialog } from '@/components/NewTicketDialog';
@@ -19,6 +20,7 @@ import { UiContext, useOpenTicket, type NewTicketDefaults, type Ui } from '@/lib
 
 export function Layout() {
   useActivitySync();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const { openKey, open } = useOpenTicket();
@@ -86,9 +88,19 @@ export function Layout() {
   return (
     <UiContext.Provider value={ui}>
       <StatusGateProvider>
+        <a
+          href="#main"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById('main')?.focus();
+          }}
+          className="sr-only z-50 rounded-lg bg-card px-3 py-2 text-sm font-medium shadow-md focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        >
+          {t('sidebar.skipToContent')}
+        </a>
         <div className="flex h-full overflow-hidden">
           <Sidebar />
-          <main className="min-w-0 flex-1 overflow-auto">
+          <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto outline-none">
             <Outlet />
           </main>
           {openKey && <TicketPanel ticketKey={openKey} onClose={() => open(null)} />}

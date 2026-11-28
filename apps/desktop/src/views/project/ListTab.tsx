@@ -118,7 +118,7 @@ const Row = memo(function Row({
       <td className="pl-3">
         <TypeIcon type={typeOf(config, ticket.type_id)} size={18} />
       </td>
-      <td className="font-mono text-xs whitespace-nowrap text-muted-foreground">{ticket.key}</td>
+      <td className="min-w-16 font-mono text-xs whitespace-nowrap text-muted-foreground">{ticket.key}</td>
       <td className="max-w-0 w-full">
         <button type="button" className="flex w-full min-w-0 items-center gap-2 text-left" onClick={() => onOpen(ticket.key)}>
           <span className="truncate font-medium">{ticket.title}</span>
@@ -167,7 +167,7 @@ const Row = memo(function Row({
       ) : (
         <td />
       )}
-      <td>
+      <td className="max-[1100px]:hidden">
         <ActorStack actors={ticket.assignees} />
       </td>
       <td>
@@ -257,11 +257,21 @@ export function ListTab({
         </DropdownMenu>
       </ProjectToolbar>
       <div className="overflow-x-auto rounded-xl border bg-card">
-        <table aria-label={t('project.list.label')} className="w-full min-w-[860px] border-collapse">
+        <table aria-label={t('project.list.label')} className="w-full min-w-[760px] border-collapse [&_td]:px-2 [&_th]:px-2">
           <thead>
             <tr className="h-9 border-b text-left text-[11px] font-medium text-muted-foreground">
               {columns.map((column, index) => (
-                <th key={column} scope="col" className={cn('font-medium', index === 0 && 'pl-3', index === columns.length - 1 && 'pr-3')}>
+                <th
+                  key={column}
+                  scope="col"
+                  className={cn(
+                    'font-medium whitespace-nowrap',
+                    index === 0 && 'pl-3',
+                    index === columns.length - 1 && 'pr-3',
+                    column === 'key' && 'min-w-16',
+                    column === 'assignees' && 'max-[1100px]:hidden',
+                  )}
+                >
                   {column === 'fields' ? '' : t(`project.list.${column}`)}
                 </th>
               ))}

@@ -29,7 +29,7 @@ function Heat({ counts, color }: { counts: number[]; color: string }) {
         return (
           <span
             key={index}
-            className={cn('size-[9px] rounded-[2px]', level === 0 && 'bg-border')}
+            className={cn('size-[9px] rounded-[2px]', level === 0 ? 'bg-border' : 'ring-1 ring-foreground/15 ring-inset')}
             style={level === 0 ? undefined : { background: color, opacity: HEAT_OPACITY[level] }}
           />
         );
@@ -54,71 +54,77 @@ const Row = memo(function Row({
   const { project, next_ready: next } = item;
   const bars = useMemo(() => lotBars(axis, milestones), [axis, milestones]);
 
-  return (
-    <div className="flex min-h-[68px] items-stretch border-b border-line">
-      <Link
-        to="/projects/$key/$tab"
-        params={{ key: project.key, tab: 'board' }}
-        className="flex w-[210px] shrink-0 flex-col justify-center gap-[7px] px-[18px] py-3 hover:bg-muted/50"
-      >
-        <span className="flex items-center gap-2 text-[13px] font-semibold">
-          <ProjectSquare color={project.color} />
-          <span className="truncate">{project.name}</span>
+  // Wide windows show the next step as a column; narrow ones as a line under the row.
+  const nextStep = next ? (
+    <button
+      type="button"
+      onClick={() => open(next.key)}
+      className="flex w-full flex-col justify-center gap-1 px-4 py-3 text-left hover:bg-muted/50"
+    >
+      <span className="flex w-full items-center gap-1.5">
+        <span className="font-mono text-[11px] text-muted-foreground">{next.key}</span>
+        <span className="ml-auto">
+          <PriorityBars priority={next.priority} />
         </span>
-        <Heat counts={item.heat} color={project.color} />
-      </Link>
-      <div className="relative flex-1">
-        {bars.map(({ milestone, left, width, percent }) => (
-          <Link
-            key={milestone.id}
-            to="/roadmap"
-            title={milestone.name}
-            className={cn(
-              'absolute top-[18px] flex h-8 items-center gap-1.5 overflow-hidden rounded-lg border px-2',
-              milestone.is_late ? 'border-late' : 'border-border',
-              milestone.state === 'done' ? 'bg-background' : 'bg-card',
-            )}
-            style={{ left: `${left}%`, width: `${width}%` }}
-          >
-            <span className="truncate text-xs font-medium">{milestone.name}</span>
-            <span className={cn('text-[11px] whitespace-nowrap', milestone.is_late ? 'text-late-text' : 'text-muted-foreground')}>
-              {milestone.is_late ? t('home.late') : milestone.state === 'done' ? t('home.done') : `${percent} %`}
-            </span>
-            <span
-              aria-hidden="true"
-              className="absolute bottom-0 left-0 h-[3px]"
-              style={{ width: `${percent}%`, background: project.color }}
-            />
-          </Link>
-        ))}
-        {bars.length === 0 && (
-          <span className="absolute top-6 left-3 text-xs text-faint">{t('home.noDatedMilestone')}</span>
-        )}
-        <span aria-hidden="true" className="absolute inset-y-0 border-l-2 border-today" style={{ left: `${today}%` }} />
-      </div>
-      {next ? (
-        <button
-          type="button"
-          onClick={() => open(next.key)}
-          className="flex w-[250px] shrink-0 flex-col justify-center gap-1 border-l border-line px-4 py-3 text-left hover:bg-muted/50"
-        >
-          <span className="flex w-full items-center gap-1.5">
-            <span className="font-mono text-[11px] text-muted-foreground">{next.key}</span>
-            <span className="ml-auto">
-              <PriorityBars priority={next.priority} />
-            </span>
-          </span>
-          <span className="line-clamp-2 text-[12.5px] leading-snug">{next.title}</span>
-        </button>
-      ) : (
+      </span>
+      <span className="line-clamp-2 text-[12.5px] leading-snug">{next.title}</span>
+    </button>
+  ) : (
+    <Link
+      to="/projects/$key/$tab"
+      params={{ key: project.key, tab: 'board' }}
+      className="flex w-full items-center px-4 py-3 text-[12.5px] text-muted-foreground hover:bg-muted/50"
+    >
+      {project.counts.draft > 0 ? t('home.noReady', { count: project.counts.draft }) : t('home.noReadyNothing')}
+    </Link>
+  );
+
+  return (
+    <div className="border-b border-line">
+      <div className="flex min-h-[68px] items-stretch">
         <Link
           to="/projects/$key/$tab"
           params={{ key: project.key, tab: 'board' }}
-          className="flex w-[250px] shrink-0 items-center border-l border-line px-4 py-3 text-[12.5px] text-muted-foreground hover:bg-muted/50"
+          className="flex w-[210px] shrink-0 flex-col justify-center gap-[7px] px-[18px] py-3 hover:bg-muted/50"
         >
-          {project.counts.draft > 0 ? t('home.noReady', { count: project.counts.draft }) : t('home.noReadyNothing')}
+          <span className="flex items-center gap-2 text-[13px] font-semibold">
+            <ProjectSquare color={project.color} />
+            <span className="truncate">{project.name}</span>
+          </span>
+          <Heat counts={item.heat} color={project.color} />
         </Link>
-      )}
+        <div className="relative flex-1">
+          {bars.map(({ milestone, left, width, percent }) => (
+            <Link
+              key={milestone.id}
+              to="/roadmap"
+              title={milestone.name}
+              className={cn(
+                'absolute top-[18px] flex h-8 items-center gap-1.5 overflow-hidden rounded-lg border px-2',
+                milestone.is_late ? 'border-late' : 'border-border',
+                milestone.state === 'done' ? 'bg-background' : 'bg-card',
+              )}
+              style={{ left: `${left}%`, width: `${width}%` }}
+            >
+              <span className="truncate text-xs font-medium">{milestone.name}</span>
+              <span className={cn('text-[11px] whitespace-nowrap', milestone.is_late ? 'text-late-text' : 'text-muted-foreground')}>
+                {milestone.is_late ? t('home.late') : milestone.state === 'done' ? t('home.done') : `${percent} %`}
+              </span>
+              <span
+                aria-hidden="true"
+                className="absolute bottom-0 left-0 h-[3px]"
+                style={{ width: `${percent}%`, background: project.color }}
+              />
+            </Link>
+          ))}
+          {bars.length === 0 && (
+            <span className="absolute top-6 left-3 text-xs text-faint">{t('home.noDatedMilestone')}</span>
+          )}
+          <span aria-hidden="true" className="absolute inset-y-0 border-l-2 border-today" style={{ left: `${today}%` }} />
+        </div>
+        <div className="flex w-[250px] shrink-0 border-l border-line max-[1100px]:hidden">{nextStep}</div>
+      </div>
+      <div className="hidden border-t border-line max-[1100px]:flex">{nextStep}</div>
     </div>
   );
 });
@@ -148,7 +154,7 @@ export function Trajectory({
 
   return (
     <section aria-labelledby="trajectory-title" className="overflow-x-auto rounded-[14px] border bg-card">
-      <div className="min-w-[900px]">
+      <div className="min-w-[900px] max-[1100px]:min-w-[560px]">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line px-[18px] py-3.5">
           <h2 id="trajectory-title" className="m-0 text-sm font-semibold">
             {t('home.trajectory')}
@@ -167,7 +173,7 @@ export function Trajectory({
               </div>
             ))}
           </div>
-          <div className="w-[250px] shrink-0 border-l border-line px-4 py-2">{t('home.nextStep')}</div>
+          <div className="w-[250px] shrink-0 border-l border-line px-4 py-2 max-[1100px]:hidden">{t('home.nextStep')}</div>
         </div>
         {projects.map((item) => (
           <Row key={item.project.id} item={item} milestones={byProject.get(item.project.id) ?? empty} axis={axis} today={today} />

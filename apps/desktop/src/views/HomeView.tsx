@@ -39,7 +39,7 @@ export function HomeView() {
   return (
     <div className="flex flex-col gap-6 px-8 pt-7 pb-10">
       <header className="flex flex-wrap items-end gap-3">
-        <div className="min-w-60 flex-1">
+        <div className="min-w-60 flex-1 max-[1100px]:basis-full">
           <p className="m-0 text-xs font-medium text-muted-foreground first-letter:uppercase">
             {formatDay(today, i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
@@ -53,7 +53,7 @@ export function HomeView() {
         <Button onClick={() => openNewTicket()}>
           <Plus aria-hidden="true" />
           {t('common.actions.newTicket')}
-          <span className="font-mono text-[11px] opacity-70">C</span>
+          <span className="font-mono text-[11px]">C</span>
         </Button>
       </header>
 

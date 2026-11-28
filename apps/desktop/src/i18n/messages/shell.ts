@@ -7,6 +7,9 @@ const en = {
     noProjects: 'No project yet',
     favorite: 'Favorite',
     localProfile: 'Local profile',
+    collapse: 'Fold the navigation',
+    expand: 'Unfold the navigation',
+    skipToContent: 'Skip to content',
   },
   gate: {
     cancelTitle: 'Cancel this ticket',
@@ -35,6 +38,9 @@ const fr: typeof en = {
     noProjects: "Aucun projet pour l'instant",
     favorite: 'Favori',
     localProfile: 'Profil local',
+    collapse: 'Replier la navigation',
+    expand: 'Déplier la navigation',
+    skipToContent: 'Aller au contenu',
   },
   gate: {
     cancelTitle: 'Abandonner ce ticket',
