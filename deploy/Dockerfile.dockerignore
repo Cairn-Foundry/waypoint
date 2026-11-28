@@ -1,0 +1,12 @@
+.git
+.github
+.claude
+crates/target
+**/node_modules
+front/dist
+crates/waypoint-desktop/binaries
+crates/waypoint-desktop/gen
+waypoint-data
+*.db
+*.db-wal
+*.db-shm
