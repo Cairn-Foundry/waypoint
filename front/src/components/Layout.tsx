@@ -8,6 +8,7 @@ import { Outlet } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { KeyHintsSlot } from '@/components/KeyHints';
 import { CommandPalette } from '@/components/palette/CommandPalette';
 import { NewTicketDialog } from '@/components/NewTicketDialog';
 import { Sidebar } from '@/components/sidebar/Sidebar';
@@ -24,6 +25,7 @@ export function Layout() {
   const { openKey, open } = useOpenTicket();
   const [isPaletteOpen, setPaletteOpen] = useState(false);
   const [newTicket, setNewTicket] = useState<NewTicketDefaults | null>(null);
+  const [hintSlot, setHintSlot] = useState<HTMLDivElement | null>(null);
 
   const ui = useMemo<Ui>(
     () => ({
@@ -60,9 +62,14 @@ export function Layout() {
         </a>
         <div className="flex h-full overflow-hidden">
           <Sidebar />
-          <main id="main" tabIndex={-1} className="min-w-0 flex-1 overflow-auto outline-none">
-            <Outlet />
-          </main>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">
+              <KeyHintsSlot.Provider value={hintSlot}>
+                <Outlet />
+              </KeyHintsSlot.Provider>
+            </main>
+            <div ref={setHintSlot} className="contents" />
+          </div>
           {openKey && <TicketPanel ticketKey={openKey} onClose={() => open(null)} />}
         </div>
         <CommandPalette open={isPaletteOpen} onOpenChange={setPaletteOpen} />

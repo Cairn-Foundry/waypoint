@@ -35,7 +35,7 @@ import { activeStatuses, isClosedCategory } from '@/lib/config';
 import { useConfiguration, useTickets } from '@/lib/queries';
 import { useOpenTicket, useUi } from '@/lib/ui';
 
-import { useTicketCursor } from './cursor';
+import { TicketCursorHints, useTicketCursor } from './cursor';
 import { toTicketFilter, type Filters } from './filters';
 import { ProjectToolbar } from './ProjectToolbar';
 
@@ -320,7 +320,7 @@ export function BoardTab({
           <DragOverlay>{dragging && <TicketCard ticket={dragging} />}</DragOverlay>
         </DndContext>
       )}
-      <p className="m-0 text-[11px] text-muted-foreground">{t('project.board.hint')}</p>
+      <TicketCursorHints />
       {pickerElement}
     </div>
   );

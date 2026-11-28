@@ -9,6 +9,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { useTranslation } from 'react-i18next';
 
 import { Kbd, ProjectSquare, TypeIcon } from '@/components/bits';
+import { KeyHints } from '@/components/KeyHints';
 import { Markdown } from '@/components/Markdown';
 import { OptionSelect } from '@/components/OptionSelect';
 import { Button } from '@/components/ui/button';
@@ -208,17 +209,14 @@ export const TriagePane = forwardRef<
         </div>
       </div>
 
-      <div className="mt-auto flex flex-wrap gap-4 border-t border-line bg-background px-[22px] py-3 text-xs text-muted-foreground">
-        <span>
-          <Kbd>J</Kbd> <Kbd>K</Kbd> {t('inbox.keys.next')}
-        </span>
-        <span>
-          <Kbd>1</Kbd> ... <Kbd>9</Kbd> {t('inbox.keys.pick')}
-        </span>
-        <span>
-          <Kbd>E</Kbd> {t('inbox.keys.rename')}
-        </span>
-      </div>
+      <KeyHints
+        label={t('common.keys.hints')}
+        hints={[
+          { keys: ['J', 'K'], label: t('inbox.keys.next') },
+          { keys: ['1-9'], label: t('inbox.keys.pick') },
+          { keys: ['E'], label: t('inbox.keys.rename') },
+        ]}
+      />
     </section>
   );
 });

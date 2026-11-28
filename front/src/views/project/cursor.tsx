@@ -6,11 +6,29 @@
 
 import type { TicketSummary } from '@waypoint/client';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
+import { KeyHints } from '@/components/KeyHints';
 import { PICKER_KEYS, pickedTicket, TicketPicker, type PickerKind } from '@/components/ticket/pickers';
 import { useWindowKeydown } from '@/lib/hooks';
-import { isTyping, moveCursor } from '@/lib/keyboard';
+import { isTyping, moveCursor, useFormatShortcut } from '@/lib/keyboard';
 import { useOpenTicket } from '@/lib/ui';
+
+/** The keys of the cursor, in the hint bar of the board and of the list. */
+export function TicketCursorHints() {
+  const { t } = useTranslation();
+  const formatKeys = useFormatShortcut();
+  return (
+    <KeyHints
+      label={t('common.keys.hints')}
+      hints={[
+        { keys: ['J', 'K'], label: t('project.board.keys.move') },
+        { keys: [formatKeys('Enter')], label: t('project.board.keys.open') },
+        { keys: Object.keys(PICKER_KEYS).map((key) => key.toUpperCase()), label: t('project.board.keys.change') },
+      ]}
+    />
+  );
+}
 
 export function useTicketCursor(tickets: TicketSummary[]) {
   const { openKey, open } = useOpenTicket();

@@ -3,7 +3,7 @@
 
 const en = {
   appName: 'Waypoint',
-  keys: { space: 'Space' },
+  keys: { space: 'Space', hints: 'Keyboard shortcuts' },
   date: { pick: 'Pick a date', clear: 'Clear', today: 'Today' },
   color: { pick: 'Choose a color', hex: 'Hex code' },
   menu: {
@@ -98,7 +98,7 @@ const en = {
 
 const fr: typeof en = {
   appName: 'Waypoint',
-  keys: { space: 'Espace' },
+  keys: { space: 'Espace', hints: 'Raccourcis clavier' },
   date: { pick: 'Choisir une date', clear: 'Effacer', today: "Aujourd'hui" },
   color: { pick: 'Choisir une couleur', hex: 'Code hexadécimal' },
   menu: {

@@ -10,6 +10,8 @@ import { useTranslation } from 'react-i18next';
 
 import { ProjectSquare } from '@/components/bits';
 import { EmptyState } from '@/components/EmptyState';
+import { KeyHints } from '@/components/KeyHints';
+import { useFormatShortcut } from '@/lib/keyboard';
 import { useAction, useMilestones, useProjects } from '@/lib/queries';
 import { formatDay } from '@/lib/dates';
 import { MilestoneDialog } from '@/views/roadmap/MilestoneDialog';
@@ -24,6 +26,7 @@ const ZOOMS: { value: Zoom; label: string }[] = [
 
 export function RoadmapView() {
   const { t, i18n } = useTranslation();
+  const formatKeys = useFormatShortcut();
   const { data: milestones = [], isPending } = useMilestones();
   const { data: projects = [] } = useProjects();
   const [zoom, setZoom] = useState<Zoom>('month');
@@ -85,7 +88,6 @@ export function RoadmapView() {
                 <span className="font-medium text-foreground">{t('roadmap.noPlannedTitle')}</span> - {t('roadmap.noPlannedBody')}
               </p>
             )}
-            <p className="m-0 text-xs text-faint">{t('roadmap.barHelp')}</p>
           </div>
           <aside aria-labelledby="unplanned-title" className="flex max-w-[260px] flex-[1_1_220px] flex-col gap-2.5 rounded-xl border bg-card px-4 py-3.5">
             <h2 id="unplanned-title" className="m-0 text-[13px] font-semibold">
@@ -115,6 +117,16 @@ export function RoadmapView() {
             })}
           </aside>
         </div>
+      )}
+      {dated.length > 0 && (
+        <KeyHints
+          label={t('common.keys.hints')}
+          hints={[
+            { keys: ['\u2190', '\u2192'], label: t('roadmap.keys.move') },
+            { keys: [formatKeys('Shift'), '\u2190', '\u2192'], label: t('roadmap.keys.resize') },
+            { keys: [formatKeys('Enter')], label: t('roadmap.keys.open') },
+          ]}
+        />
       )}
       <MilestoneDialog milestone={opened} project={projects.find((p) => p.id === opened?.project_id)} onClose={() => setOpenId(null)} />
     </div>

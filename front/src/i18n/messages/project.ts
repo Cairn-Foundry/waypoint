@@ -41,7 +41,7 @@ const en = {
     noMilestone: 'No milestone',
     empty: 'No ticket in {{name}} yet',
     emptyBody: 'Create the first one, or ask your agent to break the project down with breakdown_project.',
-    hint: 'J / K to move, Enter to open, S T P A L M to change the ticket under the cursor.',
+    keys: { move: 'move', open: 'open', change: 'change the ticket under the cursor' },
   },
   list: {
     label: 'Tickets of the project',
@@ -154,7 +154,7 @@ const fr: typeof en = {
     noMilestone: 'Sans lot',
     empty: 'Aucun ticket dans {{name}}',
     emptyBody: 'Crée le premier, ou demande à ton agent de découper le projet avec breakdown_project.',
-    hint: 'J / K pour se déplacer, Entrée pour ouvrir, S T P A L M pour changer le ticket sous le curseur.',
+    keys: { move: 'se déplacer', open: 'ouvrir', change: 'changer le ticket sous le curseur' },
   },
   list: {
     label: 'Tickets du projet',

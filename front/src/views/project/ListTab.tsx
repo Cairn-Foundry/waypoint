@@ -26,7 +26,7 @@ import { relativeTime } from '@/lib/dates';
 import { useAction, useConfiguration, useTickets } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
 
-import { useTicketCursor } from './cursor';
+import { TicketCursorHints, useTicketCursor } from './cursor';
 import { toTicketFilter, type Filters } from './filters';
 import { ProjectToolbar, toolbarChip } from './ProjectToolbar';
 
@@ -302,7 +302,7 @@ export function ListTab({
           })}
         </table>
       </div>
-      <p className="m-0 text-[11px] text-muted-foreground">{t('project.board.hint')}</p>
+      <TicketCursorHints />
       {pickerElement}
     </div>
   );
