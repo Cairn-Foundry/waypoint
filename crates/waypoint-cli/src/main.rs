@@ -75,7 +75,13 @@ fn mcp(args: &[String]) -> Result<(), Failure> {
             // A profile saved before the address rules were tight never sends its token in clear.
             remote::check_url(&profile.url).map_err(fail)?;
             let stdin = std::io::stdin();
-            return remote::bridge(profile, stdin.lock(), std::io::stdout().lock()).map_err(fail);
+            return remote::bridge(
+                &remote::agent(remote::GLOBAL_TIMEOUT),
+                profile,
+                stdin.lock(),
+                std::io::stdout().lock(),
+            )
+            .map_err(fail);
         }
         _ => return Err(usage("mcp takes --actor <handle> or --profile <name>")),
     };
