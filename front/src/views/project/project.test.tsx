@@ -1,10 +1,11 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { EditorView } from '@codemirror/view';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { NewTicketDialog } from '@/components/NewTicketDialog';
+import { isUntouchedDescription, NewTicketDialog } from '@/components/NewTicketDialog';
 import { configuration, createFakeClient, milestone, project, tickets } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 
@@ -91,6 +92,45 @@ describe('NewTicketDialog', () => {
         expect.objectContaining({ title: 'Night mode', type: 't-feature', acceptance_criteria: ['Follows the system'] }),
       ]);
     });
+  });
+});
+
+describe('the template of a new ticket', () => {
+  const description = () => screen.getByRole('textbox', { name: 'Description' });
+  const editorText = () => description().textContent;
+  const typeRadio = (name: string) => within(screen.getByRole('radiogroup', { name: 'Type' })).getByRole('radio', { name: new RegExp(name) });
+
+  it('follows the type there and back while the person has not written', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(<NewTicketDialog defaults={{ project: 'DEMO' }} onClose={noop} />, client);
+    await waitFor(() => expect(editorText()).toBe('## Context'));
+    fireEvent.click(typeRadio('Bug'));
+    await waitFor(() => expect(editorText()).toBe('## Observed'));
+    fireEvent.click(typeRadio('Feature'));
+    await waitFor(() => expect(editorText()).toBe('## Context'));
+    expect(screen.getByText('Template "Feature" applied')).toBeTruthy();
+  });
+
+  it('never overwrites what the person wrote', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(<NewTicketDialog defaults={{ project: 'DEMO' }} onClose={noop} />, client);
+    await waitFor(() => expect(editorText()).toBe('## Context'));
+    const view = EditorView.findFromDOM(description().closest<HTMLElement>('.cm-editor') ?? description());
+    expect(view).toBeTruthy();
+    act(() => view?.dispatch({ changes: { from: view.state.doc.length, insert: 'Tables of four' } }));
+    expect(screen.queryByText(/Template ".*" applied/)).toBeNull();
+    fireEvent.click(typeRadio('Bug'));
+    fireEvent.click(typeRadio('Feature'));
+    await waitFor(() => expect(editorText()).toBe('## ContextTables of four'));
+    expect(screen.queryByText(/Template ".*" applied/)).toBeNull();
+  });
+
+  it('counts an empty text or the template of the previous type as untouched', () => {
+    expect(isUntouchedDescription('', '## Context\n')).toBe(true);
+    expect(isUntouchedDescription('  \n', undefined)).toBe(true);
+    expect(isUntouchedDescription('## Context\n', '## Context\n')).toBe(true);
+    expect(isUntouchedDescription('## Context\nMine', '## Context\n')).toBe(false);
+    expect(isUntouchedDescription('## Observed\n', '## Context\n')).toBe(false);
   });
 });
 

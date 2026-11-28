@@ -24,6 +24,14 @@ import { useAction, useConfiguration, useProject, useProjects } from '@/lib/quer
 import { useFormatShortcut } from '@/lib/keyboard';
 import { useOpenTicket, type NewTicketDefaults } from '@/lib/ui';
 
+/**
+ * Whether a description is still the one the form proposed, so a change of type may replace it: empty,
+ * or exactly the template of the type it was written under. Text of the person is never overwritten.
+ */
+export function isUntouchedDescription(description: string, previousTemplate: string | undefined): boolean {
+  return description.trim() === '' || description === (previousTemplate ?? '');
+}
+
 function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClose: () => void }) {
   const { t } = useTranslation();
   const formatKeys = useFormatShortcut();
@@ -52,6 +60,11 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
   const type = types.find((x) => x.id === (typeId ?? projectDefault)) ?? types[0];
   // The description follows the template of the type until the person writes in it.
   const text = description ?? type?.template ?? '';
+  const chooseType = (id: string) => {
+    // The editor reports the template it was given as an edit: compare the text, not who wrote it.
+    if (isUntouchedDescription(text, type?.template)) setDescription(null);
+    setTypeId(id);
+  };
   const statuses = activeStatuses(config).filter((s) => s.category !== 'triage');
   const draftDefault = statuses.find((s) => s.category === 'draft' && s.is_default);
 
@@ -124,7 +137,7 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
                     isOn && 'border-ready font-medium shadow-[0_0_0_3px_var(--ready-soft)]',
                   )}
                 >
-                  <input type="radio" name="new-ticket-type" className="sr-only" checked={isOn} onChange={() => setTypeId(candidate.id)} />
+                  <input type="radio" name="new-ticket-type" className="sr-only" checked={isOn} onChange={() => chooseType(candidate.id)} />
                   <TypeIcon type={candidate} />
                   {candidate.name}
                 </label>
@@ -138,7 +151,7 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">{t('ticket.description')}</span>
             <MarkdownField value={text} onChange={setDescription} onSubmit={submit} label={t('ticket.description')} />
-            {description === null && type?.template && (
+            {type?.template && text === type.template && (
               <span className="text-xs text-muted-foreground">{t('ticket.new.templateApplied', { name: type.name })}</span>
             )}
           </div>
