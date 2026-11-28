@@ -38,6 +38,7 @@ fn ready_input(values: &HashMap<String, Value>) -> DorInput<'_> {
     DorInput {
         has_project: true,
         description: "Context",
+        template: "## Context\n",
         criteria: 1,
         project_has_repositories: true,
         has_repository: true,
@@ -206,4 +207,13 @@ fn a_ticket_stagnates_only_in_progress() {
     assert!(is_ticket_stale(Category::InProgress, "2026-11-20T10:00:00Z", now, 7));
     assert!(!is_ticket_stale(Category::InProgress, "2026-11-21T10:00:00Z", now, 7));
     assert!(!is_ticket_stale(Category::Ready, "2026-10-01T10:00:00Z", now, 7));
+}
+
+#[test]
+fn a_description_left_as_the_template_is_not_filled() {
+    let values = HashMap::new();
+    let mut input = ready_input(&values);
+    input.description = "## Context\n";
+    let report = evaluate_dor(&input, &DorSettings::default(), &[]);
+    assert_eq!(unmet_rules(&report), [DorRule::Description]);
 }

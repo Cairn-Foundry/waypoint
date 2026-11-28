@@ -346,6 +346,11 @@ impl Workspace {
                     &DorInput {
                         has_project: ticket.project_id.is_some(),
                         description: &ticket.description,
+                        template: loaded
+                            .types
+                            .iter()
+                            .find(|t| t.id == ticket.type_id)
+                            .map_or("", |t| t.template.as_str()),
                         criteria: row.criteria_total,
                         project_has_repositories: ticket
                             .project_id

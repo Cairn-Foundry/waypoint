@@ -38,6 +38,11 @@ pub(crate) fn dor_for(tx: &dyn Tx, loaded: &Loaded, ticket: &TicketRow) -> Resul
         &DorInput {
             has_project: ticket.project_id.is_some(),
             description: &ticket.description,
+            template: loaded
+                .types
+                .iter()
+                .find(|t| t.id == ticket.type_id)
+                .map_or("", |t| t.template.as_str()),
             criteria,
             project_has_repositories: has_repositories,
             has_repository: ticket.repository_id.is_some(),

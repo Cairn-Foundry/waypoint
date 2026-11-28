@@ -102,6 +102,8 @@ pub fn field_applies(field: &CustomField, type_id: &str) -> bool {
 pub struct DorInput<'a> {
     pub has_project: bool,
     pub description: &'a str,
+    /// The template of the ticket type: a description left as the template says nothing yet.
+    pub template: &'a str,
     pub criteria: u32,
     pub project_has_repositories: bool,
     pub has_repository: bool,
@@ -136,7 +138,10 @@ pub fn evaluate_dor(input: &DorInput<'_>, settings: &DorSettings, fields: &[Cust
             let mut missing_fields = Vec::new();
             let is_met = match rule {
                 DorRule::Project => input.has_project,
-                DorRule::Description => !input.description.trim().is_empty(),
+                DorRule::Description => {
+                    let text = input.description.trim();
+                    !text.is_empty() && text != input.template.trim()
+                }
                 DorRule::AcceptanceCriterion => input.criteria > 0,
                 DorRule::Repository => !input.project_has_repositories || input.has_repository,
                 DorRule::Milestone => input.has_milestone,
