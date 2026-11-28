@@ -133,8 +133,8 @@ cargo run -p waypoint-cli -- mcp
 
 Keep your real workspace out of experiments: `WAYPOINT_DB=/tmp/waypoint-try.db pnpm dev`.
 
-The layout of the repository, the commands and the conventions are in [AGENTS.md](AGENTS.md); the
-decisions taken along the way are in [`docs/adr`](docs/adr).
+The layout of the repository, the commands and the conventions are in [AGENTS.md](AGENTS.md); running
+a shared server is described in [`docs/server.md`](docs/server.md).
 
 ## License
 

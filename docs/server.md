@@ -3,7 +3,13 @@
 `waypoint-server` shares one workspace with a team: the same core as the desktop application, an
 authenticated HTTP API, the web version of the interface, and an MCP endpoint for agents. It keeps
 two files in its data folder: `waypoint.db` (the workspace) and `auth.db` (passwords, sessions and
-tokens, see [ADR 0006](adr/0006-server-credentials.md)).
+tokens).
+
+The workspace file never carries a secret: it can be copied, exported or opened by the desktop
+application as it is. `auth.db` holds the argon2 hash of each password and the SHA-256 hash of each
+session and token (32 random bytes, `wps_` and `wpt_` prefixes), looked up by hash and compared in
+constant time. A member is an ordinary human actor of the workspace: a disabled member keeps its
+history.
 
 ## Install with Docker
 

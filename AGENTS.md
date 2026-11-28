@@ -51,8 +51,7 @@ the root or from a package).
 | `apps/desktop/src/views/` | One view per screen: home, inbox, roadmap, project (board, list, lots, settings), ticket, settings |
 | `apps/desktop/src/components/` | Shared components; `ui/` is generated shadcn |
 | `apps/desktop/src/i18n/messages/` | The texts of the interface, one file per area, English and French |
-| `docs/adr/` | Short decision records: context, decision, consequences |
-| `docs/ideas.md` | Ideas outside the scope, noted rather than built |
+| `docs/server.md` | Running the shared server: install, TLS, members, tokens, backups, HTTP API |
 
 ## Commands
 
@@ -70,14 +69,14 @@ cargo clippy -p waypoint-desktop --all-targets -- -D warnings
 pnpm dev                                        # the application, front hot-reloaded
 ```
 
-To drive the real front in a plain browser (for a screenshot or a browser automation tool), run the
-development bridge on a throwaway workspace and inject `apps/desktop/scripts/dev-bridge.js` before
-the page loads; it stands in for the Tauri IPC:
+To run the front in a plain browser (a screenshot, a browser automation tool), serve a seeded
+throwaway workspace with the server and point the development front at it:
 
 ```sh
-cargo run -p waypoint-store-sqlite --example seed -- /tmp/waypoint-demo.db 6 30
-cargo run -p waypoint-store-sqlite --example rpc_bridge -- /tmp/waypoint-demo.db
-pnpm --filter @waypoint/desktop web:dev
+cargo run -p waypoint-store-sqlite --example seed -- /tmp/waypoint-demo/waypoint.db 6 30
+WAYPOINT_PASSWORD=demo-password cargo run -p waypoint-server -- user add sam --name "Sam Example" --admin --data /tmp/waypoint-demo
+cargo run -p waypoint-server -- serve --data /tmp/waypoint-demo
+WAYPOINT_SERVER=http://127.0.0.1:8470 pnpm --filter @waypoint/desktop web:dev
 ```
 
 A single test: `cargo test -p waypoint-store-sqlite <name>` or `pnpm --filter @waypoint/desktop test <file>`.
@@ -134,8 +133,6 @@ The Rust is the only description of what the core sends and accepts.
 - **Security of the shell**: the CSP of `tauri.conf.json` allows no remote origin; markdown is
   rendered without raw HTML; links open only for `http`, `https` and `mailto`. A new capability in
   `capabilities/default.json` needs a reason.
-- **Scope**: an idea outside the cadrage goes to `docs/ideas.md`; a technical decision not covered
-  goes to a short ADR in `docs/adr/`.
 
 ## Conventions
 
