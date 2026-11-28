@@ -10,7 +10,9 @@ import { ArrowDown, ArrowUp, Archive, Calendar, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { DatePicker } from '@/components/DatePicker';
 import { EmptyState } from '@/components/EmptyState';
+import { OptionSelect } from '@/components/OptionSelect';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -74,23 +76,23 @@ function MilestoneDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="milestone-start">{t('project.lots.start')}</Label>
-              <Input id="milestone-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+              <DatePicker id="milestone-start" value={start} max={target || undefined} onChange={setStart} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="milestone-target">{t('project.lots.target')}</Label>
-              <Input id="milestone-target" type="date" value={target} onChange={(e) => setTarget(e.target.value)} />
+              <DatePicker id="milestone-target" value={target} min={start || undefined} onChange={setTarget} />
             </div>
           </div>
           {milestone && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="milestone-state">{t('project.lots.state')}</Label>
-              <select id="milestone-state" className="h-9 rounded-md border bg-card px-2 text-sm" value={state} onChange={(e) => setState(e.target.value as MilestoneState)}>
-                {STATES.map((value) => (
-                  <option key={value} value={value}>
-                    {t(`project.lots.states.${value}`)}
-                  </option>
-                ))}
-              </select>
+              <OptionSelect
+                id="milestone-state"
+                className="w-full"
+                value={state}
+                onValueChange={(value) => setState(value as MilestoneState)}
+                options={STATES.map((value) => ({ value, label: t(`project.lots.states.${value}`) }))}
+              />
             </div>
           )}
           <DialogFooter>

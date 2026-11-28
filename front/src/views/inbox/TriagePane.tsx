@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Kbd, ProjectSquare, TypeIcon } from '@/components/bits';
 import { Markdown } from '@/components/Markdown';
+import { OptionSelect } from '@/components/OptionSelect';
 import { Button } from '@/components/ui/button';
 import { useAction, useConfiguration, useProject, useTicket } from '@/lib/queries';
 import { useFormatShortcut } from '@/lib/keyboard';
@@ -43,7 +44,7 @@ export const TriagePane = forwardRef<
   const [isRenaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(ticket.title);
   const projectList = useRef<HTMLDivElement>(null);
-  const milestoneSelect = useRef<HTMLSelectElement>(null);
+  const milestoneSelect = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setTitle(ticket.title);
@@ -168,25 +169,24 @@ export const TriagePane = forwardRef<
             </div>
           </div>
 
-          <label className="flex min-w-52 flex-col gap-2">
-            <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <div className="flex min-w-52 flex-col gap-2">
+            <label htmlFor="triage-milestone" className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
               {t('inbox.milestone')} <Kbd>M</Kbd>
-            </span>
-            <select
+            </label>
+            <OptionSelect
+              id="triage-milestone"
               ref={milestoneSelect}
+              size="sm"
               disabled={!project}
               value={ticket.milestone_id ?? ''}
-              onChange={(event) => void update.run({ milestone: event.target.value || null })}
-              className="h-8 rounded-lg border bg-card px-2 text-[13px] disabled:opacity-50"
-            >
-              <option value="">{project ? t('inbox.noMilestone') : t('inbox.chooseProject')}</option>
-              {milestones.map((milestone) => (
-                <option key={milestone.id} value={milestone.id}>
-                  {milestone.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              onValueChange={(next) => void update.run({ milestone: next || null })}
+              className="w-full rounded-lg text-[13px]"
+              options={[
+                { value: '', label: project ? t('inbox.noMilestone') : t('inbox.chooseProject') },
+                ...milestones.map((milestone) => ({ value: milestone.id, label: milestone.name })),
+              ]}
+            />
+          </div>
         </div>
 
         <p className="m-0 text-[12.5px] leading-relaxed text-muted-foreground">{t('inbox.draftHint')}</p>

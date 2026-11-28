@@ -8,6 +8,7 @@ import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ColorPicker } from '@/components/ColorPicker';
 import { TYPE_ICON_NAMES, TypeIcon } from '@/components/bits';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -139,13 +140,15 @@ function TypeDialog({ editing, onClose }: { editing: TicketType | 'new' | null; 
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="type-color">{t('settings.types.color')}</Label>
-              <input
+              <ColorPicker
                 id="type-color"
-                type="color"
-                value={draft.color.toLowerCase()}
-                onChange={(e) => setDraft({ ...draft, color: e.target.value.toUpperCase() })}
-                className="h-9 w-14 cursor-pointer rounded-md border bg-transparent"
-              />
+                value={draft.color}
+                label={t('settings.types.color')}
+                onChange={(color) => setDraft({ ...draft, color })}
+                className="h-9 w-14 rounded-md border shadow-xs"
+              >
+                <span aria-hidden="true" className="size-5 rounded-full ring-1 ring-border" style={{ background: draft.color }} />
+              </ColorPicker>
             </div>
           </div>
           <fieldset className="flex flex-col gap-1.5">

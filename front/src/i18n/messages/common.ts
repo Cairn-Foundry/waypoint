@@ -4,6 +4,20 @@
 const en = {
   appName: 'Waypoint',
   keys: { space: 'Space' },
+  date: { pick: 'Pick a date', clear: 'Clear', today: 'Today' },
+  color: { pick: 'Choose a color', hex: 'Hex code' },
+  menu: {
+    cut: 'Cut',
+    copy: 'Copy',
+    paste: 'Paste',
+    selectAll: 'Select all',
+    open: 'Open',
+    copyKey: 'Copy the key',
+    copyLink: 'Copy the link',
+    projectSettings: 'Project settings',
+    copied: 'Copied to the clipboard',
+    pasteRefused: 'The clipboard could not be read: use the keyboard shortcut.',
+  },
   nav: {
     inbox: 'Inbox',
     home: 'Overview',
@@ -85,6 +99,20 @@ const en = {
 const fr: typeof en = {
   appName: 'Waypoint',
   keys: { space: 'Espace' },
+  date: { pick: 'Choisir une date', clear: 'Effacer', today: "Aujourd'hui" },
+  color: { pick: 'Choisir une couleur', hex: 'Code hexadécimal' },
+  menu: {
+    cut: 'Couper',
+    copy: 'Copier',
+    paste: 'Coller',
+    selectAll: 'Tout sélectionner',
+    open: 'Ouvrir',
+    copyKey: 'Copier la clé',
+    copyLink: 'Copier le lien',
+    projectSettings: 'Réglages du projet',
+    copied: 'Copié dans le presse-papiers',
+    pasteRefused: 'Le presse-papiers est illisible : utilise le raccourci clavier.',
+  },
   nav: {
     inbox: 'Inbox',
     home: 'Vue globale',

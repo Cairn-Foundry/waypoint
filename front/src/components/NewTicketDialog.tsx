@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PriorityBars, TypeIcon } from '@/components/bits';
 import { MarkdownField } from '@/components/ticket/DescriptionEditor';
+import { OptionSelect } from '@/components/OptionSelect';
 import { PRIORITIES } from '@/components/ticket/pickers';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -183,22 +184,17 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
         <aside aria-label={t('ticket.customFields')} className="flex flex-[1_1_220px] flex-col gap-3.5">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="new-ticket-project">{t('ticket.new.project')}</Label>
-            <select
+            <OptionSelect
               id="new-ticket-project"
-              className="h-9 rounded-md border bg-card px-2 text-sm"
+              className="w-full"
               value={project}
-              onChange={(e) => {
-                setProject(e.target.value);
+              onValueChange={(value) => {
+                setProject(value);
                 setMilestone('');
                 setLabels([]);
               }}
-            >
-              {(projects ?? []).map((candidate) => (
-                <option key={candidate.id} value={candidate.key}>
-                  {candidate.name} ({candidate.key})
-                </option>
-              ))}
-            </select>
+              options={(projects ?? []).map((candidate) => ({ value: candidate.key, label: `${candidate.name} (${candidate.key})` }))}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">{t('ticket.priority')}</span>
@@ -221,32 +217,27 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="new-ticket-status">{t('ticket.new.status')}</Label>
-            <select
+            <OptionSelect
               id="new-ticket-status"
-              className="h-9 rounded-md border bg-card px-2 text-sm"
+              className="w-full"
               value={status || draftDefault?.id || ''}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              {statuses.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {candidate.name}
-                </option>
-              ))}
-            </select>
+              onValueChange={setStatus}
+              options={statuses.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
+            />
           </div>
           {(detail?.milestones.filter((m) => !m.archived_at).length ?? 0) > 0 && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-ticket-milestone">{t('ticket.milestone')}</Label>
-              <select id="new-ticket-milestone" className="h-9 rounded-md border bg-card px-2 text-sm" value={milestone} onChange={(e) => setMilestone(e.target.value)}>
-                <option value="">{t('ticket.none')}</option>
-                {detail?.milestones
-                  .filter((m) => !m.archived_at)
-                  .map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {candidate.name}
-                    </option>
-                  ))}
-              </select>
+              <OptionSelect
+                id="new-ticket-milestone"
+                className="w-full"
+                value={milestone}
+                onValueChange={setMilestone}
+                options={[
+                  { value: '', label: t('ticket.none') },
+                  ...(detail?.milestones ?? []).filter((m) => !m.archived_at).map((candidate) => ({ value: candidate.id, label: candidate.name })),
+                ]}
+              />
             </div>
           )}
           {(detail?.labels.length ?? 0) > 0 && (

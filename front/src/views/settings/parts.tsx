@@ -7,6 +7,7 @@
 import { cn } from 'cn';
 import { useEffect, useState } from 'react';
 
+import { ColorPicker } from '@/components/ColorPicker';
 import { CopyButton } from '@/components/CopyButton';
 
 export function SettingsSection({
@@ -79,20 +80,9 @@ export function InlineName({
   );
 }
 
-/** A color chosen with the system picker; the swatch is the button. */
+/** A color chosen in the in-app picker; the swatch is the button. */
 export function ColorSwatch({ value, label, onChange }: { value: string; label: string; onChange: (color: string) => void }) {
-  return (
-    <label className="relative inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-full" title={label}>
-      <span aria-hidden="true" className="size-3 rounded-full ring-1 ring-border" style={{ background: value }} />
-      <input
-        type="color"
-        aria-label={label}
-        value={value.toLowerCase()}
-        onChange={(event) => onChange(event.target.value.toUpperCase())}
-        className="absolute inset-0 size-full cursor-pointer opacity-0"
-      />
-    </label>
-  );
+  return <ColorPicker value={value} label={label} onChange={onChange} />;
 }
 
 /** A command on one line with its copy button, and any action that goes with it. */

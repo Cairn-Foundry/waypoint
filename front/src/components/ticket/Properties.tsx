@@ -10,6 +10,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ActorAvatar, LabelChip, PriorityBars, TypeIcon } from '@/components/bits';
+import { DatePicker } from '@/components/DatePicker';
+import { OptionSelect } from '@/components/OptionSelect';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { fieldText, typeOf } from '@/lib/config';
@@ -43,20 +45,15 @@ function FieldEditor({ ticket, field }: { ticket: Ticket; field: CustomField }) 
       return <Switch id={id} aria-label={field.name} checked={value === true} onCheckedChange={(checked) => void save.run(checked)} />;
     case 'select':
       return (
-        <select
+        <OptionSelect
           id={id}
           aria-label={field.name}
-          className="h-7 max-w-full rounded-md border bg-card px-1.5 text-[13px]"
+          size="sm"
+          className="h-7 max-w-full text-[13px]"
           value={typeof value === 'string' ? value : ''}
-          onChange={(event) => void save.run(event.target.value || null)}
-        >
-          <option value="">{t('ticket.none')}</option>
-          {field.options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.name}
-            </option>
-          ))}
-        </select>
+          onValueChange={(next) => void save.run(next || null)}
+          options={[{ value: '', label: t('ticket.none') }, ...field.options.map((option) => ({ value: option.id, label: option.name }))]}
+        />
       );
     case 'multi_select': {
       const selected = Array.isArray(value) ? value : [];
@@ -81,34 +78,38 @@ function FieldEditor({ ticket, field }: { ticket: Ticket; field: CustomField }) 
     }
     case 'actor':
       return (
-        <select
+        <OptionSelect
           id={id}
           aria-label={field.name}
-          className="h-7 max-w-full rounded-md border bg-card px-1.5 text-[13px]"
+          size="sm"
+          className="h-7 max-w-full text-[13px]"
           value={typeof value === 'string' ? value : ''}
-          onChange={(event) => {
-            const actor = actors?.find((a) => a.id === event.target.value);
+          onValueChange={(next) => {
+            const actor = actors?.find((a) => a.id === next);
             void save.run(actor ? actor.handle : null);
           }}
-        >
-          <option value="">{t('ticket.none')}</option>
-          {(actors ?? []).map((actor) => (
-            <option key={actor.id} value={actor.id}>
-              {actor.display_name}
-            </option>
-          ))}
-        </select>
+          options={[{ value: '', label: t('ticket.none') }, ...(actors ?? []).map((actor) => ({ value: actor.id, label: actor.display_name }))]}
+        />
+      );
+    case 'date':
+      return (
+        <DatePicker
+          id={id}
+          aria-label={field.name}
+          className="h-7 max-w-full px-2 text-[13px]"
+          value={typeof value === 'string' ? value : ''}
+          onChange={(next) => void save.run(next || null)}
+        />
       );
     case 'long_text':
     case 'text':
     case 'number':
-    case 'date':
     case 'url':
       return (
         <Input
           id={id}
           aria-label={field.name}
-          type={field.field_type === 'date' ? 'date' : field.field_type === 'number' ? 'number' : field.field_type === 'url' ? 'url' : 'text'}
+          type={field.field_type === 'number' ? 'number' : field.field_type === 'url' ? 'url' : 'text'}
           className="h-7 text-[13px]"
           value={draft ?? fieldText(field, value)}
           onChange={(event) => setDraft(event.target.value)}
@@ -163,19 +164,14 @@ export function Properties({ ticket, onPick }: { ticket: Ticket; onPick: (kind: 
             <>
               <dt className="text-muted-foreground">{t('ticket.repository')}</dt>
               <dd className="m-0">
-                <select
+                <OptionSelect
                   aria-label={t('ticket.repository')}
-                  className="h-7 max-w-full rounded-md border bg-card px-1.5 font-mono text-xs"
+                  size="sm"
+                  className="h-7 max-w-full font-mono text-xs"
                   value={ticket.repository?.id ?? ''}
-                  onChange={(event) => void update.run({ repository: event.target.value || null })}
-                >
-                  <option value="">{t('ticket.none')}</option>
-                  {repositories.map((repository) => (
-                    <option key={repository.id} value={repository.id}>
-                      {repository.name}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={(next) => void update.run({ repository: next || null })}
+                  options={[{ value: '', label: t('ticket.none') }, ...repositories.map((repository) => ({ value: repository.id, label: repository.name }))]}
+                />
               </dd>
             </>
           )}

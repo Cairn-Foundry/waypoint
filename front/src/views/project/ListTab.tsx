@@ -11,6 +11,7 @@ import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ActorStack, LabelChip, PriorityBars, TypeIcon } from '@/components/bits';
+import { OptionSelect } from '@/components/OptionSelect';
 import { useChangeStatus } from '@/components/StatusGate';
 import { PRIORITIES } from '@/components/ticket/pickers';
 import {
@@ -129,19 +130,15 @@ const Row = memo(function Row({
         <label className="sr-only" htmlFor={`status-${ticket.key}`}>
           {t('project.list.status')}
         </label>
-        <select
+        <OptionSelect
           id={`status-${ticket.key}`}
-          className="h-7 max-w-36 rounded-md border bg-card px-1.5 text-xs"
+          size="sm"
+          className="h-7 max-w-36 px-2 text-xs"
           style={{ boxShadow: `inset 3px 0 0 ${status?.color ?? 'transparent'}` }}
           value={ticket.status_id}
-          onChange={(event) => void changeStatus({ key: ticket.key, status: event.target.value })}
-        >
-          {activeStatuses(config).map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+          onValueChange={(next) => void changeStatus({ key: ticket.key, status: next })}
+          options={activeStatuses(config).map((s) => ({ value: s.id, label: s.name }))}
+        />
       </td>
       <td>
         <DropdownMenu>

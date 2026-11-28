@@ -7,10 +7,11 @@ import type { Milestone, MilestonePatch, MilestoneState, Project } from '@waypoi
 import { useTranslation } from 'react-i18next';
 
 import { PriorityBars, ProjectSquare, StatusDot } from '@/components/bits';
+import { DatePicker } from '@/components/DatePicker';
 import { Markdown } from '@/components/Markdown';
+import { OptionSelect } from '@/components/OptionSelect';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { statusOf } from '@/lib/config';
 import { useAction, useConfiguration, useTickets } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
@@ -59,40 +60,36 @@ export function MilestoneDialog({
               )}
             </section>
             <section className="flex flex-wrap items-end gap-3">
-              <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                {t('roadmap.detail.start')}
-                <Input
-                  type="date"
+              <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                <label htmlFor="milestone-detail-start">{t('roadmap.detail.start')}</label>
+                <DatePicker
+                  id="milestone-detail-start"
                   value={milestone.start_date ?? ''}
                   max={milestone.target_date ?? undefined}
-                  onChange={(event) => save({ start_date: event.target.value || null })}
-                  className="w-40"
+                  onChange={(value) => save({ start_date: value || null })}
+                  className="w-40 text-foreground"
                 />
-              </label>
-              <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                {t('roadmap.detail.target')}
-                <Input
-                  type="date"
+              </div>
+              <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                <label htmlFor="milestone-detail-target">{t('roadmap.detail.target')}</label>
+                <DatePicker
+                  id="milestone-detail-target"
                   value={milestone.target_date ?? ''}
                   min={milestone.start_date ?? undefined}
-                  onChange={(event) => save({ target_date: event.target.value || null })}
-                  className="w-40"
+                  onChange={(value) => save({ target_date: value || null })}
+                  className="w-40 text-foreground"
                 />
-              </label>
-              <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-                {t('roadmap.detail.state')}
-                <select
+              </div>
+              <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+                <label htmlFor="milestone-detail-state">{t('roadmap.detail.state')}</label>
+                <OptionSelect
+                  id="milestone-detail-state"
                   value={milestone.state}
-                  onChange={(event) => save({ state: event.target.value as MilestoneState })}
-                  className="h-9 rounded-md border bg-card px-2 text-sm text-foreground"
-                >
-                  {STATES.map((state) => (
-                    <option key={state} value={state}>
-                      {t(`roadmap.detail.states.${state}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onValueChange={(value) => save({ state: value as MilestoneState })}
+                  options={STATES.map((state) => ({ value: state, label: t(`roadmap.detail.states.${state}`) }))}
+                  className="w-36 text-foreground"
+                />
+              </div>
               {(milestone.start_date || milestone.target_date) && (
                 <Button variant="ghost" size="sm" onClick={() => save({ start_date: null, target_date: null })}>
                   {t('roadmap.detail.clearDates')}

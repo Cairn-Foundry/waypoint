@@ -35,3 +35,17 @@ export function relativeTime(iso: string, t: TFunction, now: number = Date.now()
   if (hours < 24) return t('common.hoursAgo', { count: hours });
   return t('common.daysAgo', { count: Math.floor(hours / 24) });
 }
+
+/** The local calendar day of a `YYYY-MM-DD`, for a date picker; undefined for anything else. */
+export function parseDay(iso: string): Date | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return undefined;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+/** A local calendar day as the `YYYY-MM-DD` the core stores, the format a date input sent. */
+export function dayIso(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

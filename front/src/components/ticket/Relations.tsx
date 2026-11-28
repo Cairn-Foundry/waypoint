@@ -8,6 +8,7 @@ import { ExternalLink, GitMerge, Link2, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { OptionSelect } from '@/components/OptionSelect';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
@@ -171,18 +172,14 @@ export function Links({ ticket }: { ticket: Ticket }) {
             <Input autoFocus type="url" aria-label="URL" placeholder={t('ticket.linkUrl')} className="h-8" value={url} onChange={(e) => setUrl(e.target.value)} />
             <div className="flex gap-1.5">
               <Input aria-label={t('ticket.linkTitle')} placeholder={t('ticket.linkTitle')} className="h-8 flex-1" value={title} onChange={(e) => setTitle(e.target.value)} />
-              <select
+              <OptionSelect
                 aria-label={t('ticket.links')}
-                className="h-8 rounded-md border bg-card px-2 text-xs"
+                size="sm"
+                className="text-xs"
                 value={kind}
-                onChange={(e) => setKind(e.target.value as LinkKind)}
-              >
-                {LINK_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {t(`ticket.linkKinds.${k}`)}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(next) => setKind(next as LinkKind)}
+                options={LINK_KINDS.map((k) => ({ value: k, label: t(`ticket.linkKinds.${k}`) }))}
+              />
             </div>
             <div className="flex gap-1.5">
               <Button type="submit" size="xs" disabled={!safeUrl(url.trim()) || add.isPending}>

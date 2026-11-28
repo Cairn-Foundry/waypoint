@@ -50,7 +50,8 @@ describe('ListTab', () => {
     const { client, calls } = createFakeClient();
     renderWithApp(<ListTab detail={detail} filters={emptyFilters} onFilters={noop} />, client);
     const select = await screen.findByLabelText('Status', { selector: '#status-DEMO-2' });
-    fireEvent.change(select, { target: { value: 's-ready' } });
+    fireEvent.keyDown(select, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Ready' }));
     await waitFor(() => expect(calls.some(([method, args]) => method === 'setStatus' && args[0] === 'DEMO-2')).toBe(true));
   });
 
