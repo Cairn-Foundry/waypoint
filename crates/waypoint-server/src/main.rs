@@ -165,7 +165,7 @@ fn serve(args: &[String]) -> Result<(), Failure> {
     }
     match &web {
         Some(dir) if dir.join("index.html").is_file() => println!("serving the web front from {}", dir.display()),
-        _ => println!("no web front: build it with `pnpm --filter @waypoint/desktop web:build` and pass --web"),
+        _ => println!("no web front: build it with `pnpm web:build` in front/ and pass --web"),
     }
     if bind.ip().is_loopback() {
         println!("listening on http://{bind} (this machine only; put it behind a TLS proxy to share it)");

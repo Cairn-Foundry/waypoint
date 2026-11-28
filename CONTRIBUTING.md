@@ -42,9 +42,11 @@ The license covers the code, not the name or the logo. See
 Make the commands of the part you touched pass; the CI replays them.
 
 ```sh
+cd front
 pnpm install
 pnpm lint && pnpm typecheck && pnpm test
 
+cd ../crates
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test
