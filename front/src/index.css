@@ -142,16 +142,32 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Tailwind 4 leaves buttons with the arrow cursor: everything clickable gets the hand back. */
   button:not(:disabled),
-  [role='button'],
-  [role='option'],
+  [role='button']:not([aria-disabled='true']),
+  [role='option']:not([aria-disabled='true']):not([data-disabled]),
+  [role='menuitem']:not([aria-disabled='true']):not([data-disabled]),
+  [role='menuitemradio']:not([data-disabled]),
+  [role='menuitemcheckbox']:not([data-disabled]),
+  [role='tab'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='radio'],
+  [role='combobox'],
   a[href],
   summary,
   label[for],
+  label:has(> input[type='radio'], > input[type='checkbox'], > button[role='checkbox']),
   select,
   input[type='checkbox'],
   input[type='radio'] {
     cursor: pointer;
+  }
+  button:disabled,
+  [role='button'][aria-disabled='true'],
+  [role='option'][data-disabled],
+  [role='menuitem'][data-disabled] {
+    cursor: not-allowed;
   }
   html,
   body,
