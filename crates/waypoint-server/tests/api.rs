@@ -393,6 +393,34 @@ async fn a_token_opens_mcp_until_revoked() {
 }
 
 #[tokio::test]
+async fn an_mcp_batch_is_bounded_and_flat() {
+    let s = setup();
+    let actor_id = human(&s.state, "alex").actor_id;
+    let (_, token) = s.state.auth.create_token(&actor_id, "demo-agent").expect("token");
+    let mcp = |message: Value| {
+        post("/mcp")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(json_body(message))
+            .expect("request")
+    };
+    let capture = |id: usize| json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": "capture", "arguments": { "title": "Idea from demo-agent" } } });
+    let small: Vec<Value> = (0..32).map(capture).collect();
+    let answered = send(&s.app, mcp(Value::Array(small))).await;
+    assert_eq!(answered.body.as_array().map(Vec::len), Some(32), "{:?}", answered.body);
+    let large: Vec<Value> = (0..33).map(capture).collect();
+    let refused = send(&s.app, mcp(Value::Array(large))).await;
+    assert_eq!(refused.body["error"]["code"], -32600, "{:?}", refused.body);
+    let nested = json!([[capture(1), capture(2)], [capture(3)]]);
+    let refused = send(&s.app, mcp(nested)).await;
+    assert_eq!(refused.body["error"]["code"], -32600, "{:?}", refused.body);
+    assert!(s.state.ws.get_ticket("INBOX-32").is_ok());
+    assert!(
+        s.state.ws.get_ticket("INBOX-33").is_err(),
+        "no call of a refused batch ran"
+    );
+}
+
+#[tokio::test]
 async fn two_members_claiming_at_once_only_one_wins() {
     let s = setup();
     ready_ticket(&s.state);

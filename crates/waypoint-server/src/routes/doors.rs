@@ -43,15 +43,29 @@ pub(crate) async fn rpc(
     Ok(Json(result?))
 }
 
+/// A batch runs every call in one request: two megabytes of reads kept a core busy for 90 seconds.
+const MCP_BATCH_MAX: usize = 32;
+
+fn mcp_refusal(code: i64, message: String) -> Response {
+    Json(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": code, "message": message } })).into_response()
+}
+
 /// MCP over HTTP: one JSON-RPC message (or batch) per request, answered as JSON, as the token's person.
 pub(crate) async fn mcp(State(state): State<Arc<AppState>>, authed: Authed, body: Bytes) -> ApiResult<Response> {
     let message: Value = match serde_json::from_slice(&body) {
         Ok(message) => message,
-        Err(error) => {
-            let answer = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("parse error: {error}") } });
-            return Ok(Json(answer).into_response());
-        }
+        Err(error) => return Ok(mcp_refusal(-32700, format!("parse error: {error}"))),
     };
+    // A batch inside a batch is not JSON-RPC, and would carry the limit to the power of its depth.
+    if message
+        .as_array()
+        .is_some_and(|batch| batch.len() > MCP_BATCH_MAX || batch.iter().any(Value::is_array))
+    {
+        return Ok(mcp_refusal(
+            -32600,
+            format!("a batch holds {MCP_BATCH_MAX} messages at most, none of them a batch"),
+        ));
+    }
     let ws = state.ws.clone();
     let answer = blocking(move || waypoint_mcp::Server::for_actor(ws, authed.ctx).handle(message)).await?;
     Ok(match answer {
