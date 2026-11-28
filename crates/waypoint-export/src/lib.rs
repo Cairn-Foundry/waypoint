@@ -77,6 +77,50 @@ fn minute(time: &str) -> String {
     }
 }
 
+/// A text that must stay on its line of markdown (a list item, a link): a line break in it would let
+/// it forge the lines after it, such as a checked criterion or another ticket.
+fn inline(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// A link as markdown: brackets of the title and parentheses of the address escaped, so neither can
+/// close the link early and open another one (to a `javascript:` address, say).
+fn link(title: &str, url: &str) -> String {
+    let mut text = String::new();
+    for c in inline(title).chars() {
+        if matches!(c, '\\' | '[' | ']') {
+            text.push('\\');
+        }
+        text.push(c);
+    }
+    let url = inline(url).replace('(', "%28").replace(')', "%29");
+    format!("[{text}]({url})")
+}
+
+/// A comment body keeps its markdown, but a line of it never passes for the heading that opens a
+/// comment, which names its author.
+fn comment_body(body: &str) -> String {
+    body.trim_end()
+        .lines()
+        .map(|line| {
+            if line.trim_start_matches(' ').starts_with('#') && line.len() - line.trim_start_matches(' ').len() < 4 {
+                format!("\\{}", line.trim_start_matches(' '))
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars().flat_map(char::to_lowercase) {
@@ -192,7 +236,7 @@ fn render_ticket(context: &Context, ticket: &Ticket, milestones: &[Milestone]) -
             .checklist
             .iter()
             .filter(|item| item.kind == kind)
-            .map(|item| format!("- [{}] {}\n", if item.checked { "x" } else { " " }, item.text))
+            .map(|item| format!("- [{}] {}\n", if item.checked { "x" } else { " " }, inline(&item.text)))
             .collect()
     };
     section(&mut out, "Acceptance criteria", &checklist(ChecklistKind::Criterion));
@@ -207,7 +251,7 @@ fn render_ticket(context: &Context, ticket: &Ticket, milestones: &[Milestone]) -
                 } else {
                     link.title.as_str()
                 };
-                format!("- [{title}]({}) ({})\n", link.url, link.kind.as_str())
+                format!("- {} ({})\n", self::link(title, &link.url), link.kind.as_str())
             })
             .collect();
         section(&mut out, "Links", &links);
@@ -219,8 +263,8 @@ fn render_ticket(context: &Context, ticket: &Ticket, milestones: &[Milestone]) -
             format!(
                 "### {} - {}\n\n{}\n",
                 minute(&c.created_at),
-                c.author.handle,
-                c.body.trim_end()
+                inline(&c.author.handle),
+                comment_body(&c.body)
             )
         })
         .collect::<Vec<_>>()
@@ -248,9 +292,9 @@ fn render_project(project: &Project) -> String {
             let url = if r.remote_url.is_empty() {
                 String::new()
             } else {
-                format!(" - {}", r.remote_url)
+                format!(" - {}", inline(&r.remote_url))
             };
-            format!("- {}{url} ({})\n", r.name, r.default_branch)
+            format!("- {}{url} ({})\n", inline(&r.name), inline(&r.default_branch))
         })
         .collect();
     section(&mut out, "Repositories", &repositories);
@@ -283,7 +327,7 @@ fn render_milestone(milestone: &Milestone, tickets: &[&TicketSummary]) -> String
             } else {
                 ""
             };
-            format!("- [{mark}] {} {}{note}\n", t.key, t.title)
+            format!("- [{mark}] {} {}{note}\n", t.key, inline(&t.title))
         })
         .collect();
     section(&mut out, "Tickets", &list);
@@ -467,6 +511,26 @@ mod tests {
         assert_eq!(scalar("- dash"), "\"- dash\"");
         assert_eq!(scalar("Prêt"), "Prêt");
         assert_eq!(scalar(""), "\"\"");
+    }
+
+    #[test]
+    fn a_text_cannot_forge_the_lines_or_the_links_after_it() {
+        assert_eq!(
+            inline("real\n- [x] forged criterion\u{2028}x"),
+            "real - [x] forged criterion x"
+        );
+        assert_eq!(
+            link("a](javascript:alert(2)) [b", "https://x.example.com/ok"),
+            "[a\\](javascript:alert(2)) \\[b](https://x.example.com/ok)"
+        );
+        assert_eq!(
+            link("", "https://x.example.com/a)[y](javascript:alert(1)"),
+            "[](https://x.example.com/a%29[y]%28javascript:alert%281%29)"
+        );
+        assert_eq!(
+            comment_body("done\n### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code"),
+            "done\n\\### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code"
+        );
     }
 
     #[test]
