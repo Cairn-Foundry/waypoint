@@ -12,6 +12,7 @@ import { Kbd, ProjectSquare, TypeIcon } from '@/components/bits';
 import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui/button';
 import { useAction, useConfiguration, useProject, useTicket } from '@/lib/queries';
+import { useFormatShortcut } from '@/lib/keyboard';
 import { relativeTime } from '@/lib/dates';
 import { taggedKey } from '@/views/inbox/CaptureForm';
 
@@ -34,6 +35,7 @@ export const TriagePane = forwardRef<
   }
 >(function TriagePane({ ticket, projects, onDraft, onOpen, onDelete }, ref) {
   const { t } = useTranslation();
+  const formatKeys = useFormatShortcut();
   const { data: config } = useConfiguration();
   const { data: full } = useTicket(ticket.key);
   const project = projects.find((p) => p.id === ticket.project_id);
@@ -194,13 +196,13 @@ export const TriagePane = forwardRef<
             {t('inbox.toDraft')} <Kbd className="border-transparent bg-transparent text-current opacity-70">Enter</Kbd>
           </Button>
           <Button variant="outline" onClick={onOpen}>
-            {t('inbox.openDetail')} <Kbd>⌘Enter</Kbd>
+            {t('inbox.openDetail')} <Kbd>{formatKeys('CommandOrControl+Enter')}</Kbd>
           </Button>
           <Button variant="ghost" onClick={() => setRenaming(true)}>
             {t('inbox.rename')} <Kbd>E</Kbd>
           </Button>
           <Button variant="ghost" className="text-late-text" onClick={onDelete}>
-            {t('common.actions.delete')} <Kbd>⌫</Kbd>
+            {t('common.actions.delete')} <Kbd>{formatKeys('Delete')}</Kbd>
           </Button>
         </div>
       </div>

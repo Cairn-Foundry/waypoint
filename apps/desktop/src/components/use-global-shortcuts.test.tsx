@@ -29,4 +29,15 @@ describe('useGlobalShortcuts', () => {
     expect(newTicket).toHaveBeenCalledTimes(1);
     expect(newTicket).toHaveBeenCalledWith({ project: 'DEMO' });
   });
+
+  it('opens the palette on Ctrl+K, the shortcut of Windows and Linux', async () => {
+    const togglePalette = vi.fn();
+    const { client } = createFakeClient();
+    renderWithApp(<Probe togglePalette={togglePalette} newTicket={vi.fn()} />, client);
+    await screen.findByLabelText('Title');
+
+    fireEvent.keyDown(window, { key: 'K', ctrlKey: true });
+
+    expect(togglePalette).toHaveBeenCalledTimes(1);
+  });
 });

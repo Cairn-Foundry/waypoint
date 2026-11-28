@@ -13,6 +13,7 @@ import { ProjectSquare } from '@/components/bits';
 import { Logo } from '@/components/Logo';
 import { ProfileSwitcher } from '@/components/ProfileSwitcher';
 import { useCurrentActor } from '@/lib/queries';
+import { useFormatShortcut } from '@/lib/keyboard';
 import { useCapabilities, useSession } from '@/lib/session';
 
 import { activeItem, NAV_LINKS, type SidebarShapeProps } from './use-sidebar';
@@ -60,6 +61,7 @@ function Person() {
 
 export function FullSidebar({ data, toggleButton, onSearch, onNewProject, children }: SidebarShapeProps) {
   const { t } = useTranslation();
+  const formatKeys = useFormatShortcut();
   const { path, inboxCount, live, archived, isArchivedOpen } = data;
 
   return (
@@ -80,7 +82,7 @@ export function FullSidebar({ data, toggleButton, onSearch, onNewProject, childr
       >
         <Search size={15} aria-hidden="true" />
         <span className="flex-1 text-left">{t('common.search')}</span>
-        <span className="font-mono text-[11px] text-muted-foreground">⌘K</span>
+        <span className="font-mono text-[11px] text-muted-foreground">{formatKeys('CommandOrControl+K')}</span>
       </button>
 
       <div className="flex flex-col gap-0.5">

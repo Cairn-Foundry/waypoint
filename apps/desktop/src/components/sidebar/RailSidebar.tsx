@@ -12,6 +12,7 @@ import { ProjectSquare } from '@/components/bits';
 import { Logo } from '@/components/Logo';
 import { ProfileSwitcher } from '@/components/ProfileSwitcher';
 import { useCapabilities } from '@/lib/session';
+import { useFormatShortcut } from '@/lib/keyboard';
 
 import { activeItem, NAV_LINKS, type SidebarShapeProps } from './use-sidebar';
 
@@ -19,8 +20,10 @@ const railItem = 'relative grid size-9 place-items-center rounded-lg text-foregr
 
 export function RailSidebar({ data, toggleButton, onSearch, onNewProject, children }: SidebarShapeProps) {
   const { t } = useTranslation();
+  const formatKeys = useFormatShortcut();
   const { canSwitchProfile, signOut } = useCapabilities();
   const { path, inboxCount } = data;
+  const searchLabel = `${t('common.search')} (${formatKeys('CommandOrControl+K', { isSpoken: true })})`;
   return (
     <nav
       aria-label={t('sidebar.label')}
@@ -30,8 +33,8 @@ export function RailSidebar({ data, toggleButton, onSearch, onNewProject, childr
       <button
         type="button"
         onClick={onSearch}
-        aria-label={`${t('common.search')} (Cmd K)`}
-        title={`${t('common.search')} (Cmd K)`}
+        aria-label={searchLabel}
+        title={searchLabel}
         className="grid size-9 place-items-center rounded-lg border bg-card text-subtle"
       >
         <Search size={15} aria-hidden="true" />

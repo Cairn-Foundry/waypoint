@@ -20,10 +20,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { activeStatuses } from '@/lib/config';
 import { useAction, useConfiguration, useProject, useProjects } from '@/lib/queries';
+import { useFormatShortcut } from '@/lib/keyboard';
 import { useOpenTicket, type NewTicketDefaults } from '@/lib/ui';
 
 function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClose: () => void }) {
   const { t } = useTranslation();
+  const formatKeys = useFormatShortcut();
   const { data: config } = useConfiguration();
   const { data: projects } = useProjects();
   const { open } = useOpenTicket();
@@ -280,7 +282,7 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
           {t('common.actions.cancel')}
         </Button>
         <Button type="submit" disabled={!canCreate}>
-          {t('ticket.new.create')} <span className="font-mono text-[11px]">⌘↵</span>
+          {t('ticket.new.create')} <span className="font-mono text-[11px]">{formatKeys('CommandOrControl+Enter')}</span>
         </Button>
       </div>
     </form>

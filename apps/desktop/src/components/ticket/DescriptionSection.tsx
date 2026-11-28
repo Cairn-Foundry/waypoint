@@ -11,11 +11,13 @@ import { useTranslation } from 'react-i18next';
 import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui/button';
 import { useAction } from '@/lib/queries';
+import { useFormatShortcut } from '@/lib/keyboard';
 
 import { MarkdownField } from './DescriptionEditor';
 
 export function DescriptionSection({ ticket }: { ticket: Ticket }) {
   const { t } = useTranslation();
+  const formatKeys = useFormatShortcut();
   const [draft, setDraft] = useState<string | null>(null);
   const save = useAction((client, description: string) => client.updateTicket(ticket.key, { description }), {
     onSuccess: () => setDraft(null),
@@ -53,7 +55,7 @@ export function DescriptionSection({ ticket }: { ticket: Ticket }) {
           <MarkdownField value={draft} onChange={setDraft} onSubmit={() => void save.run(draft)} label={t('ticket.description')} autoFocus />
           <div className="flex gap-1.5">
             <Button size="sm" onClick={() => void save.run(draft)} disabled={save.isPending}>
-              {t('common.actions.save')} <span className="font-mono text-[11px]">⌘↵</span>
+              {t('common.actions.save')} <span className="font-mono text-[11px]">{formatKeys('CommandOrControl+Enter')}</span>
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
               {t('common.actions.cancel')}

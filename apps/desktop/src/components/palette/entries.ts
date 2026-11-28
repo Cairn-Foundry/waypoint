@@ -10,6 +10,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useIsDark } from '@/components/Preferences';
+import { useCaptureShortcut, useFormatShortcut } from '@/lib/keyboard';
 import { useAction, useProjects } from '@/lib/queries';
 import { isDesktop, shell } from '@/lib/shell';
 import { useUi } from '@/lib/ui';
@@ -66,6 +67,8 @@ export function usePaletteEntries({
   const navigate = useNavigate();
   const { openNewTicket } = useUi();
   const isDark = useIsDark();
+  const formatKeys = useFormatShortcut();
+  const captureShortcut = useCaptureShortcut();
   const { data: projects } = useProjects();
   const setTheme = useAction((client, theme: string) => client.updateSettings({ theme }));
 
@@ -77,7 +80,7 @@ export function usePaletteEntries({
       { id: 'trash', group: 'navigation', label: t('palette.goTrash'), icon: Trash2, run: go(() => void navigate({ to: '/trash' })) },
       { id: 'new-ticket', group: 'actions', label: t('palette.newTicket'), icon: Plus, hint: 'C', run: go(() => openNewTicket()) },
       ...(isDesktop()
-        ? [{ id: 'capture', group: 'actions' as const, label: t('palette.capture'), icon: Zap, hint: '⌘⇧Space', run: go(() => void shell.showCapture()) }]
+        ? [{ id: 'capture', group: 'actions' as const, label: t('palette.capture'), icon: Zap, hint: captureShortcut, run: go(() => void shell.showCapture()) }]
         : []),
       { id: 'new-project', group: 'actions', label: t('palette.newProject'), icon: FolderKanban, run: go(onNewProject) },
       {
@@ -92,7 +95,7 @@ export function usePaletteEntries({
         group: 'actions',
         label: isIncludingClosed ? t('palette.excludeClosed') : t('palette.includeClosed'),
         icon: ListFilter,
-        hint: '⌥T',
+        hint: formatKeys('Alt+T'),
         run: toggleClosed,
       },
     ];
@@ -120,5 +123,5 @@ export function usePaletteEntries({
     }
     return list;
     // The entries change with what they show; the callbacks they hold only close the palette and act.
-  }, [t, projects, isDark, isIncludingClosed, navigate, openNewTicket]);
+  }, [t, projects, isDark, isIncludingClosed, navigate, openNewTicket, formatKeys, captureShortcut]);
 }

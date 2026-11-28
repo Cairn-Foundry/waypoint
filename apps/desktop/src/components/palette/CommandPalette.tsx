@@ -13,6 +13,7 @@ import { Kbd, ProjectSquare } from '@/components/bits';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useDebounced } from '@/lib/hooks';
+import { useFormatShortcut } from '@/lib/keyboard';
 import { useSearch } from '@/lib/queries';
 
 import { groupEntries, parseQuery, usePaletteEntries } from './entries';
@@ -20,6 +21,7 @@ import { TicketResults } from './TicketResults';
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation();
+  const formatKeys = useFormatShortcut();
   const [query, setQuery] = useState('');
   const [includeClosed, setIncludeClosed] = useState(false);
   const [isCreatingProject, setCreatingProject] = useState(false);
@@ -109,7 +111,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                 <Kbd>Enter</Kbd> {t('palette.hints.open')}
               </span>
               <span className="flex items-center gap-1">
-                <Kbd>⌘Enter</Kbd> {t('palette.hints.fullPage')}
+                <Kbd>{formatKeys('CommandOrControl+Enter')}</Kbd> {t('palette.hints.fullPage')}
               </span>
               <span className="ml-auto flex items-center gap-1">
                 <Kbd>&gt;</Kbd> {t('palette.hints.filters')} <Kbd>#</Kbd> {t('palette.hints.projects')}

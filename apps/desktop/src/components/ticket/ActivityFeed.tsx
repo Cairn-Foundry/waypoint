@@ -15,6 +15,7 @@ import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useAction, useTicketActivity } from '@/lib/queries';
+import { useFormatShortcut } from '@/lib/keyboard';
 import { relativeTime } from '@/lib/dates';
 
 
@@ -49,6 +50,7 @@ export function describeEvent(t: TFunction, activity: Activity): string {
 
 export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: string | undefined }) {
   const { t } = useTranslation();
+  const formatKeys = useFormatShortcut();
   const { data: activity } = useTicketActivity(ticket.key);
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
@@ -175,7 +177,7 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
           {/* A disabled button gets no pointer events: the wrapper carries the reason. */}
           <span title={draft.trim() ? undefined : t('ticket.sendEmpty')}>
             <Button type="submit" size="sm" disabled={!draft.trim() || send.isPending}>
-              {t('ticket.send')} <span className="font-mono text-[11px]">⌘↵</span>
+              {t('ticket.send')} <span className="font-mono text-[11px]">{formatKeys('CommandOrControl+Enter')}</span>
             </Button>
           </span>
         </div>
