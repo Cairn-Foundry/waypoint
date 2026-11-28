@@ -94,6 +94,14 @@ impl Workspace {
     }
 
     /// Renames an actor; the handle follows the name for the local human only if asked.
+    /// The actor the caller acts as: the person signed in on a server, the local human on the desktop.
+    pub fn current_actor(&self, ctx: &ActorCtx) -> Result<Actor> {
+        self.actors()?
+            .into_iter()
+            .find(|actor| actor.id == ctx.actor_id)
+            .ok_or_else(|| Error::not_found(format!("actor `{}`", ctx.actor_id)))
+    }
+
     pub fn rename_actor(&self, ctx: &ActorCtx, id: &str, display_name: &str) -> Result<Actor> {
         super::require_human(ctx, "rename an actor")?;
         let display_name = super::clean_text("display_name", display_name, NAME_MAX, true)?;

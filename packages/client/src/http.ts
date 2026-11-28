@@ -136,3 +136,27 @@ export function logout(options: HttpOptions): Promise<void> {
 export function me(options: HttpOptions): Promise<Omit<Session, 'token'>> {
   return request(options, '/api/auth/me', { method: 'GET', headers: headers(options.token) });
 }
+
+/** A personal access token as listed: its secret is shown once, at creation, and never again. */
+export interface TokenInfo {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export function listTokens(options: HttpOptions): Promise<TokenInfo[]> {
+  return request(options, '/api/tokens', { method: 'GET', headers: headers(options.token) });
+}
+
+export function createToken(options: HttpOptions, name: string): Promise<TokenInfo & { token: string }> {
+  return request(options, '/api/tokens', {
+    method: 'POST',
+    headers: headers(options.token),
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function revokeToken(options: HttpOptions, id: string): Promise<void> {
+  return request(options, `/api/tokens/${encodeURIComponent(id)}`, { method: 'DELETE', headers: headers(options.token) });
+}

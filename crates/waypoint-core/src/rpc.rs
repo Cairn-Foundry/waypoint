@@ -229,6 +229,7 @@ pub const METHODS: &[&str] = &[
     "update_settings",
     "import_config",
     "rename_actor",
+    "current_actor",
 ];
 
 /// Runs one operation of the core. Unknown methods are a validation error.
@@ -247,6 +248,7 @@ pub fn dispatch(ws: &Workspace, ctx: &ActorCtx, method: &str, input: Value) -> R
             out(ws.search(&p.text, p.include_closed, p.limit.unwrap_or(20).min(100))?)
         }
         "actors" => out(ws.actors()?),
+        "current_actor" => out(ws.current_actor(ctx)?),
         "actor_activity" => out(ws.actor_activity()?),
         "activity_since" => {
             let p: ActivitySince = params(input)?;
