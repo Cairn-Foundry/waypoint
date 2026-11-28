@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Waypoint",
+  "identifier": "com.bonneton-dev.cairn-foundry.waypoint",
+  "build": {
+    "beforeDevCommand": {
+      "script": "node scripts/prepare-sidecar.mjs && pnpm web:dev",
+      "cwd": ".."
+    },
+    "beforeBuildCommand": {
+      "script": "pnpm web:build && node scripts/prepare-sidecar.mjs --release",
+      "cwd": ".."
+    },
+    "devUrl": "http://localhost:5183",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Waypoint",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 900,
+        "minHeight": 560,
+        "url": "index.html"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'",
+      "devCsp": "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: ipc: http://ipc.localhost http://localhost:5183 ws://localhost:5183"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "publisher": "Cairn Foundry",
+    "copyright": "Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors",
+    "license": "AGPL-3.0-or-later",
+    "shortDescription": "Plan projects in milestones and tickets, ready for any agent",
+    "longDescription": "Waypoint turns a rough idea into milestones and ready tickets, and exposes them through an MCP server to any agent or tool.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "externalBin": ["binaries/waypoint"]
+  }
+}

@@ -1,0 +1,29 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The few things only the desktop shell does: files, backups, the capture window, the CLI path.
+
+import { invoke } from '@tauri-apps/api/core';
+import type { BackupInfo, ExportResult } from '@waypoint/client';
+
+export interface AppInfo {
+  version: string;
+  db_path: string;
+  cli_path: string | null;
+  backups: BackupInfo[];
+  human_id: string;
+}
+
+export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+export const shell = {
+  appInfo: () => invoke<AppInfo>('app_info'),
+  backupNow: () => invoke<BackupInfo>('backup_now'),
+  exportMarkdown: (directory: string, project: string | null, includeArchived: boolean) =>
+    invoke<ExportResult>('export_markdown', { directory, project, includeArchived }),
+  saveConfig: (path: string) => invoke<void>('save_config', { path }),
+  loadConfig: (path: string) => invoke<unknown>('load_config', { path }),
+  syncNow: () => invoke<void>('sync_now'),
+  hideCapture: () => invoke<void>('hide_capture'),
+  setCaptureShortcut: (accelerator: string) => invoke<void>('set_capture_shortcut', { accelerator }),
+};

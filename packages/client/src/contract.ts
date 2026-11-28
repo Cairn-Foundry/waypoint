@@ -55,6 +55,17 @@ export type CategoryCounts = { triage: number, draft: number, ready: number, in_
 
 export type Project = { id: string, key: string, name: string, description: string, color: string, icon: string, default_type_id: string | null, is_favorite: boolean, archived_at: string | null, created_at: string, repositories: Array<Repository>, counts: CategoryCounts, last_activity_at: string | null, is_stale: boolean, };
 
+export type ProjectDetail = { project: Project, milestones: Array<Milestone>, 
+/**
+ * The labels a ticket of this project may carry: global ones and its own.
+ */
+labels: Array<Label>, };
+
+/**
+ * An actor with what it did, for the integrations screen.
+ */
+export type ActorActivity = { actor: Actor, actions: number, last_seen_at: string | null, };
+
 export type Progress = { done: number, total: number, };
 
 export type Milestone = { id: string, project_id: string, project_key: string, name: string, goal: string, start_date: string | null, target_date: string | null, state: MilestoneState, position: string, archived_at: string | null, progress: Progress, is_late: boolean, };
@@ -149,7 +160,11 @@ export type TicketFilter = { project?: string,
 /**
  * Only tickets without a project (the bare Inbox).
  */
-without_project?: boolean, category?: Array<Category>, status?: string, milestone?: string, label?: string, assignee?: string, repository?: string, type?: string, priority?: Priority, blocked?: boolean, query?: string, include_deleted?: boolean, limit?: number, cursor?: string, };
+without_project?: boolean, category?: Array<Category>, status?: string, milestone?: string, label?: string, assignee?: string, repository?: string, type?: string, priority?: Priority, blocked?: boolean, query?: string, 
+/**
+ * Only the tickets in the trash.
+ */
+in_trash?: boolean, limit?: number, cursor?: string, };
 
 export type OverviewProject = { project: Project, active_milestone: Milestone | null, 
 /**

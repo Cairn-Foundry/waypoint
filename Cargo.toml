@@ -7,6 +7,7 @@ members = [
   "crates/waypoint-export",
   "crates/waypoint-mcp",
   "crates/waypoint-cli",
+  "apps/desktop/src-tauri",
 ]
 # The desktop shell needs the system webview libraries: it is built on request, not by default.
 default-members = [

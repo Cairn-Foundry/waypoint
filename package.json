@@ -1,0 +1,18 @@
+{
+  "name": "waypoint",
+  "version": "0.1.0",
+  "description": "Waypoint, by Cairn Foundry - plan projects in milestones and tickets, exposed to any agent through MCP",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @waypoint/desktop dev",
+    "build": "pnpm --filter @waypoint/desktop build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  }
+}

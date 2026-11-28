@@ -1,0 +1,194 @@
+/*
+ * Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+@custom-variant dark (&:is(.dark *));
+
+/* The roles follow the design tokens of the suite; colour only ever carries a meaning. */
+:root {
+  --radius: 0.625rem;
+  --background: #fafafa;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #18181b;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --destructive: #dc2626;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #2563eb;
+  --sidebar: #f4f4f5;
+  --subtle: #52525b;
+  --faint: #a1a1aa;
+  --line: #f4f4f5;
+  --column: #f4f4f5;
+
+  --today: #2563eb;
+  --ready: #2563eb;
+  --ready-soft: #eff6ff;
+  --ready-text: #1d4ed8;
+  --late: #dc2626;
+  --late-text: #b91c1c;
+  --late-soft: #fee2e2;
+  --warn: #d97706;
+  --warn-text: #b45309;
+  --warn-soft: #fef3c7;
+  --done: #16a34a;
+  --agent: #2563eb;
+}
+
+.dark {
+  --background: #121316;
+  --foreground: #e6e7ea;
+  --card: #17181b;
+  --card-foreground: #e6e7ea;
+  --popover: #17181b;
+  --popover-foreground: #e6e7ea;
+  --primary: #e6e7ea;
+  --primary-foreground: #121316;
+  --secondary: #1f2125;
+  --secondary-foreground: #e6e7ea;
+  --muted: #1f2125;
+  --muted-foreground: #8b8f98;
+  --accent: #1f2125;
+  --accent-foreground: #e6e7ea;
+  --destructive: #ef5b5b;
+  --border: #1f2125;
+  --input: #2a2c31;
+  --ring: #6d8bff;
+  --sidebar: #0a0b0d;
+  --subtle: #a3a7af;
+  --faint: #6b7079;
+  --line: #1f2125;
+  --column: #17181b;
+
+  --today: #6d8bff;
+  --ready: #6d8bff;
+  --ready-soft: #1a2340;
+  --ready-text: #8ab4ff;
+  --late: #ef5b5b;
+  --late-text: #f2a2a2;
+  --late-soft: #3a1c1c;
+  --warn: #f5c26b;
+  --warn-text: #f5c26b;
+  --warn-soft: #3a2d14;
+  --done: #22c55e;
+  --agent: #6d8bff;
+}
+
+@theme inline {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-subtle: var(--subtle);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-column: var(--column);
+  --color-today: var(--today);
+  --color-ready: var(--ready);
+  --color-ready-soft: var(--ready-soft);
+  --color-ready-text: var(--ready-text);
+  --color-late: var(--late);
+  --color-late-text: var(--late-text);
+  --color-late-soft: var(--late-soft);
+  --color-warn: var(--warn);
+  --color-warn-text: var(--warn-text);
+  --color-warn-soft: var(--warn-soft);
+  --color-done: var(--done);
+  --color-agent: var(--agent);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role='button'],
+  [role='option'],
+  a[href],
+  summary,
+  label[for],
+  select,
+  input[type='checkbox'],
+  input[type='radio'] {
+    cursor: pointer;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    margin: 0;
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.markdown :where(h1, h2, h3) {
+  font-weight: 600;
+  margin: 1em 0 0.4em;
+}
+.markdown h1 { font-size: 1.25em; }
+.markdown h2 { font-size: 1.1em; }
+.markdown h3 { font-size: 1em; }
+.markdown p { margin: 0.5em 0; line-height: 1.6; }
+.markdown :where(ul, ol) { padding-left: 1.4em; margin: 0.5em 0; }
+.markdown ul { list-style: disc; }
+.markdown ol { list-style: decimal; }
+.markdown code { font-family: var(--font-mono); font-size: 0.9em; background: var(--muted); padding: 0 0.25em; border-radius: 4px; }
+.markdown pre { background: var(--muted); padding: 0.75em; border-radius: 8px; overflow-x: auto; }
+.markdown pre code { background: none; padding: 0; }
+.markdown a { color: var(--ready-text); text-decoration: underline; }
+.markdown blockquote { border-left: 3px solid var(--border); padding-left: 0.75em; color: var(--muted-foreground); }
+.markdown table { border-collapse: collapse; }
+.markdown :where(th, td) { border: 1px solid var(--border); padding: 0.25em 0.5em; }
