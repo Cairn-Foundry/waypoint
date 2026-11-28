@@ -257,6 +257,43 @@ fn refuses_a_folder_that_is_not_an_export() {
     assert!(root.join("notes.txt").exists());
 }
 
+/// What a hostile collaborator could commit beside a versioned export: links that point outside it.
+/// Nothing is written through them and the files they point to stay as they were.
+#[cfg(unix)]
+#[test]
+fn never_writes_through_a_symbolic_link() {
+    use std::os::unix::fs::symlink;
+    let ws = fixture();
+    let dir = tempfile::tempdir().expect("dir");
+    let outside = dir.path().join("outside");
+    std::fs::create_dir_all(&outside).expect("mkdir");
+    std::fs::write(outside.join("precious.txt"), "keep me").expect("write");
+
+    let repo = dir.path().join("repo");
+    let root = repo.join(waypoint_export::EXPORT_DIR);
+    std::fs::create_dir_all(root.join("DEMO/tickets")).expect("mkdir");
+    std::fs::write(root.join("waypoint.config.json"), "{}").expect("write");
+    symlink(outside.join("precious.txt"), root.join("DEMO/tickets/DEMO-1.md")).expect("file link");
+    assert!(export(&ws, &repo, &ExportOptions::default()).is_err());
+
+    std::fs::remove_file(root.join("DEMO/tickets/DEMO-1.md")).expect("unlink");
+    std::fs::remove_dir(root.join("DEMO/tickets")).expect("rmdir");
+    symlink(&outside, root.join("DEMO/tickets")).expect("folder link");
+    assert!(export(&ws, &repo, &ExportOptions::default()).is_err());
+
+    let linked = dir.path().join("linked");
+    std::fs::create_dir_all(&linked).expect("mkdir");
+    symlink(&outside, linked.join(waypoint_export::EXPORT_DIR)).expect("root link");
+    assert!(export(&ws, &linked, &ExportOptions::default()).is_err());
+
+    let left: Vec<_> = std::fs::read_dir(&outside).expect("read").collect();
+    assert_eq!(left.len(), 1, "nothing written outside");
+    assert_eq!(
+        std::fs::read_to_string(outside.join("precious.txt")).expect("read"),
+        "keep me"
+    );
+}
+
 #[test]
 fn exports_one_project_without_the_inbox() {
     let ws = fixture();

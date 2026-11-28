@@ -418,13 +418,31 @@ fn clear_previous(dir: &Path) -> Result<()> {
 /// The folder an export goes to, inside the folder the person picked.
 pub const EXPORT_DIR: &str = "waypoint-export";
 
+/// Refuses a symbolic link: the export folder often lives in a shared repository, and a link committed
+/// there would make the export write, or overwrite, a file anywhere the person can write.
+fn refuse_link(path: &Path) -> Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(Error::Conflict(format!(
+            "{} is a symbolic link: the export never writes through one",
+            path.display()
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// Writes the export into `<out_dir>/waypoint-export/`, created if needed.
 pub fn export(ws: &Workspace, out_dir: &Path, options: &ExportOptions) -> Result<ExportResult> {
     let files = render(ws, options)?;
     let dir = &out_dir.join(EXPORT_DIR);
+    refuse_link(dir)?;
     clear_previous(dir)?;
     for (relative, content) in &files {
         let path = dir.join(relative);
+        let mut walked = dir.clone();
+        for component in Path::new(relative).components() {
+            walked.push(component);
+            refuse_link(&walked)?;
+        }
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| io(e, parent))?;
         }
