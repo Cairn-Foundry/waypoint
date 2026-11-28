@@ -194,7 +194,7 @@ const en = {
   },
   general: {
     capture: 'Quick capture shortcut',
-    captureHint: 'A global shortcut, for example CommandOrControl+Shift+Space',
+    captureHint: 'Opens the capture from any application: click the field, then press the combination',
     captureSaved: 'Shortcut saved',
     profile: 'Local profile',
     displayName: 'Display name',
@@ -393,7 +393,7 @@ const fr: typeof en = {
   },
   general: {
     capture: 'Raccourci de capture rapide',
-    captureHint: 'Un raccourci global, par exemple CommandOrControl+Shift+Space',
+    captureHint: "Ouvre la capture depuis n'importe quelle application : clique sur le champ, puis appuie sur la combinaison",
     captureSaved: 'Raccourci enregistré',
     profile: 'Profil local',
     displayName: 'Nom affiché',

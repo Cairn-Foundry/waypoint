@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { formatShortcut, isMac, moveCursor } from '@/lib/keyboard';
+import { formatShortcut, isMac, moveCursor, recordShortcut, type RecordedKey } from '@/lib/keyboard';
 
 describe('moveCursor', () => {
   const keys = ['DEMO-1', 'DEMO-2', 'DEMO-3'];
@@ -43,6 +43,7 @@ describe('formatShortcut', () => {
     expect(formatShortcut('Alt+T', mac)).toBe('⌥T');
     expect(formatShortcut('Control+Option+k', mac)).toBe('⌃⌥K');
     expect(formatShortcut('Delete', mac)).toBe('⌫');
+    expect(formatShortcut('CommandOrControl+Shift+Up', mac)).toBe('⌘⇧↑');
   });
 
   it('names the Mac keys aloud', () => {
@@ -58,5 +59,70 @@ describe('formatShortcut', () => {
     expect(formatShortcut('Option+T', other)).toBe('Alt+T');
     expect(formatShortcut('Super+Space', { ...other, space: 'Espace' })).toBe('Super+Espace');
     expect(formatShortcut('Delete', other)).toBe('Del');
+    expect(formatShortcut('CommandOrControl+Shift+Up', other)).toBe('Ctrl+Shift+Up');
+  });
+});
+
+describe('recordShortcut', () => {
+  const key = (code: string, held: Partial<RecordedKey> = {}): RecordedKey => ({
+    code,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    ...held,
+  });
+
+  it('reads Command on a Mac and Ctrl elsewhere as CommandOrControl', () => {
+    expect(recordShortcut(key('ArrowUp', { metaKey: true, shiftKey: true }), true)).toEqual({
+      kind: 'accelerator',
+      accelerator: 'CommandOrControl+Shift+Up',
+    });
+    expect(recordShortcut(key('ArrowUp', { ctrlKey: true, shiftKey: true }), false)).toEqual({
+      kind: 'accelerator',
+      accelerator: 'CommandOrControl+Shift+Up',
+    });
+    expect(recordShortcut(key('KeyK', { ctrlKey: true, altKey: true }), true)).toEqual({
+      kind: 'accelerator',
+      accelerator: 'Control+Alt+K',
+    });
+    expect(recordShortcut(key('KeyK', { metaKey: true }), false)).toEqual({ kind: 'accelerator', accelerator: 'Super+K' });
+  });
+
+  it('names the keys as the shell parses them, whatever the layout', () => {
+    const named = (code: string) => recordShortcut(key(code, { altKey: true }), false);
+    expect(named('Digit7')).toEqual({ kind: 'accelerator', accelerator: 'Alt+7' });
+    expect(named('Numpad3')).toEqual({ kind: 'accelerator', accelerator: 'Alt+Num3' });
+    expect(named('F12')).toEqual({ kind: 'accelerator', accelerator: 'Alt+F12' });
+    expect(named('F24')).toEqual({ kind: 'accelerator', accelerator: 'Alt+F24' });
+    expect(named('ArrowLeft')).toEqual({ kind: 'accelerator', accelerator: 'Alt+Left' });
+    expect(named('Space')).toEqual({ kind: 'accelerator', accelerator: 'Alt+Space' });
+    expect(named('Enter')).toEqual({ kind: 'accelerator', accelerator: 'Alt+Enter' });
+    expect(named('Tab')).toEqual({ kind: 'accelerator', accelerator: 'Alt+Tab' });
+    expect(named('Slash')).toEqual({ kind: 'accelerator', accelerator: 'Alt+Slash' });
+    expect(named('F25')).toEqual({ kind: 'unsupported' });
+    expect(named('IntlBackslash')).toEqual({ kind: 'unsupported' });
+  });
+
+  it('waits while only modifiers are held', () => {
+    expect(recordShortcut(key('MetaLeft', { metaKey: true }), true)).toEqual({ kind: 'modifiers', accelerator: 'CommandOrControl' });
+    expect(recordShortcut(key('ShiftRight', { ctrlKey: true, shiftKey: true }), false)).toEqual({
+      kind: 'modifiers',
+      accelerator: 'CommandOrControl+Shift',
+    });
+  });
+
+  it('asks for a modifier, cancels on Escape, resets on Backspace or Delete, leaves on Tab', () => {
+    expect(recordShortcut(key('KeyA'), true)).toEqual({ kind: 'needsModifier' });
+    expect(recordShortcut(key('ArrowUp'), false)).toEqual({ kind: 'needsModifier' });
+    expect(recordShortcut(key('Escape'), true)).toEqual({ kind: 'cancel' });
+    expect(recordShortcut(key('Escape', { metaKey: true }), true)).toEqual({ kind: 'cancel' });
+    expect(recordShortcut(key('Backspace'), true)).toEqual({ kind: 'reset' });
+    expect(recordShortcut(key('Delete'), false)).toEqual({ kind: 'reset' });
+    expect(recordShortcut(key('Backspace', { metaKey: true }), true)).toEqual({
+      kind: 'accelerator',
+      accelerator: 'CommandOrControl+Backspace',
+    });
+    expect(recordShortcut(key('Tab'), false)).toEqual({ kind: 'leave' });
   });
 });

@@ -89,7 +89,7 @@ export const configuration: Configuration = {
     dor: { description: true, acceptance_criterion: true, repository: true, milestone: false },
     stale_ticket_days: 7,
     stale_project_days: 14,
-    capture_shortcut: 'CommandOrControl+Shift+Space',
+    capture_shortcut: 'CommandOrControl+Shift+Up',
   },
   limits: { statuses_per_category: 6, ticket_types: 10, active_custom_fields: 20, fields_on_card: 4 },
   active_dor_rules: ['project', 'description', 'acceptance_criterion', 'repository', 'required_fields'],

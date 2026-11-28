@@ -58,6 +58,10 @@ const KEY_NAMES: Record<string, [string, string, string]> = {
   return: ['↵', 'Return', 'Enter'],
   delete: ['⌫', 'Delete', 'Del'],
   backspace: ['⌫', 'Delete', 'Backspace'],
+  up: ['↑', 'Up Arrow', 'Up'],
+  down: ['↓', 'Down Arrow', 'Down'],
+  left: ['←', 'Left Arrow', 'Left'],
+  right: ['→', 'Right Arrow', 'Right'],
 };
 
 export interface ShortcutOptions {
@@ -94,11 +98,83 @@ export function useFormatShortcut(): (accelerator: string, options?: Omit<Shortc
   return useCallback((accelerator, options) => formatShortcut(accelerator, { ...options, space }), [space]);
 }
 
-const DEFAULT_CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space';
+/** The default of the core, for a configuration not loaded yet. */
+export const DEFAULT_CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Up';
 
 /** The global capture shortcut of the settings, as the keyboard shows it. */
 export function useCaptureShortcut(): string {
   const format = useFormatShortcut();
   const { data } = useConfiguration();
   return format(data?.settings.capture_shortcut ?? DEFAULT_CAPTURE_SHORTCUT);
+}
+
+/** The part of a keydown a recorded shortcut reads: physical keys, so the layout of the keyboard never matters. */
+export interface RecordedKey {
+  code: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}
+
+export type RecordedShortcut =
+  /** A full accelerator, as the shell registers it. */
+  | { kind: 'accelerator'; accelerator: string }
+  /** Only modifiers so far: the modifiers held, to show while the person goes on. */
+  | { kind: 'modifiers'; accelerator: string }
+  /** A key alone: a global shortcut needs at least one modifier. */
+  | { kind: 'needsModifier' }
+  | { kind: 'cancel' }
+  | { kind: 'reset' }
+  /** Tab alone leaves the field, as everywhere else. */
+  | { kind: 'leave' }
+  | { kind: 'unsupported' };
+
+const MODIFIER_CODES = /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/;
+
+// The `event.code` names the shell knows under a shorter or a different name.
+const NAMED_CODES: Record<string, string> = {
+  ArrowUp: 'Up',
+  ArrowDown: 'Down',
+  ArrowLeft: 'Left',
+  ArrowRight: 'Right',
+};
+
+const PLAIN_CODES = new Set([
+  'Space', 'Enter', 'Tab', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown',
+  'Minus', 'Equal', 'BracketLeft', 'BracketRight', 'Backslash', 'Semicolon', 'Quote', 'Backquote',
+  'Comma', 'Period', 'Slash',
+]);
+
+/** The key of an accelerator for one `event.code`; null for a key the shell cannot register. */
+function acceleratorKey(code: string): string | null {
+  const letter = /^Key([A-Z])$/.exec(code);
+  if (letter?.[1]) return letter[1];
+  const digit = /^(?:Digit|Numpad)([0-9])$/.exec(code);
+  if (digit?.[1]) return code.startsWith('Numpad') ? `Num${digit[1]}` : digit[1];
+  const fn = /^F([1-9]|1[0-9]|2[0-4])$/.exec(code);
+  if (fn) return code;
+  return NAMED_CODES[code] ?? (PLAIN_CODES.has(code) ? code : null);
+}
+
+/**
+ * One keydown of a shortcut being recorded, read as an accelerator of the shell: Command on a Mac
+ * and Ctrl elsewhere become `CommandOrControl`, so the setting means the same on every machine.
+ */
+export function recordShortcut(event: RecordedKey, onMac: boolean = isMac()): RecordedShortcut {
+  const modifiers: string[] = [];
+  if (onMac ? event.metaKey : event.ctrlKey) modifiers.push('CommandOrControl');
+  if (onMac ? event.ctrlKey : event.metaKey) modifiers.push(onMac ? 'Control' : 'Super');
+  if (event.altKey) modifiers.push('Alt');
+  if (event.shiftKey) modifiers.push('Shift');
+  if (MODIFIER_CODES.test(event.code)) return { kind: 'modifiers', accelerator: modifiers.join('+') };
+  if (event.code === 'Escape') return { kind: 'cancel' };
+  if (modifiers.length === 0) {
+    if (event.code === 'Backspace' || event.code === 'Delete') return { kind: 'reset' };
+    if (event.code === 'Tab') return { kind: 'leave' };
+  }
+  const key = acceleratorKey(event.code);
+  if (!key) return { kind: 'unsupported' };
+  if (modifiers.length === 0) return { kind: 'needsModifier' };
+  return { kind: 'accelerator', accelerator: [...modifiers, key].join('+') };
 }

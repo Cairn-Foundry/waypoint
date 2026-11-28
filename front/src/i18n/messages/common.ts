@@ -18,6 +18,13 @@ const en = {
     copied: 'Copied to the clipboard',
     pasteRefused: 'The clipboard could not be read: use the keyboard shortcut.',
   },
+  shortcut: {
+    recording: 'Press a combination...',
+    hint: 'Esc to cancel, Backspace to reset',
+    needsModifier: 'Add at least one modifier key',
+    unsupported: 'This key cannot be part of a shortcut',
+    refused: 'This shortcut is not available: {{reason}}',
+  },
   nav: {
     inbox: 'Inbox',
     home: 'Overview',
@@ -112,6 +119,13 @@ const fr: typeof en = {
     projectSettings: 'Réglages du projet',
     copied: 'Copié dans le presse-papiers',
     pasteRefused: 'Le presse-papiers est illisible : utilise le raccourci clavier.',
+  },
+  shortcut: {
+    recording: 'Appuie sur une combinaison...',
+    hint: 'Échap pour annuler, Retour arrière pour revenir au défaut',
+    needsModifier: 'Ajoute au moins une touche de modification',
+    unsupported: "Cette touche ne peut pas faire partie d'un raccourci",
+    refused: "Ce raccourci n'est pas disponible : {{reason}}",
   },
   nav: {
     inbox: 'Inbox',
