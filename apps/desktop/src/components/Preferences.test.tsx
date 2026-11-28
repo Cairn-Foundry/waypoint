@@ -27,7 +27,7 @@ describe('Preferences', () => {
     document.documentElement.classList.add('dark');
     await i18n.changeLanguage('fr');
     const { client } = createFakeClient();
-    renderWithApp(<LoginView http={{ baseUrl: '' }} onSignedIn={() => {}} />, client);
+    renderWithApp(<LoginView signIn={async () => undefined} onSignedIn={() => {}} />, client);
     await waitFor(() => expect(document.documentElement.classList.contains('dark')).toBe(false));
     expect(document.documentElement.lang).toBe('en');
   });
