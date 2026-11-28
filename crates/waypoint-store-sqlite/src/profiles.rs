@@ -53,12 +53,80 @@ pub fn save(profiles: &Profiles) -> Result<(), String> {
     file.write_all(text.as_bytes()).map_err(|e| e.to_string())
 }
 
+/// The address of a server, with no trailing slash: `https://`, or plain `http://` to this machine only.
+/// The host is read as an HTTP client reads it, so `http://localhost@host.example` or
+/// `http://localhost.example.com` never pass for this machine and never receive a token in clear.
 pub fn check_url(url: &str) -> Result<String, String> {
+    let refused = || "the server address must be https:// (or http://localhost for a test)".to_owned();
     let url = url.trim().trim_end_matches('/');
-    let is_local = url.starts_with("http://localhost") || url.starts_with("http://127.0.0.1");
-    if url.starts_with("https://") || is_local {
+    let (is_https, rest) = match (url.strip_prefix("https://"), url.strip_prefix("http://")) {
+        (Some(rest), _) => (true, rest),
+        (None, Some(rest)) => (false, rest),
+        _ => return Err(refused()),
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    // A user part, a query or a fragment would change where `{url}/mcp` goes; none has a use here.
+    if url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '@' | '?' | '#' | '\\'))
+    {
+        return Err(refused());
+    }
+    let (host, port) = match authority.strip_prefix('[') {
+        Some(v6) => {
+            let (host, after) = v6.split_once(']').ok_or_else(refused)?;
+            let port = match after {
+                "" => None,
+                after => Some(after.strip_prefix(':').ok_or_else(refused)?),
+            };
+            (host, port)
+        }
+        None => match authority.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (authority, None),
+        },
+    };
+    if host.is_empty() || port.is_some_and(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit())) {
+        return Err(refused());
+    }
+    let is_local = matches!(host.to_ascii_lowercase().as_str(), "localhost" | "127.0.0.1" | "::1");
+    if is_https || is_local {
         Ok(url.to_owned())
     } else {
-        Err("the server address must be https:// (or http://localhost for a test)".into())
+        Err(refused())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_url;
+
+    #[test]
+    fn only_https_or_this_machine_in_clear() {
+        assert_eq!(
+            check_url("https://waypoint.example.com/").as_deref(),
+            Ok("https://waypoint.example.com")
+        );
+        assert!(check_url("https://waypoint.example.com:8443/team").is_ok());
+        assert!(check_url("http://localhost:3000").is_ok());
+        assert!(check_url("http://127.0.0.1").is_ok());
+        assert!(check_url("http://[::1]:3000").is_ok());
+        for hostile in [
+            "http://localhost@attacker.example",
+            "http://localhost:9@attacker.example:80",
+            "http://localhost.attacker.example",
+            "http://127.0.0.1.attacker.example",
+            "http://127.0.0.1:80@attacker.example",
+            "http://localhost:x",
+            "http://localhost:3000/?redirect=x",
+            "https://waypoint.example.com#frag",
+            "https://user@waypoint.example.com",
+            "http://attacker.example",
+            "ftp://localhost",
+            "http://",
+            "localhost",
+        ] {
+            assert!(check_url(hostile).is_err(), "{hostile} must be refused");
+        }
     }
 }

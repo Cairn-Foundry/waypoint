@@ -37,9 +37,12 @@ fn load() -> Result<Profiles, ErrorBody> {
 }
 
 fn profile(name: &str) -> Result<Profile, ErrorBody> {
-    load()?
+    let profile = load()?
         .remove(name)
-        .ok_or_else(|| ErrorBody::new(ErrorCode::NotFound, format!("no profile {name}")))
+        .ok_or_else(|| ErrorBody::new(ErrorCode::NotFound, format!("no profile {name}")))?;
+    // A profile saved before the address rules were tight never sends its token in clear.
+    profiles::check_url(&profile.url).map_err(|message| ErrorBody::new(ErrorCode::ValidationFailed, message))?;
+    Ok(profile)
 }
 
 pub fn is_valid_name(name: &str) -> bool {

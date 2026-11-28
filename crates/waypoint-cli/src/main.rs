@@ -72,6 +72,8 @@ fn mcp(args: &[String]) -> Result<(), Failure> {
             let profile = profiles
                 .get(name)
                 .ok_or_else(|| fail(format!("no profile {name}: see `waypoint profile list`")))?;
+            // A profile saved before the address rules were tight never sends its token in clear.
+            remote::check_url(&profile.url).map_err(fail)?;
             let stdin = std::io::stdin();
             return remote::bridge(profile, stdin.lock(), std::io::stdout().lock()).map_err(fail);
         }
