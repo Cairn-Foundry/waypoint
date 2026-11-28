@@ -8,7 +8,8 @@ import { configuration, createFakeClient } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 import { SettingsView } from '@/views/SettingsView';
 import { DorSection } from '@/views/settings/DorSection';
-import { FieldsSection, keyFromName } from '@/views/settings/FieldsSection';
+import { keyFromName } from '@/views/settings/FieldDialog';
+import { FieldsSection } from '@/views/settings/FieldsSection';
 import { StatusesSection } from '@/views/settings/StatusesSection';
 
 beforeAll(() => {
