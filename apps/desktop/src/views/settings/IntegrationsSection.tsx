@@ -8,16 +8,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
 import { useActorActivity } from '@/lib/queries';
@@ -106,25 +97,17 @@ export function IntegrationsSection() {
           </ul>
         )}
       </div>
-      <AlertDialog open={isConfirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('settings.integrations.installTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('settings.integrations.installBody')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.actions.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setConfirming(false);
-                void install();
-              }}
-            >
-              {t('settings.integrations.install')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={isConfirming}
+        onOpenChange={setConfirming}
+        title={t('settings.integrations.installTitle')}
+        description={t('settings.integrations.installBody')}
+        confirmLabel={t('settings.integrations.install')}
+        onConfirm={() => {
+          setConfirming(false);
+          void install();
+        }}
+      />
     </SettingsSection>
   );
 }

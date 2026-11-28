@@ -8,16 +8,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAction } from '@/lib/queries';
@@ -85,25 +76,17 @@ export function LabelsSection({ config }: { config: Configuration }) {
           {t('common.actions.add')}
         </Button>
       </form>
-      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('settings.labels.deleteTitle', { name: deleting?.name ?? '' })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('settings.labels.deleteBody')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.actions.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (deleting) void remove.run(deleting.id);
-                setDeleting(null);
-              }}
-            >
-              {t('common.actions.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={t('settings.labels.deleteTitle', { name: deleting?.name ?? '' })}
+        description={t('settings.labels.deleteBody')}
+        confirmLabel={t('common.actions.delete')}
+        onConfirm={() => {
+          if (deleting) void remove.run(deleting.id);
+          setDeleting(null);
+        }}
+      />
     </SettingsSection>
   );
 }

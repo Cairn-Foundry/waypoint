@@ -10,18 +10,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Kbd, ProjectSquare, ShortcutHint } from '@/components/bits';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { useChangeStatus } from '@/components/StatusGate';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { isTyping, moveCursor } from '@/lib/keyboard';
 import { useAction, useProjects, useTickets } from '@/lib/queries';
@@ -207,28 +198,20 @@ export function InboxView() {
         </div>
       )}
 
-      <AlertDialog open={toDelete !== null} onOpenChange={(isOpen) => !isOpen && setToDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('inbox.deleteConfirmTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('inbox.deleteConfirmBody', { key: toDelete?.key })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.actions.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (toDelete) {
-                  leave(toDelete.key);
-                  void remove.run(toDelete.key);
-                }
-                setToDelete(null);
-              }}
-            >
-              {t('common.actions.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={toDelete !== null}
+        onOpenChange={(isOpen) => !isOpen && setToDelete(null)}
+        title={t('inbox.deleteConfirmTitle')}
+        description={t('inbox.deleteConfirmBody', { key: toDelete?.key })}
+        confirmLabel={t('common.actions.delete')}
+        onConfirm={() => {
+          if (toDelete) {
+            leave(toDelete.key);
+            void remove.run(toDelete.key);
+          }
+          setToDelete(null);
+        }}
+      />
       <CaptureDialog open={isCapturing} onOpenChange={setCapturing} />
     </div>
   );

@@ -9,17 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { ProjectSquare, TypeIcon } from '@/components/bits';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { typeOf } from '@/lib/config';
 import { useAction, useConfiguration, useProjects, useTickets } from '@/lib/queries';
@@ -82,18 +73,14 @@ export function TrashView() {
         </ul>
       )}
 
-      <AlertDialog open={isConfirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('inbox.trash.emptyConfirmTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('inbox.trash.emptyConfirmBody')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.actions.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void empty.run()}>{t('inbox.trash.empty')}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={isConfirming}
+        onOpenChange={setConfirming}
+        title={t('inbox.trash.emptyConfirmTitle')}
+        description={t('inbox.trash.emptyConfirmBody')}
+        confirmLabel={t('inbox.trash.empty')}
+        onConfirm={() => void empty.run()}
+      />
     </div>
   );
 }

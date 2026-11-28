@@ -12,16 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { BlockedMark, PriorityBars, StatusDot, TypeIcon } from '@/components/bits';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -326,18 +317,14 @@ export function TicketDetail({
         </div>
       )}
       <TicketPicker kind={picker} ticket={picker ? pickedFromTicket(ticket) : null} onClose={() => setPicker(null)} />
-      <AlertDialog open={isDeleting} onOpenChange={setDeleting}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('ticket.deleteTitle', { key: ticket.key })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('ticket.deleteBody')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.actions.cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void remove.run()}>{t('common.actions.delete')}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={isDeleting}
+        onOpenChange={setDeleting}
+        title={t('ticket.deleteTitle', { key: ticket.key })}
+        description={t('ticket.deleteBody')}
+        confirmLabel={t('common.actions.delete')}
+        onConfirm={() => void remove.run()}
+      />
     </>
   );
 }

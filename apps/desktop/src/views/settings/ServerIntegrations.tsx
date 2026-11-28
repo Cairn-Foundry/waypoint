@@ -11,16 +11,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { showError } from '@/lib/errors';
@@ -139,25 +130,17 @@ export function ServerIntegrations({ http }: { http: HttpOptions }) {
         )}
       </div>
 
-      <AlertDialog open={!!revoking} onOpenChange={(isOpen) => !isOpen && setRevoking(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('settings.integrations.server.revokeTitle', { name: revoking?.name ?? '' })}</AlertDialogTitle>
-            <AlertDialogDescription>{t('settings.integrations.server.revokeBody')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.actions.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (revoking) revoke.mutate(revoking.id);
-                setRevoking(null);
-              }}
-            >
-              {t('settings.integrations.server.revoke')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!revoking}
+        onOpenChange={(isOpen) => !isOpen && setRevoking(null)}
+        title={t('settings.integrations.server.revokeTitle', { name: revoking?.name ?? '' })}
+        description={t('settings.integrations.server.revokeBody')}
+        confirmLabel={t('settings.integrations.server.revoke')}
+        onConfirm={() => {
+          if (revoking) revoke.mutate(revoking.id);
+          setRevoking(null);
+        }}
+      />
     </>
   );
 }

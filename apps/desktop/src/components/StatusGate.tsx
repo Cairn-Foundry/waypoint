@@ -7,9 +7,10 @@
 
 import { WaypointError, type DorRule, type MoveTicket } from '@waypoint/client';
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -107,10 +108,14 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
     [config, attempt],
   );
 
-  const value = useMemo(() => change, [change]);
+  const confirmCancel = () => {
+    if (cancelling) void attempt({ key: cancelling.key, status: cancelling.status }, false, reason.trim());
+    setCancelling(null);
+  };
+
 
   return (
-    <StatusGateContext.Provider value={value}>
+    <StatusGateContext.Provider value={change}>
       {children}
       <AlertDialog open={refused !== null} onOpenChange={(open) => !open && setRefused(null)}>
         <AlertDialogContent>
@@ -139,39 +144,26 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <AlertDialog open={cancelling !== null} onOpenChange={(open) => !open && setCancelling(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('gate.cancelTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('gate.cancelBody')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <Textarea
-            autoFocus
-            aria-label={t('gate.reason')}
-            placeholder={t('gate.reasonPlaceholder')}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && reason.trim() && cancelling) {
-                void attempt({ key: cancelling.key, status: cancelling.status }, false, reason.trim());
-                setCancelling(null);
-              }
-            }}
-          />
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.actions.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={!reason.trim()}
-              onClick={() => {
-                if (cancelling) void attempt({ key: cancelling.key, status: cancelling.status }, false, reason.trim());
-                setCancelling(null);
-              }}
-            >
-              {t('gate.cancelAction')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={cancelling !== null}
+        onOpenChange={(open) => !open && setCancelling(null)}
+        title={t('gate.cancelTitle')}
+        description={t('gate.cancelBody')}
+        confirmLabel={t('gate.cancelAction')}
+        isConfirmDisabled={!reason.trim()}
+        onConfirm={confirmCancel}
+      >
+        <Textarea
+          autoFocus
+          aria-label={t('gate.reason')}
+          placeholder={t('gate.reasonPlaceholder')}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && reason.trim()) confirmCancel();
+          }}
+        />
+      </ConfirmDialog>
     </StatusGateContext.Provider>
   );
 }
