@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { isClosedCategory } from '@/lib/config';
 import { useAction, useSearch } from '@/lib/queries';
-import { openInBrowser } from '@/lib/shell';
+import { openInBrowser, webUrl } from '@/lib/shell';
 import { useOpenTicket } from '@/lib/ui';
 
 function TicketChip({ reference, onRemove, removeLabel }: { reference: TicketRef; onRemove?: () => void; removeLabel?: string }) {
@@ -111,10 +111,6 @@ export function Dependencies({ ticket }: { ticket: Ticket }) {
 
 const LINK_KINDS: LinkKind[] = ['merge_request', 'document', 'other'];
 
-function safeUrl(url: string) {
-  return /^https?:\/\//i.test(url) ? url : null;
-}
-
 export function Links({ ticket }: { ticket: Ticket }) {
   const { t } = useTranslation();
   const [isAdding, setAdding] = useState(false);
@@ -134,7 +130,7 @@ export function Links({ ticket }: { ticket: Ticket }) {
       <dt className="text-muted-foreground">{t('ticket.links')}</dt>
       <dd className="m-0 flex flex-col items-start gap-1.5">
         {ticket.links.map((link) => {
-          const target = safeUrl(link.url);
+          const target = webUrl(link.url);
           const label = link.title || link.url;
           return (
             <span key={link.id} className="group inline-flex max-w-full items-center gap-1.5 text-xs">
@@ -166,7 +162,7 @@ export function Links({ ticket }: { ticket: Ticket }) {
             className="flex w-full flex-col gap-1.5"
             onSubmit={(event) => {
               event.preventDefault();
-              if (safeUrl(url.trim())) void add.run();
+              if (webUrl(url.trim())) void add.run();
             }}
           >
             <Input autoFocus type="url" aria-label="URL" placeholder={t('ticket.linkUrl')} className="h-8" value={url} onChange={(e) => setUrl(e.target.value)} />
@@ -182,7 +178,7 @@ export function Links({ ticket }: { ticket: Ticket }) {
               />
             </div>
             <div className="flex gap-1.5">
-              <Button type="submit" size="xs" disabled={!safeUrl(url.trim()) || add.isPending}>
+              <Button type="submit" size="xs" disabled={!webUrl(url.trim()) || add.isPending}>
                 {t('common.actions.add')}
               </Button>
               <Button type="button" size="xs" variant="ghost" onClick={() => setAdding(false)}>

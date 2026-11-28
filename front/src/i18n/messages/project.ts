@@ -5,6 +5,7 @@
 
 const en = {
   tabs: { label: 'Project views', board: 'Board', list: 'List', lots: 'Milestones', settings: 'Settings' },
+  header: { repositories: 'Repositories of the project' },
   notFound: 'This project does not exist.',
   archivedBanner: 'This project is archived. Restore it from its settings to work on it again.',
   toolbar: {
@@ -118,6 +119,7 @@ const en = {
 
 const fr: typeof en = {
   tabs: { label: 'Vues du projet', board: 'Board', list: 'Liste', lots: 'Lots', settings: 'Réglages' },
+  header: { repositories: 'Dépôts du projet' },
   notFound: "Ce projet n'existe pas.",
   archivedBanner: 'Ce projet est archivé. Restaure-le depuis ses réglages pour y travailler à nouveau.',
   toolbar: {

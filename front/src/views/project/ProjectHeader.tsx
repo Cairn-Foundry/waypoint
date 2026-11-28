@@ -1,13 +1,16 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The header of a project: its mark, name and key, its active milestone, and the four views.
+// The header of a project: its mark, name and key, its repositories, its active milestone, and the
+// four views.
 
 import { Link } from '@tanstack/react-router';
 import type { ProjectDetail } from '@waypoint/client';
 import { cn } from 'cn';
-import { Flag } from 'lucide-react';
+import { Flag, FolderGit2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+
+import { openInBrowser, webUrl } from '@/lib/shell';
 
 import { PROJECT_TABS, type ProjectTab } from './tabs';
 
@@ -26,6 +29,41 @@ export function ProjectHeader({ detail, tab }: { detail: ProjectDetail; tab: Pro
         </span>
         <h1 className="m-0 text-[22px] font-semibold tracking-tight">{project.name}</h1>
         <span className="rounded-md bg-muted px-1.5 font-mono text-xs text-muted-foreground">{project.key}</span>
+        {project.repositories.length > 0 && (
+          <ul aria-label={t('project.header.repositories')} className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0">
+            {project.repositories.map((repository) => {
+              const target = webUrl(repository.remote_url);
+              const where = [repository.remote_url, repository.local_path].filter(Boolean).join('\n');
+              const content = (
+                <>
+                  <FolderGit2 size={13} aria-hidden="true" />
+                  {repository.name}
+                </>
+              );
+              const chip = 'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs text-subtle';
+              return (
+                <li key={repository.id}>
+                  {target ? (
+                    <a
+                      href={target}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      title={where}
+                      className={cn(chip, 'hover:bg-muted hover:text-foreground')}
+                      onClick={(event) => openInBrowser(event, target)}
+                    >
+                      {content}
+                    </a>
+                  ) : (
+                    <span title={where || undefined} className={chip}>
+                      {content}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
         {active && (
           <span className="ml-auto flex items-center gap-2 text-xs text-subtle">
             <Flag size={13} aria-hidden="true" />

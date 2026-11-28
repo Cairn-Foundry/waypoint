@@ -52,6 +52,11 @@ export const dialogs = {
   pickJsonTarget: (defaultPath: string) => save({ defaultPath, filters: JSON_FILES }),
 };
 
+/** The address itself when it is a web one, the only kind a link of the interface opens; null otherwise. */
+export function webUrl(url: string | null | undefined): string | null {
+  return url && /^https?:\/\//i.test(url) ? url : null;
+}
+
 /** In the shell a link opens in the browser of the system, never inside the window of the application. */
 export function openInBrowser(event: { preventDefault: () => void }, href: string | null | undefined) {
   if (!href || !isDesktop()) return;

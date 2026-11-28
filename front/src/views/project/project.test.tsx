@@ -13,6 +13,7 @@ import { BoardTab } from './BoardTab';
 import { emptyFilters, toTicketFilter } from './filters';
 import { groupTickets, ListTab } from './ListTab';
 import { LotsTab } from './LotsTab';
+import { ProjectHeader } from './ProjectHeader';
 
 const detail = { project, milestones: [milestone], labels: configuration.labels };
 const noop = () => {};
@@ -131,6 +132,30 @@ describe('the template of a new ticket', () => {
     expect(isUntouchedDescription('## Context\n', '## Context\n')).toBe(true);
     expect(isUntouchedDescription('## Context\nMine', '## Context\n')).toBe(false);
     expect(isUntouchedDescription('## Observed\n', '## Context\n')).toBe(false);
+  });
+});
+
+describe('ProjectHeader', () => {
+  it('shows the repositories of the project, a web remote as a link', async () => {
+    const { client } = createFakeClient();
+    const repositories = [
+      ...project.repositories,
+      { id: 'r-docs', project_id: 'p-demo', name: 'demo-docs', remote_url: 'git@git.example.com:demo/docs.git', local_path: '/home/sam/demo/docs', default_branch: 'main' },
+    ];
+    renderWithApp(<ProjectHeader detail={{ ...detail, project: { ...project, repositories } }} tab="board" />, client);
+    const list = await screen.findByRole('list', { name: 'Repositories of the project' });
+    const app = within(list).getByRole('link', { name: 'demo-app' });
+    expect(app.getAttribute('href')).toBe('https://git.example.com/demo/app.git');
+    const docs = within(list).getByText('demo-docs');
+    expect(docs.closest('a')).toBeNull();
+    expect(docs.getAttribute('title')).toBe('git@git.example.com:demo/docs.git\n/home/sam/demo/docs');
+  });
+
+  it('shows no list for a project without a repository', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(<ProjectHeader detail={{ ...detail, project: { ...project, repositories: [] } }} tab="board" />, client);
+    expect(await screen.findByRole('heading', { name: 'Demo app' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Repositories of the project' })).toBeNull();
   });
 });
 
