@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { ProjectSquare } from '@/components/bits';
 import { EmptyState } from '@/components/EmptyState';
 import { useAction, useMilestones, useProjects } from '@/lib/queries';
-import { formatDay } from '@/views/home/dates';
+import { formatDay } from '@/lib/dates';
 import { MilestoneDialog } from '@/views/roadmap/MilestoneDialog';
 import { MILESTONE_MIME, Timeline } from '@/views/roadmap/Timeline';
 import { addDays, spanOf, todayIso, windowFor, type Zoom } from '@/views/roadmap/scale';

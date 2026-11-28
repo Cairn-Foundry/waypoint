@@ -11,7 +11,7 @@ import { ShortcutHint } from '@/components/bits';
 import { Button } from '@/components/ui/button';
 import { useOverview } from '@/lib/queries';
 import { useUi } from '@/lib/ui';
-import { formatDay } from '@/views/home/dates';
+import { formatDay } from '@/lib/dates';
 import { Attention } from '@/views/home/Attention';
 import { FirstRun } from '@/views/home/FirstRun';
 import { InProgress } from '@/views/home/InProgress';

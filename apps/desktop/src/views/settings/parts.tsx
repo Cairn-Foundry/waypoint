@@ -130,17 +130,3 @@ export function SettingRow({ title, hint, children }: { title: string; hint?: Re
     </div>
   );
 }
-
-/** How long ago a moment was, in the words of the interface. */
-export function useRelativeTime() {
-  const { t } = useTranslation();
-  return (iso: string | null, now = Date.now()) => {
-    if (!iso) return '';
-    const minutes = Math.floor((now - Date.parse(iso)) / 60_000);
-    if (!Number.isFinite(minutes)) return '';
-    if (minutes < 1) return t('common.justNow');
-    if (minutes < 60) return t('common.minutesAgo', { count: minutes });
-    if (minutes < 60 * 24) return t('common.hoursAgo', { count: Math.floor(minutes / 60) });
-    return t('common.daysAgo', { count: Math.floor(minutes / (60 * 24)) });
-  };
-}

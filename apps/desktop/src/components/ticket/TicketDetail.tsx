@@ -18,6 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input';
 import { Markdown } from '@/components/Markdown';
 import { statusOf, typeOf } from '@/lib/config';
+import { shortDate } from '@/lib/dates';
 import { useWindowKeydown } from '@/lib/hooks';
 import { isTyping } from '@/lib/keyboard';
 import { useAction, useConfiguration, useCurrentActor } from '@/lib/queries';
@@ -27,7 +28,6 @@ import { ActivityFeed } from './ActivityFeed';
 import { Checklist } from './Checklist';
 import { MarkdownField } from './DescriptionEditor';
 import { DorBox } from './DorBox';
-import { shortDate } from './format';
 import { PICKER_KEYS, TicketPicker, type PickedTicket, type PickerKind } from './pickers';
 import { Properties } from './Properties';
 

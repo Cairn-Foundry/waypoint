@@ -3,8 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { suggestKey } from '@/components/NewProjectDialog';
-import { moveCursor } from '@/lib/keyboard';
+import { formatShortcut, moveCursor } from '@/lib/keyboard';
 
 describe('moveCursor', () => {
   const keys = ['DEMO-1', 'DEMO-2', 'DEMO-3'];
@@ -21,10 +20,13 @@ describe('moveCursor', () => {
   });
 });
 
-describe('suggestKey', () => {
-  it('takes the initials of several words, the start of one', () => {
-    expect(suggestKey('Sample Kitchen Game')).toBe('SKG');
-    expect(suggestKey('Demo')).toBe('DEMO');
-    expect(suggestKey('Éditions du jour')).toBe('EDJ');
+describe('formatShortcut', () => {
+  it('draws the symbols of a Mac keyboard', () => {
+    expect(formatShortcut('CommandOrControl+Shift+Space', 'Espace', true)).toBe('⌘⇧Espace');
+  });
+
+  it('spells the keys elsewhere', () => {
+    expect(formatShortcut('CommandOrControl+Shift+Space', 'Space', false)).toBe('Ctrl+Shift+Space');
+    expect(formatShortcut('Alt+k', 'Space', false)).toBe('Alt+K');
   });
 });

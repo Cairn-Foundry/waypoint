@@ -14,7 +14,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { typeOf } from '@/lib/config';
 import { useAction, useConfiguration, useProjects, useTickets } from '@/lib/queries';
-import { relativeTime } from '@/views/home/dates';
+import { relativeTime } from '@/lib/dates';
 
 const FILTER = { in_trash: true };
 

@@ -18,7 +18,7 @@ import { useWindowKeydown } from '@/lib/hooks';
 import { isTyping, moveCursor } from '@/lib/keyboard';
 import { useAction, useProjects, useTickets } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
-import { relativeTime } from '@/views/home/dates';
+import { relativeTime } from '@/lib/dates';
 import { CaptureDialog, useCaptureShortcut } from '@/views/inbox/CaptureDialog';
 import { groupCaptures } from '@/views/inbox/grouping';
 import { TriagePane, type TriageHandle } from '@/views/inbox/TriagePane';

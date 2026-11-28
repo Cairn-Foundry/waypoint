@@ -12,7 +12,7 @@ import { Kbd, ProjectSquare, TypeIcon } from '@/components/bits';
 import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui/button';
 import { useAction, useConfiguration, useProject, useTicket } from '@/lib/queries';
-import { relativeTime } from '@/views/home/dates';
+import { relativeTime } from '@/lib/dates';
 import { taggedKey } from '@/views/inbox/CaptureForm';
 
 export interface TriageHandle {

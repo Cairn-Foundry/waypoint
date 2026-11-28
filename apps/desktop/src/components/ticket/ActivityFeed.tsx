@@ -15,8 +15,8 @@ import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useAction, useTicketActivity } from '@/lib/queries';
+import { relativeTime } from '@/lib/dates';
 
-import { relativeTime } from './format';
 
 type Entry = { kind: 'event'; at: string; activity: Activity } | { kind: 'comment'; at: string; comment: Comment };
 
@@ -83,7 +83,7 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
                 {describeEvent(t, entry.activity)}
               </span>
               <time dateTime={entry.at} className="leading-5 text-faint">
-                {relativeTime(t, entry.at)}
+                {relativeTime(entry.at, t)}
               </time>
             </li>
           ) : (
@@ -93,7 +93,7 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
                 <div className="flex items-center gap-2 text-xs">
                   <strong className="font-medium">{entry.comment.author.display_name}</strong>
                   <time dateTime={entry.at} className="text-faint">
-                    {relativeTime(t, entry.at)}
+                    {relativeTime(entry.at, t)}
                   </time>
                   {entry.comment.edited_at && <span className="text-faint">({t('ticket.edited')})</span>}
                   {entry.comment.author.id === humanId && editing?.id !== entry.comment.id && (

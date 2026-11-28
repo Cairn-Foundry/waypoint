@@ -12,7 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ProjectSquare } from '@/components/bits';
-import { formatDay } from '@/views/home/dates';
+import { formatDay } from '@/lib/dates';
 import {
   DROP_LENGTH,
   PX_PER_DAY,

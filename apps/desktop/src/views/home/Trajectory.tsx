@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PriorityBars, ProjectSquare } from '@/components/bits';
 import { useOpenTicket } from '@/lib/ui';
-import { formatDay } from '@/views/home/dates';
+import { formatDay } from '@/lib/dates';
 import { heatLevel, lotBars, percentOf, trajectoryAxis, type Axis } from '@/views/home/timeline';
 
 /** A bar is 32 px high; stacked rows keep a 6 px gap. */

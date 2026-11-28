@@ -1,0 +1,37 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Dates as a person reads them, in the language of the interface. Calendar days stay in UTC so a
+// `YYYY-MM-DD` never moves to the day before.
+
+import type { TFunction } from 'i18next';
+
+/** Midnight UTC of the calendar day an ISO date or timestamp starts with, in milliseconds. */
+export function utcMidnight(iso: string): number {
+  const [year, month, day] = iso.slice(0, 10).split('-').map(Number);
+  return Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+}
+
+/** A calendar day, formatted without letting the time zone of the machine shift it. */
+export function formatDay(iso: string, language: string, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(utcMidnight(iso));
+}
+
+/** "27 Nov 2026": a moment far enough in the past to be read as a date. */
+export function shortDate(iso: string, language: string): string {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return '';
+  return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', year: 'numeric' }).format(time);
+}
+
+/** "just now", "12 min ago", "3 h ago", "2 days ago"; empty for a timestamp that does not parse. */
+export function relativeTime(iso: string, t: TFunction, now: number = Date.now()): string {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return '';
+  const minutes = Math.floor((now - time) / 60_000);
+  if (minutes < 1) return t('common.justNow');
+  if (minutes < 60) return t('common.minutesAgo', { count: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return t('common.hoursAgo', { count: hours });
+  return t('common.daysAgo', { count: Math.floor(hours / 24) });
+}

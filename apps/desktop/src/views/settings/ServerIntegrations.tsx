@@ -14,10 +14,11 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { relativeTime } from '@/lib/dates';
 import { showError } from '@/lib/errors';
 import { keys, useTokens } from '@/lib/queries';
 
-import { CopyButton, useRelativeTime } from './parts';
+import { CopyButton } from './parts';
 
 function CodeLine({ text }: { text: string }) {
   return (
@@ -39,7 +40,6 @@ export function serverCommands(origin: string) {
 export function ServerIntegrations({ http }: { http: HttpOptions }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const since = useRelativeTime();
   const [name, setName] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<TokenInfo | null>(null);
@@ -114,10 +114,10 @@ export function ServerIntegrations({ http }: { http: HttpOptions }) {
                 <KeyRound size={15} className="text-subtle" aria-hidden="true" />
                 <span className="min-w-0 flex-1 truncate">{token.name}</span>
                 <span className="text-xs text-muted-foreground">
-                  {t('settings.integrations.server.createdAt', { when: since(token.created_at) })}
+                  {t('settings.integrations.server.createdAt', { when: relativeTime(token.created_at, t) })}
                   {' - '}
                   {token.last_used_at
-                    ? t('settings.integrations.server.usedAt', { when: since(token.last_used_at) })
+                    ? t('settings.integrations.server.usedAt', { when: relativeTime(token.last_used_at, t) })
                     : t('settings.integrations.server.neverUsed')}
                 </span>
                 <Button type="button" variant="outline" size="sm" onClick={() => setRevoking(token)}>

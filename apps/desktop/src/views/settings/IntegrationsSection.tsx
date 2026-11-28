@@ -10,12 +10,13 @@ import { toast } from 'sonner';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
+import { relativeTime } from '@/lib/dates';
 import { showError } from '@/lib/errors';
 import { useActorActivity, useAppInfo } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { shell } from '@/lib/shell';
 
-import { CopyButton, SettingsSection, useRelativeTime } from './parts';
+import { CopyButton, SettingsSection } from './parts';
 import { ServerIntegrations } from './ServerIntegrations';
 
 export const MCP_COMMAND = 'claude mcp add waypoint -- waypoint mcp';
@@ -26,7 +27,6 @@ export function IntegrationsSection() {
   const session = useSession();
   const { data: info } = useAppInfo();
   const { data: activity } = useActorActivity();
-  const since = useRelativeTime();
   const [isConfirming, setConfirming] = useState(false);
   const install = async () => {
     try {
@@ -89,7 +89,7 @@ export function IntegrationsSection() {
                 <span className="flex-1 font-mono text-xs">{entry.actor.handle}</span>
                 <span className="text-xs text-subtle">{t('settings.integrations.actions', { count: entry.actions })}</span>
                 <span className="w-28 text-right text-xs text-muted-foreground">
-                  {entry.last_seen_at ? since(entry.last_seen_at) : t('settings.integrations.never')}
+                  {entry.last_seen_at ? relativeTime(entry.last_seen_at, t) : t('settings.integrations.never')}
                 </span>
               </li>
             ))}

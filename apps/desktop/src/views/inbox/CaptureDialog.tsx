@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useConfiguration } from '@/lib/queries';
-import { formatShortcut } from '@/views/home/dates';
+import { formatShortcut } from '@/lib/keyboard';
 import { CaptureForm } from '@/views/inbox/CaptureForm';
 
 export function CaptureDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

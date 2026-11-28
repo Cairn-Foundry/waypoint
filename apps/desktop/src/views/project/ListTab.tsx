@@ -13,7 +13,6 @@ import { useTranslation } from 'react-i18next';
 import { ActorStack, LabelChip, PriorityBars, TypeIcon } from '@/components/bits';
 import { useChangeStatus } from '@/components/StatusGate';
 import { PRIORITIES } from '@/components/ticket/pickers';
-import { relativeTime } from '@/components/ticket/format';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { activeStatuses, fieldText, labelOf, statusOf, typeOf } from '@/lib/config';
+import { relativeTime } from '@/lib/dates';
 import { useAction, useConfiguration, useTickets } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
 
@@ -177,7 +177,7 @@ const Row = memo(function Row({
           ))}
         </span>
       </td>
-      <td className="pr-3 text-xs whitespace-nowrap text-muted-foreground">{relativeTime(t, ticket.updated_at)}</td>
+      <td className="pr-3 text-xs whitespace-nowrap text-muted-foreground">{relativeTime(ticket.updated_at, t)}</td>
     </tr>
   );
 });

@@ -4,6 +4,8 @@
 // The arithmetic of the timelines: days in UTC, a window per zoom level, positions and ticks.
 // Dates are `YYYY-MM-DD` strings, as the core stores them; no time zone ever shifts a day.
 
+import { utcMidnight } from '@/lib/dates';
+
 export type Zoom = 'week' | 'month' | 'quarter';
 
 const DAY_MS = 86_400_000;
@@ -18,8 +20,7 @@ export const STEP_DAYS: Record<Zoom, number> = { week: 1, month: 7, quarter: 30 
 export const DROP_LENGTH: Record<Zoom, number> = { week: 7, month: 14, quarter: 30 };
 
 export function toDay(iso: string): number {
-  const [year, month, day] = iso.slice(0, 10).split('-').map(Number);
-  return Math.floor(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1) / DAY_MS);
+  return Math.floor(utcMidnight(iso) / DAY_MS);
 }
 
 export function fromDay(day: number): string {
