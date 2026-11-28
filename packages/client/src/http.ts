@@ -4,7 +4,7 @@
 // The transport of a remote profile and of the web version: the rpc door of waypoint-server over
 // HTTP, and its activity stream over a WebSocket that reconnects and resumes where it stopped.
 
-import type { Actor, ActivityEvent, ErrorBody } from './contract';
+import type { Actor, ActivityEvent } from './contract';
 import { WaypointError, isErrorBody, type Transport, type Unsubscribe } from './index';
 
 export interface HttpOptions {
@@ -41,7 +41,7 @@ function headers(token: string | undefined): Record<string, string> {
 
 async function failure(response: Response): Promise<WaypointError> {
   const body: unknown = await response.json().catch(() => null);
-  if (isErrorBody(body)) return new WaypointError(body as ErrorBody);
+  if (isErrorBody(body)) return new WaypointError(body);
   return new WaypointError({ code: response.status === 401 ? 'unauthorized' : 'internal', message: `HTTP ${response.status}` });
 }
 

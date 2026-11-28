@@ -7,21 +7,23 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
 import type { ActivityEvent } from './contract';
-import { WaypointError, isErrorBody, type Transport, type Unsubscribe } from './index';
+import { toWaypointError, type Transport, type Unsubscribe } from './index';
 
 /** The event the shell emits when the workspace changed, from this process or another one. */
 export const ACTIVITY_EVENT = 'waypoint://activity';
 
+/** One command of the shell; whatever it rejects with reaches the caller as a WaypointError. */
+async function invokeCore(command: string, args: Record<string, unknown>): Promise<unknown> {
+  try {
+    return await invoke(command, args);
+  } catch (error) {
+    throw toWaypointError(error);
+  }
+}
+
 export function tauriTransport(): Transport {
   return {
-    async call(method, params) {
-      try {
-        return await invoke('rpc', { method, params });
-      } catch (error) {
-        if (isErrorBody(error)) throw new WaypointError(error);
-        throw new WaypointError({ code: 'internal', message: String(error) });
-      }
-    },
+    call: (method, params) => invokeCore('rpc', { method, params }),
     subscribe(onChange): Unsubscribe {
       let stop: (() => void) | null = null;
       let isClosed = false;
@@ -45,14 +47,7 @@ const REMOTE_POLL_MS = 2_000;
  * server with the token it keeps, so the page never holds a credential nor talks to a remote origin.
  */
 export function remoteTransport(profile: string, pollMs = REMOTE_POLL_MS): Transport {
-  const call = async (method: string, params: Record<string, unknown>) => {
-    try {
-      return await invoke('remote_rpc', { profile, method, params });
-    } catch (error) {
-      if (isErrorBody(error)) throw new WaypointError(error);
-      throw new WaypointError({ code: 'internal', message: String(error) });
-    }
-  };
+  const call = (method: string, params: Record<string, unknown>) => invokeCore('remote_rpc', { profile, method, params });
   return {
     call,
     subscribe(onChange): Unsubscribe {

@@ -78,6 +78,13 @@ export function isErrorBody(value: unknown): value is ErrorBody {
   return typeof value === 'object' && value !== null && 'code' in value && 'message' in value;
 }
 
+/** Any rejection as a WaypointError: a body of the core keeps its code, anything else is `internal`. */
+export function toWaypointError(error: unknown): WaypointError {
+  if (error instanceof WaypointError) return error;
+  if (isErrorBody(error)) return new WaypointError(error);
+  return new WaypointError({ code: 'internal', message: String(error) });
+}
+
 export interface WaypointClient {
   overview(): Promise<Overview>;
   configuration(): Promise<Configuration>;

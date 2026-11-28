@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { createClient, type Transport } from './index';
+import { WaypointError, createClient, toWaypointError, type Transport } from './index';
 
 function recording() {
   const calls: Array<[string, Record<string, unknown>]> = [];
@@ -34,5 +34,15 @@ describe('createClient', () => {
     const { calls, client } = recording();
     await client.moveMilestone('m-1', null);
     expect(calls[0]).toEqual(['move_milestone', { id: 'm-1', after: null }]);
+  });
+});
+
+describe('toWaypointError', () => {
+  it('keeps the code of a body of the core and calls anything else internal', () => {
+    const refused = toWaypointError({ code: 'not_found', message: 'DEMO-9 does not exist' });
+    expect(refused).toBeInstanceOf(WaypointError);
+    expect(refused.code).toBe('not_found');
+    expect(toWaypointError('the shell crashed').code).toBe('internal');
+    expect(toWaypointError(refused)).toBe(refused);
   });
 });
