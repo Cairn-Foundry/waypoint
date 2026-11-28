@@ -31,7 +31,7 @@ import { useChangeStatus } from '@/components/StatusGate';
 import { TicketCard } from '@/components/TicketCard';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { activeStatuses } from '@/lib/config';
+import { activeStatuses, isClosedCategory } from '@/lib/config';
 import { useConfiguration, useTickets } from '@/lib/queries';
 import { useOpenTicket, useUi } from '@/lib/ui';
 
@@ -170,7 +170,7 @@ export function BoardTab({
   const lanes: Lane[] = hasLanes
     ? [...detail.milestones.filter((m) => !m.archived_at).map((m) => ({ id: m.id, name: m.name })), { id: NO_LANE, name: null }]
     : [{ id: NO_LANE, name: null }];
-  const isFolded = (status: Status) => (status.category === 'done' || status.category === 'cancelled') && !expanded.has(status.id);
+  const isFolded = (status: Status) => isClosedCategory(status.category) && !expanded.has(status.id);
 
   const byCell = useMemo(() => {
     const cells = new Map<string, TicketSummary[]>();
@@ -293,7 +293,7 @@ export function BoardTab({
                     return (
                       <div key={status.id} className="relative flex min-w-0 flex-[1_0_220px]">
                         <Column status={status} lane={lane.id} tickets={cell} selected={cursor ?? openKey} onOpen={open} onAdd={onAdd} />
-                        {(status.category === 'done' || status.category === 'cancelled') && (
+                        {isClosedCategory(status.category) && (
                           <button
                             type="button"
                             aria-label={t('project.board.collapse', { name: status.name })}

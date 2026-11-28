@@ -4,7 +4,7 @@
 // The keyboard pickers of a ticket (S status, T type, P priority, A assignees, L labels, M milestone):
 // a searchable list over the choices the configuration allows.
 
-import type { Priority, TicketPatch } from '@waypoint/client';
+import type { Priority, Ticket, TicketPatch, TicketSummary } from '@waypoint/client';
 import { Check, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -43,6 +43,19 @@ export interface PickedTicket {
   milestone_id: string | null;
   assigneeIds: string[];
   labelIds: string[];
+}
+
+export function pickedTicket(ticket: Ticket | TicketSummary): PickedTicket {
+  return {
+    key: ticket.key,
+    project_key: ticket.project_key,
+    status_id: ticket.status_id,
+    type_id: ticket.type_id,
+    priority: ticket.priority,
+    milestone_id: ticket.milestone_id,
+    assigneeIds: ticket.assignees.map((a) => a.id),
+    labelIds: 'label_ids' in ticket ? ticket.label_ids : ticket.labels.map((l) => l.id),
+  };
 }
 
 export const PRIORITIES: Priority[] = ['urgent', 'high', 'medium', 'low', 'none'];

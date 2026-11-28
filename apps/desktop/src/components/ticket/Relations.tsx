@@ -12,13 +12,14 @@ import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { isClosedCategory } from '@/lib/config';
 import { useAction, useSearch } from '@/lib/queries';
 import { openInBrowser } from '@/lib/shell';
 import { useOpenTicket } from '@/lib/ui';
 
 function TicketChip({ reference, onRemove, removeLabel }: { reference: TicketRef; onRemove?: () => void; removeLabel?: string }) {
   const { open } = useOpenTicket();
-  const isClosed = reference.category === 'done' || reference.category === 'cancelled';
+  const isClosed = isClosedCategory(reference.category);
   return (
     <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-muted py-0.5 pr-1 pl-2 text-xs">
       <button type="button" className="flex min-w-0 items-center gap-1.5" title={reference.title} onClick={() => open(reference.key)}>

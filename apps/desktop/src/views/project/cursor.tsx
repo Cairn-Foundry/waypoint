@@ -7,23 +7,10 @@
 import type { TicketSummary } from '@waypoint/client';
 import { useState } from 'react';
 
-import { PICKER_KEYS, TicketPicker, type PickedTicket, type PickerKind } from '@/components/ticket/pickers';
+import { PICKER_KEYS, pickedTicket, TicketPicker, type PickerKind } from '@/components/ticket/pickers';
 import { useWindowKeydown } from '@/lib/hooks';
 import { isTyping, moveCursor } from '@/lib/keyboard';
 import { useOpenTicket } from '@/lib/ui';
-
-export function pickedFromSummary(ticket: TicketSummary): PickedTicket {
-  return {
-    key: ticket.key,
-    project_key: ticket.project_key,
-    status_id: ticket.status_id,
-    type_id: ticket.type_id,
-    priority: ticket.priority,
-    milestone_id: ticket.milestone_id,
-    assigneeIds: ticket.assignees.map((a) => a.id),
-    labelIds: ticket.label_ids,
-  };
-}
 
 export function useTicketCursor(tickets: TicketSummary[]) {
   const { openKey, open } = useOpenTicket();
@@ -60,7 +47,7 @@ export function useTicketCursor(tickets: TicketSummary[]) {
 
   const target = tickets.find((ticket) => ticket.key === (cursor ?? openKey));
   const pickerElement = (
-    <TicketPicker kind={target ? picker : null} ticket={target ? pickedFromSummary(target) : null} onClose={() => setPicker(null)} />
+    <TicketPicker kind={target ? picker : null} ticket={target ? pickedTicket(target) : null} onClose={() => setPicker(null)} />
   );
   return { cursor, setCursor, pickerElement };
 }

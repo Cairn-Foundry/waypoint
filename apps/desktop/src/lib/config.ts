@@ -7,6 +7,11 @@ import type { Category, Configuration, CustomField, JsonValue, Status } from '@w
 
 export const CATEGORY_ORDER: Category[] = ['triage', 'draft', 'ready', 'in_progress', 'done', 'cancelled'];
 
+/** Done and cancelled: the work is over, whatever the status is called. */
+export function isClosedCategory(category: Category): boolean {
+  return category === 'done' || category === 'cancelled';
+}
+
 export function activeStatuses(config: Configuration | undefined): Status[] {
   if (!config) return [];
   return config.statuses
