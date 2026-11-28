@@ -783,6 +783,7 @@ impl Workspace {
         let id = self.write(|tx| {
             let loaded = Loaded::load(tx)?;
             let mut ticket = find_ticket(tx, &input.key)?;
+            let previous_status = ticket.status_id.clone();
             if let Some(status) = input.status.as_deref() {
                 let target = loaded.resolve_status(status)?.clone();
                 self.change_status(
@@ -807,7 +808,10 @@ impl Workspace {
                 ticket.position = position::between(lower.as_deref(), upper.as_deref());
                 ticket.updated_at = self.now();
                 tx.update_ticket(&ticket)?;
-                self.log(tx, ctx, Entity::ticket(&ticket), "ticket.moved", json!({}))?;
+                // A move across columns is already told by its status change: one gesture, one entry.
+                if ticket.status_id == previous_status {
+                    self.log(tx, ctx, Entity::ticket(&ticket), "ticket.moved", json!({}))?;
+                }
             }
             Ok(ticket.id)
         })?;

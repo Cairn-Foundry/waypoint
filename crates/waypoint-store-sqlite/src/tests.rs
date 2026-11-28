@@ -594,6 +594,39 @@ fn moves_keep_their_order() {
         .map(|t| t.key)
         .collect();
     assert_eq!(keys, ["DEMO-3", "DEMO-1", "DEMO-2"]);
+    ws.move_ticket(
+        &me,
+        MoveTicket {
+            key: "DEMO-3".into(),
+            status: Some("Cancelled".into()),
+            after: Some(None),
+            before: Some(None),
+            force: None,
+        },
+    )
+    .expect_err("a reason is needed");
+    ws.move_ticket(
+        &me,
+        MoveTicket {
+            key: "DEMO-3".into(),
+            status: Some("Done".into()),
+            after: Some(None),
+            before: Some(None),
+            force: None,
+        },
+    )
+    .expect("across");
+    let kinds: Vec<String> = ws
+        .ticket_activity("DEMO-3")
+        .expect("activity")
+        .into_iter()
+        .map(|a| a.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        ["ticket.created", "ticket.moved", "ticket.status_changed"],
+        "one entry per gesture"
+    );
 }
 
 #[test]
