@@ -10,8 +10,9 @@
 # The web front, built once for every platform.
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS front
 WORKDIR /src/front
-RUN corepack enable
 COPY front/package.json front/pnpm-workspace.yaml front/pnpm-lock.yaml ./
+# Node 25 and later no longer ship corepack: install the pnpm that package.json pins.
+RUN npm install --global --no-fund --no-audit "$(node -p "require('./package.json').packageManager")"
 COPY front/client/package.json client/
 RUN pnpm install --frozen-lockfile --filter @waypoint/desktop...
 COPY front ./
