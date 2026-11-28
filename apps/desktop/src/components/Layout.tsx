@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { CommandPalette } from '@/components/CommandPalette';
 import { NewTicketDialog } from '@/components/NewTicketDialog';
-import { Sidebar } from '@/components/Sidebar';
+import { Sidebar } from '@/components/sidebar/Sidebar';
 import { StatusGateProvider } from '@/components/StatusGate';
 import { TicketPanel } from '@/components/TicketPanel';
 import { useWindowKeydown } from '@/lib/hooks';
