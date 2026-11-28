@@ -3,6 +3,7 @@
 
 //! The `waypoint` binary: the MCP server, the markdown export, backups and the doctor.
 
+use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -18,7 +19,11 @@ const USAGE: &str = "Waypoint, by Cairn Foundry - plan projects in milestones an
 Usage:
   waypoint mcp [--actor <handle>]                     Serve MCP on stdio (works with the app closed)
   waypoint mcp --profile <name>                       Serve MCP on stdio for a remote server profile
-  waypoint profile add <name> <url>                   Add a server profile (token from stdin or WAYPOINT_TOKEN)
+  waypoint profile add <name> <url> --handle <handle>
+                                                      Sign in to a server as its member (password from
+                                                      WAYPOINT_PASSWORD or stdin): for the app and MCP
+  waypoint profile add <name> <url> [--token]         Add an agent profile, for MCP only (personal access
+                                                      token from WAYPOINT_TOKEN or stdin)
   waypoint profile list | remove <name>
   waypoint export [--project KEY] [--include-archived] <dir>
                                                       Write a markdown export into <dir>/waypoint-export
@@ -193,29 +198,39 @@ fn restore(path: &Path, backups: &Path, file: &Path) -> Result<(), Failure> {
 fn profile(args: &[String]) -> Result<(), Failure> {
     let mut profiles = remote::load().map_err(fail)?;
     match args {
-        [command, name, url] if command == "add" => {
+        [command, name, url, how @ ..] if command == "add" => {
             let url = remote::check_url(url).map_err(fail)?;
-            let token = match env("WAYPOINT_TOKEN") {
-                Some(token) => token,
-                None => {
-                    let mut line = String::new();
-                    std::io::stdin().read_line(&mut line).map_err(fail)?;
-                    line.trim().to_owned()
+            let token = match how {
+                [flag, handle] if flag == "--handle" && !handle.starts_with('-') => {
+                    let password = read_secret("WAYPOINT_PASSWORD", "Password: ")?;
+                    let agent = remote::agent(remote::GLOBAL_TIMEOUT);
+                    remote::sign_in(&agent, &url, handle.trim(), &password).map_err(fail)?
                 }
+                [] => read_token()?,
+                [flag] if flag == "--token" => read_token()?,
+                _ => return Err(usage("profile add takes --handle <handle> or --token")),
             };
-            if !token.starts_with("wpt_") {
-                return Err(fail(
-                    "a personal access token starts with wpt_: create one in the settings of the server",
-                ));
-            }
-            profiles.insert(name.clone(), remote::Profile { url, token });
+            let profile = remote::Profile { url, token };
+            let kind = profile.kind();
+            profiles.insert(name.clone(), profile);
             remote::save(&profiles).map_err(fail)?;
-            println!("profile {name} saved; connect a client with `waypoint mcp --profile {name}`");
+            match kind {
+                remote::ProfileKind::Session => println!(
+                    "profile {name} signed in; open it in the application, or connect a client with `waypoint mcp --profile {name}`"
+                ),
+                remote::ProfileKind::AgentToken => {
+                    println!("profile {name} saved; connect a client with `waypoint mcp --profile {name}`")
+                }
+            }
             Ok(())
         }
         [command] if command == "list" => {
             for (name, profile) in &profiles {
-                println!("{name:<20} {}", profile.url);
+                let kind = match profile.kind() {
+                    remote::ProfileKind::Session => "session",
+                    remote::ProfileKind::AgentToken => "agent token",
+                };
+                println!("{name:<20} {kind:<12} {}", profile.url);
             }
             Ok(())
         }
@@ -227,8 +242,55 @@ fn profile(args: &[String]) -> Result<(), Failure> {
             println!("profile {name} removed");
             Ok(())
         }
-        _ => Err(usage("profile takes add <name> <url>, list or remove <name>")),
+        _ => Err(usage(
+            "profile takes add <name> <url> [--handle <handle> | --token], list or remove <name>",
+        )),
     }
+}
+
+fn read_token() -> Result<String, Failure> {
+    let token = read_secret("WAYPOINT_TOKEN", "Token: ")?.trim().to_owned();
+    if !token.starts_with("wpt_") {
+        return Err(fail(
+            "a personal access token starts with wpt_: create one in the settings of the server",
+        ));
+    }
+    Ok(token)
+}
+
+/// A secret from its environment variable, else one line of stdin, typed without echo on a terminal.
+/// Never an argument: the command line of a process is visible to every user of the machine.
+fn read_secret(variable: &str, prompt: &str) -> Result<String, Failure> {
+    if let Some(secret) = env(variable) {
+        return Ok(secret);
+    }
+    let stdin = std::io::stdin();
+    let is_terminal = stdin.is_terminal();
+    if is_terminal {
+        eprint!("{prompt}");
+        std::io::stderr().flush().map_err(fail)?;
+        set_echo(false);
+    }
+    let mut line = String::new();
+    let read = stdin.lock().read_line(&mut line);
+    if is_terminal {
+        set_echo(true);
+        eprintln!();
+    }
+    read.map_err(fail)?;
+    Ok(line.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+fn set_echo(is_on: bool) {
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("stty")
+            .arg(if is_on { "echo" } else { "-echo" })
+            .stdin(std::process::Stdio::inherit())
+            .status();
+    }
+    #[cfg(not(unix))]
+    let _ = is_on;
 }
 
 fn run(args: &[String]) -> Result<(), Failure> {

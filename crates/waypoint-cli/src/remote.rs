@@ -1,15 +1,15 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Remote profiles: a server address and a personal access token, and the bridge that carries MCP
-//! from stdio to the `/mcp` endpoint of that server.
+//! Remote profiles: a server address with a session or a personal access token, the sign-in that
+//! gets the session, and the bridge that carries MCP from stdio to the `/mcp` endpoint of that server.
 
 use std::io::{BufRead, Write};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-pub use waypoint_store_sqlite::profiles::{Profile, check_url, load, save};
+pub use waypoint_store_sqlite::profiles::{Profile, ProfileKind, check_url, load, save};
 
 /// The server answers every request within 30 seconds: past that, it is gone, and the MCP client
 /// gets an error instead of a call that never returns. The same bounds as the desktop shell.
@@ -23,6 +23,30 @@ pub fn agent(global: Duration) -> ureq::Agent {
         .timeout_global(Some(global))
         .build()
         .into()
+}
+
+/// Signs in as the member and returns the session the server gives, the one the application keeps
+/// too. The password is sent once and never stored; a refusal carries the words of the server.
+pub fn sign_in(agent: &ureq::Agent, url: &str, handle: &str, password: &str) -> Result<String, String> {
+    let body = json!({ "handle": handle, "password": password });
+    let mut response = agent
+        .post(format!("{url}/api/auth/login"))
+        .content_type("application/json")
+        .send(body.to_string())
+        .map_err(|error| format!("the server cannot be reached: {error}"))?;
+    let status = response.status().as_u16();
+    let answer: Value =
+        serde_json::from_str(&response.body_mut().read_to_string().unwrap_or_default()).unwrap_or_default();
+    if status != 200 {
+        return Err(match answer["message"].as_str() {
+            Some(message) => format!("the server refused the sign-in: {message}"),
+            None => format!("the server answered HTTP {status}"),
+        });
+    }
+    answer["token"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| "the server answered without a session".to_owned())
 }
 
 fn rpc_error(id: Value, message: String) -> Value {
@@ -62,9 +86,15 @@ pub fn bridge(
                         serde_json::from_str::<Value>(&body)
                             .unwrap_or_else(|_| rpc_error(json!(null), "invalid answer".into())),
                     ),
-                    401 => {
-                        id.map(|id| rpc_error(id, "the token of this profile is not valid: create a new one".into()))
-                    }
+                    401 => id.map(|id| {
+                        let message = match profile.kind() {
+                            ProfileKind::Session => {
+                                "the session of this profile has ended: sign in again with `waypoint profile add`"
+                            }
+                            ProfileKind::AgentToken => "the token of this profile is not valid: create a new one",
+                        };
+                        rpc_error(id, message.into())
+                    }),
                     _ => id.map(|id| rpc_error(id, format!("the server answered HTTP {status}"))),
                 }
             }

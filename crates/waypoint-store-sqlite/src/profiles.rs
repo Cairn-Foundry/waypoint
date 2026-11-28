@@ -1,8 +1,8 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The remote profiles of this machine: a name, a server address and a personal access token, kept
-//! next to the workspace and shared by the command line and the desktop application.
+//! The remote profiles of this machine: a name, a server address and a session or a personal access
+//! token, kept next to the workspace and shared by the command line and the desktop application.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -20,6 +20,25 @@ pub fn profiles_path() -> Option<PathBuf> {
 pub struct Profile {
     pub url: String,
     pub token: String,
+}
+
+/// What the secret of a profile opens on its server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileKind {
+    /// A signed-in session (`wps_`): the whole API, so the application and MCP alike.
+    Session,
+    /// A personal access token (`wpt_`): the server opens only `/mcp` to it.
+    AgentToken,
+}
+
+impl Profile {
+    pub fn kind(&self) -> ProfileKind {
+        if self.token.starts_with("wpt_") {
+            ProfileKind::AgentToken
+        } else {
+            ProfileKind::Session
+        }
+    }
 }
 
 pub type Profiles = BTreeMap<String, Profile>;
