@@ -26,6 +26,7 @@ export const keys = {
   ticket: (key: string) => ['ticket', key] as const,
   activity: (key: string) => ['activity', key] as const,
   actors: ['actors'] as const,
+  currentActor: ['current-actor'] as const,
   actorActivity: ['actor-activity'] as const,
   search: (text: string, includeClosed: boolean) => ['search', text, includeClosed] as const,
 };
@@ -97,6 +98,12 @@ export function useTicketActivity(key: string | null) {
 export function useActors() {
   const client = useClient();
   return useQuery({ queryKey: keys.actors, queryFn: () => client.actors() });
+}
+
+/** The actor this front acts as; compare ids with it, never pick "the" human of a shared workspace. */
+export function useCurrentActor() {
+  const client = useClient();
+  return useQuery({ queryKey: keys.currentActor, queryFn: () => client.currentActor(), staleTime: Infinity });
 }
 
 export function useActorActivity() {

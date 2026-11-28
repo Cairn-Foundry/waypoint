@@ -6,14 +6,15 @@
 
 import { Link, useLocation } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { ChevronRight, Home, Inbox, Map, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Star } from 'lucide-react';
+import { ChevronRight, Home, Inbox, LogOut, Map, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Star } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ProjectSquare } from '@/components/bits';
 import { Logo } from '@/components/Logo';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
-import { useActors, useOverview, useProjects } from '@/lib/queries';
+import { useCurrentActor, useOverview, useProjects } from '@/lib/queries';
+import { useSession } from '@/lib/session';
 import { useUi } from '@/lib/ui';
 
 const item = 'flex h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-foreground hover:bg-card/70';
@@ -64,11 +65,11 @@ export function Sidebar() {
   const { openPalette } = useUi();
   const { data: overview } = useOverview();
   const { data: projects } = useProjects(true);
-  const { data: actors } = useActors();
+  const { data: human } = useCurrentActor();
+  const session = useSession();
   const [isArchivedOpen, setArchivedOpen] = useState(false);
   const [isCreating, setCreating] = useState(false);
   const { isRail, toggle } = useRail();
-  const human = actors?.find((a) => a.kind === 'human');
   const live = (projects ?? []).filter((p) => !p.archived_at);
   const archived = (projects ?? []).filter((p) => p.archived_at);
   const path = location.pathname;
@@ -158,6 +159,17 @@ export function Sidebar() {
           >
             <Settings size={16} aria-hidden="true" />
           </Link>
+          {session.mode === 'web' && (
+            <button
+              type="button"
+              onClick={() => void session.signOut()}
+              aria-label={t('sidebar.signOut')}
+              title={t('sidebar.signOut')}
+              className={railItem}
+            >
+              <LogOut size={16} aria-hidden="true" />
+            </button>
+          )}
           {toggleButton}
         </div>
         <NewProjectDialog open={isCreating} onOpenChange={setCreating} />
@@ -269,8 +281,21 @@ export function Sidebar() {
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[13px] font-medium">{human?.display_name}</span>
-          <span className="text-[11px] text-muted-foreground">{t('sidebar.localProfile')}</span>
+          <span className="text-[11px] text-muted-foreground">
+            {session.mode === 'web' ? t('sidebar.serverProfile') : t('sidebar.localProfile')}
+          </span>
         </span>
+        {session.mode === 'web' && (
+          <button
+            type="button"
+            onClick={() => void session.signOut()}
+            aria-label={t('sidebar.signOut')}
+            title={t('sidebar.signOut')}
+            className="grid size-[30px] place-items-center rounded-lg hover:bg-card"
+          >
+            <LogOut size={16} aria-hidden="true" />
+          </button>
+        )}
         <Link
           to="/settings/$section"
           params={{ section: 'statuses' }}

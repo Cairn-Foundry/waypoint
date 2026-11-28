@@ -7,6 +7,8 @@ const en = {
     noProjects: 'No project yet',
     favorite: 'Favorite',
     localProfile: 'Local profile',
+    serverProfile: 'Member of this server',
+    signOut: 'Sign out',
     collapse: 'Fold the navigation',
     expand: 'Unfold the navigation',
     skipToContent: 'Skip to content',
@@ -30,6 +32,15 @@ const en = {
     localPath: 'Local path',
     create: 'Create the project',
   },
+  login: {
+    title: 'Sign in to Waypoint',
+    hint: 'The workspace of this server. Ask its administrator for an account.',
+    handle: 'Handle',
+    password: 'Password',
+    submit: 'Sign in',
+    submitting: 'Signing in...',
+    unreachable: 'The server cannot be reached. Check the connection, then try again.',
+  },
 };
 
 const fr: typeof en = {
@@ -38,6 +49,8 @@ const fr: typeof en = {
     noProjects: "Aucun projet pour l'instant",
     favorite: 'Favori',
     localProfile: 'Profil local',
+    serverProfile: 'Membre de ce serveur',
+    signOut: 'Se déconnecter',
     collapse: 'Replier la navigation',
     expand: 'Déplier la navigation',
     skipToContent: 'Aller au contenu',
@@ -60,6 +73,15 @@ const fr: typeof en = {
     remoteUrl: 'URL distante',
     localPath: 'Chemin local',
     create: 'Créer le projet',
+  },
+  login: {
+    title: 'Se connecter à Waypoint',
+    hint: "L'espace de travail de ce serveur. Demande un compte à son administrateur.",
+    handle: 'Identifiant',
+    password: 'Mot de passe',
+    submit: 'Se connecter',
+    submitting: 'Connexion...',
+    unreachable: 'Le serveur est injoignable. Vérifie la connexion, puis réessaie.',
   },
 };
 
