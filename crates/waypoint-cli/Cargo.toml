@@ -19,6 +19,7 @@ waypoint-export.workspace = true
 waypoint-mcp.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
+sys-locale = "0.3"
 [dev-dependencies]
 tempfile.workspace = true
 

@@ -46,7 +46,7 @@ fn env(name: &str) -> Option<String> {
 fn open(path: &Path) -> Result<(Arc<SqliteStore>, Workspace), Failure> {
     let store = Arc::new(SqliteStore::open(path).map_err(fail)?);
     let ws = Workspace::new(store.clone());
-    let language = env("LC_ALL").or_else(|| env("LANG")).unwrap_or_default();
+    let language = sys_locale::get_locale().or_else(|| env("LANG")).unwrap_or_default();
     let name = env("USER").or_else(|| env("USERNAME")).unwrap_or_default();
     ws.initialize(if language.starts_with("fr") { "fr" } else { "en" }, &name)
         .map_err(fail)?;

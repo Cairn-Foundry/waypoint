@@ -4724,6 +4724,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "serde_json",
+ "sys-locale",
  "tempfile",
  "waypoint-api",
  "waypoint-core",
