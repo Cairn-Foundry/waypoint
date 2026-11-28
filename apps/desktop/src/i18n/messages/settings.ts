@@ -181,7 +181,7 @@ const en = {
     trash: 'Trash',
     trashHint: 'Deleted tickets wait there until the trash is emptied.',
     openTrash: 'Open the trash',
-    desktopOnly: 'Available in the desktop application.',
+    desktopOnly: 'Available on the local workspace of the desktop application.',
   },
   general: {
     appearance: 'Appearance',
@@ -376,7 +376,7 @@ const fr: typeof en = {
     trash: 'Corbeille',
     trashHint: "Les tickets supprimés y attendent jusqu'à ce qu'elle soit vidée.",
     openTrash: 'Ouvrir la corbeille',
-    desktopOnly: "Disponible dans l'application de bureau.",
+    desktopOnly: "Disponible sur l'espace local de l'application de bureau.",
   },
   general: {
     appearance: 'Apparence',

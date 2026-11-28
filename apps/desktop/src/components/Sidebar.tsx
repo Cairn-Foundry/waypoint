@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { ProjectSquare } from '@/components/bits';
 import { Logo } from '@/components/Logo';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
+import { ProfileSwitcher } from '@/components/ProfileSwitcher';
 import { useCurrentActor, useOverview, useProjects } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { useUi } from '@/lib/ui';
@@ -159,6 +160,7 @@ export function Sidebar() {
           >
             <Settings size={16} aria-hidden="true" />
           </Link>
+          {session.mode !== 'web' && <ProfileSwitcher className={railItem} />}
           {session.mode === 'web' && (
             <button
               type="button"
@@ -282,7 +284,11 @@ export function Sidebar() {
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[13px] font-medium">{human?.display_name}</span>
           <span className="text-[11px] text-muted-foreground">
-            {session.mode === 'web' ? t('sidebar.serverProfile') : t('sidebar.localProfile')}
+            {session.mode === 'web'
+              ? t('sidebar.serverProfile')
+              : session.mode === 'remote'
+                ? t('sidebar.remoteProfile', { name: session.profile })
+                : t('sidebar.localProfile')}
           </span>
         </span>
         {session.mode === 'web' && (
@@ -296,6 +302,7 @@ export function Sidebar() {
             <LogOut size={16} aria-hidden="true" />
           </button>
         )}
+        {session.mode !== 'web' && <ProfileSwitcher />}
         <Link
           to="/settings/$section"
           params={{ section: 'statuses' }}

@@ -30,3 +30,38 @@ export const shell = {
   hideCapture: () => invoke<void>('hide_capture'),
   setCaptureShortcut: (accelerator: string) => invoke<void>('set_capture_shortcut', { accelerator }),
 };
+
+/** A remote profile as the page knows it: its token stays in the shell. */
+export interface ProfileInfo {
+  name: string;
+  url: string;
+}
+
+export const profiles = {
+  list: () => invoke<ProfileInfo[]>('list_profiles'),
+  /** The shell checks the token against the server before it keeps the profile. */
+  add: (name: string, url: string, token: string) => invoke<ProfileInfo>('add_profile', { name, url, token }),
+  remove: (name: string) => invoke<void>('remove_profile', { name }),
+};
+
+const PROFILE_KEY = 'waypoint.profile';
+
+/** The profile this window works on; null for the local workspace. */
+export function activeProfile(): string | null {
+  try {
+    return window.localStorage.getItem(PROFILE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Switches the workspace of every window: the page starts again on the other client. */
+export function switchProfile(name: string | null) {
+  try {
+    if (name) window.localStorage.setItem(PROFILE_KEY, name);
+    else window.localStorage.removeItem(PROFILE_KEY);
+  } catch {
+    return;
+  }
+  window.location.reload();
+}
