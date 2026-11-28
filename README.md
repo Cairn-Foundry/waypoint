@@ -68,7 +68,12 @@ waypoint backup                                  Write a backup of the workspace
 waypoint doctor                                  Check the workspace and list its backups
 waypoint doctor --restore <backup-file> --yes    Replace the workspace with a backup
 waypoint mcp --profile <name>                    Serve MCP on stdio for a server profile
-waypoint profile add <name> <url> | list | remove <name>
+waypoint profile add <name> <url> --handle <handle>
+                                                 Sign in to a server (password from WAYPOINT_PASSWORD
+                                                 or stdin): for the application and MCP
+waypoint profile add <name> <url> [--token]      An agent profile, MCP only (personal access token
+                                                 from WAYPOINT_TOKEN or stdin)
+waypoint profile list | remove <name>
 ```
 
 ## Share it with a team
@@ -84,7 +89,8 @@ docker exec -it waypoint waypoint-server user add sam --name "Sam Example" --adm
 ```
 
 An agent connects through a profile of the local command line:
-`waypoint profile add team https://waypoint.example.com`, then `waypoint mcp --profile team`.
+`waypoint profile add team https://waypoint.example.com --handle sam` (or `--token` for a personal
+access token), then `waypoint mcp --profile team`; a signed-in profile opens in the application too.
 HTTPS, members, backups and upgrades are in [docs/server.md](docs/server.md).
 
 ## Where the data lives

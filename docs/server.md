@@ -80,12 +80,24 @@ failed sign-ins lock the handle and the address for a delay that doubles at each
 
 ## Connect agents and the command line
 
-Each member creates personal access tokens (`wpt_...`, shown once) from the API (`POST /api/tokens`)
-or the settings of the interface. An MCP client then talks to the server through the local
-`waypoint` command:
+A profile of the local `waypoint` command holds the address of a server and one of two secrets:
+
+- **a session**, signed in with your handle and password: `waypoint profile add team
+  https://waypoint.example.com --handle sam` reads the password from `WAYPOINT_PASSWORD` or the
+  standard input (without echo on a terminal), never from the command line, signs in once and keeps
+  the session (`wps_...`), never the password. It serves MCP and opens in the desktop application. A
+  session lasts 30 days, and ends when the password is reset or the member disabled: sign in again
+  the same way, under the same name.
+- **a personal access token** (`wpt_...`, shown once), created from the API (`POST /api/tokens`) or
+  the settings of the interface: `waypoint profile add team https://waypoint.example.com --token`
+  reads it from `WAYPOINT_TOKEN` or the standard input (`--token` is the default). It serves MCP
+  only, which suits an agent that should never hold a password.
+
+`waypoint profile list` shows the kind of each profile, never its secret. An MCP client then talks
+to the server through the local command:
 
 ```sh
-waypoint profile add team https://waypoint.example.com   # paste the token, or set WAYPOINT_TOKEN
+waypoint profile add team https://waypoint.example.com --handle sam
 waypoint mcp --profile team                              # the command the MCP client runs
 ```
 
@@ -102,8 +114,13 @@ application signs in once and keeps the session, never the password. Profiles li
 line; the session stays in the shell and the page never sees it.
 
 `WAYPOINT_PROFILE=<name>` opens the application on that profile at start, the way
-`waypoint mcp --profile <name>` serves it to an agent. A profile added with `waypoint profile add`
-holds a personal access token, which the application cannot use: add it from the application.
+`waypoint mcp --profile <name>` serves it to an agent. A profile that holds a personal access token
+shows as "agent only" in the application, which offers to sign it in: that replaces the token with a
+session under the same name. When a session ends, the application asks to sign in again for that
+profile, or to go back to the local workspace.
+
+Each request of `waypoint mcp --profile` gives up after 30 seconds (10 to connect): a server that
+stops answering gets the MCP client an error for that request, and the bridge goes on.
 
 A personal access token opens `/mcp` only: the rest of the API (`/api/rpc`, the event stream, the
 tokens themselves) needs a signed-in session, so a leaked agent token can neither delete nor change
