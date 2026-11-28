@@ -256,7 +256,8 @@ impl AuthStore {
             .ok_or_else(|| AuthError("the user was not written".into()))
     }
 
-    /// A new password signs every session of the user out.
+    /// A new password signs every session of the user out and revokes their tokens: it is how an
+    /// account that leaked is taken back, and a token minted with the old password would outlive it.
     pub fn set_password(&self, handle: &str, password: &str) -> Result<()> {
         check_password(password)?;
         let hash = hash_password(password)?;
@@ -273,6 +274,11 @@ impl AuthStore {
         conn.execute(
             "DELETE FROM session WHERE actor_id = (SELECT actor_id FROM user WHERE handle = ?1)",
             [handle],
+        )
+        .map_err(db)?;
+        conn.execute(
+            "UPDATE token SET revoked_at = ?2 WHERE revoked_at IS NULL AND actor_id = (SELECT actor_id FROM user WHERE handle = ?1)",
+            params![handle, now()],
         )
         .map_err(db)?;
         Ok(())
@@ -485,10 +491,15 @@ mod tests {
         assert!(auth.tokens("a1").expect("list")[0].last_used_at.is_some());
         assert!(auth.revoke_token("a1", &info.id).expect("revoke"));
         assert!(auth.resolve(&secret).expect("resolve").is_none());
+        let (_, kept) = auth.create_token("a1", "demo-agent").expect("token");
         auth.set_password("sam", "another long secret").expect("passwd");
         assert!(
             auth.resolve(&session).expect("resolve").is_none(),
             "a new password ends the sessions"
+        );
+        assert!(
+            auth.resolve(&kept).expect("resolve").is_none(),
+            "a new password revokes the tokens minted before it"
         );
         let session = auth.create_session("a1").expect("session");
         auth.disable("sam").expect("disable");

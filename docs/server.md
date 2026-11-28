@@ -71,7 +71,7 @@ is a ready TLS proxy (point its upstream at `127.0.0.1:8470`).
 ```sh
 waypoint-server user add <handle> --name "<display name>" [--admin]
 waypoint-server user list
-waypoint-server user passwd <handle>     # signs every session of the member out
+waypoint-server user passwd <handle>     # signs every session out, revokes the tokens
 waypoint-server user disable <handle>    # ends the sessions, revokes the tokens; the history stays
 ```
 

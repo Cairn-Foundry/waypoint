@@ -290,7 +290,7 @@ fn user(args: &[String]) -> Result<(), Failure> {
             let password = read_password()?;
             let (_, _, auth) = open(&data)?;
             auth.set_password(handle, &password).map_err(fail)?;
-            println!("password of {handle} changed; its sessions are signed out");
+            println!("password of {handle} changed; its sessions are signed out and its tokens revoked");
             Ok(())
         }
         ["disable", handle] => {
