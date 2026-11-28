@@ -22,7 +22,7 @@ mod routes;
 use auth::AuthStore;
 pub use error::ApiError;
 pub use extract::Authed;
-use limiter::Limiter;
+use limiter::{Limiter, PasswordGate};
 use routes::{doors, events, session, tokens, web};
 
 pub const SESSION_COOKIE: &str = "waypoint_session";
@@ -49,6 +49,7 @@ pub struct AppState {
     pub auth: Arc<AuthStore>,
     pub config: Config,
     pub(crate) limiter: Limiter,
+    pub(crate) password_gate: PasswordGate,
 }
 
 impl AppState {
@@ -58,6 +59,7 @@ impl AppState {
             auth,
             config,
             limiter: Limiter::default(),
+            password_gate: PasswordGate::for_this_machine(),
         })
     }
 }

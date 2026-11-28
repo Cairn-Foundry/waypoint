@@ -80,7 +80,10 @@ pub(crate) async fn login(
             .into_response());
     }
     let auth = state.auth.clone();
-    let user = blocking(move || auth.verify(&handle, &input.password)).await??;
+    let user = state
+        .password_gate
+        .run(move || auth.verify(&handle, &input.password))
+        .await??;
     let Some(user) = user else {
         state.limiter.fail(&keys);
         return Err(ApiError::new(ErrorCode::Unauthorized, "wrong handle or password"));
