@@ -12,9 +12,7 @@ use serde_json::Value;
 use waypoint_api::{ErrorBody, ErrorCode};
 use waypoint_store_sqlite::profiles::{self, Profile, Profiles};
 
-fn error(code: ErrorCode, message: impl ToString) -> ErrorBody {
-    ErrorBody::new(code, message.to_string())
-}
+use crate::error::blocking;
 
 fn agent() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
@@ -35,13 +33,13 @@ pub struct ProfileInfo {
 }
 
 fn load() -> Result<Profiles, ErrorBody> {
-    profiles::load().map_err(|message| error(ErrorCode::Internal, message))
+    profiles::load().map_err(|message| ErrorBody::new(ErrorCode::Internal, message))
 }
 
 fn profile(name: &str) -> Result<Profile, ErrorBody> {
     load()?
         .remove(name)
-        .ok_or_else(|| error(ErrorCode::NotFound, format!("no profile {name}")))
+        .ok_or_else(|| ErrorBody::new(ErrorCode::NotFound, format!("no profile {name}")))
 }
 
 pub fn is_valid_name(name: &str) -> bool {
@@ -69,12 +67,12 @@ fn answer(mut response: ureq::http::Response<ureq::Body>) -> Result<Value, Error
         } else {
             ErrorCode::Internal
         };
-        error(code, format!("the server answered HTTP {status}"))
+        ErrorBody::new(code, format!("the server answered HTTP {status}"))
     }))
 }
 
 fn unreachable(failure: ureq::Error) -> ErrorBody {
-    error(ErrorCode::Internal, format!("the server cannot be reached: {failure}"))
+    ErrorBody::new(ErrorCode::Internal, format!("the server cannot be reached: {failure}"))
 }
 
 pub fn list() -> Result<Vec<ProfileInfo>, ErrorBody> {
@@ -89,12 +87,12 @@ pub fn list() -> Result<Vec<ProfileInfo>, ErrorBody> {
 pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<ProfileInfo, ErrorBody> {
     let name = name.trim();
     if !is_valid_name(name) {
-        return Err(error(
+        return Err(ErrorBody::new(
             ErrorCode::ValidationFailed,
             "a profile name is 1 to 40 lower case letters, digits or dashes",
         ));
     }
-    let url = profiles::check_url(url).map_err(|message| error(ErrorCode::ValidationFailed, message))?;
+    let url = profiles::check_url(url).map_err(|message| ErrorBody::new(ErrorCode::ValidationFailed, message))?;
     let body = serde_json::json!({ "handle": handle.trim(), "password": password });
     let response = agent()
         .post(format!("{url}/api/auth/login"))
@@ -104,7 +102,7 @@ pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<Profil
     let session = answer(response)?;
     let token = session["token"]
         .as_str()
-        .ok_or_else(|| error(ErrorCode::Internal, "the server answered without a session"))?;
+        .ok_or_else(|| ErrorBody::new(ErrorCode::Internal, "the server answered without a session"))?;
     let mut all = load()?;
     all.insert(
         name.to_owned(),
@@ -113,7 +111,7 @@ pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<Profil
             token: token.to_owned(),
         },
     );
-    profiles::save(&all).map_err(|message| error(ErrorCode::Internal, message))?;
+    profiles::save(&all).map_err(|message| ErrorBody::new(ErrorCode::Internal, message))?;
     Ok(ProfileInfo {
         name: name.to_owned(),
         url,
@@ -123,15 +121,18 @@ pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<Profil
 pub fn remove(name: &str) -> Result<(), ErrorBody> {
     let mut all = load()?;
     if all.remove(name).is_none() {
-        return Err(error(ErrorCode::NotFound, format!("no profile {name}")));
+        return Err(ErrorBody::new(ErrorCode::NotFound, format!("no profile {name}")));
     }
-    profiles::save(&all).map_err(|message| error(ErrorCode::Internal, message))
+    profiles::save(&all).map_err(|message| ErrorBody::new(ErrorCode::Internal, message))
 }
 
 /// One core operation on the server of a profile, as its member.
 pub fn rpc(name: &str, method: &str, params: &Value) -> Result<Value, ErrorBody> {
     if !is_valid_method(method) {
-        return Err(error(ErrorCode::ValidationFailed, format!("unknown method `{method}`")));
+        return Err(ErrorBody::new(
+            ErrorCode::ValidationFailed,
+            format!("unknown method `{method}`"),
+        ));
     }
     let profile = profile(name)?;
     let response = agent()
@@ -141,6 +142,32 @@ pub fn rpc(name: &str, method: &str, params: &Value) -> Result<Value, ErrorBody>
         .send(params.to_string())
         .map_err(unreachable)?;
     answer(response)
+}
+
+/// The rpc door of a remote profile: the shell holds the token, the page only names the profile.
+#[tauri::command]
+pub async fn remote_rpc(profile: String, method: String, params: Value) -> Result<Value, ErrorBody> {
+    blocking(move || rpc(&profile, &method, &params)).await
+}
+
+#[tauri::command]
+pub async fn list_profiles() -> Result<Vec<ProfileInfo>, ErrorBody> {
+    blocking(list).await
+}
+
+#[tauri::command]
+pub async fn add_profile(
+    name: String,
+    url: String,
+    handle: String,
+    password: String,
+) -> Result<ProfileInfo, ErrorBody> {
+    blocking(move || add(&name, &url, &handle, &password)).await
+}
+
+#[tauri::command]
+pub async fn remove_profile(name: String) -> Result<(), ErrorBody> {
+    blocking(move || remove(&name)).await
 }
 
 #[cfg(test)]
