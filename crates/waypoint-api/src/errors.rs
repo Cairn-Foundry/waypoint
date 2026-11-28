@@ -61,3 +61,15 @@ pub struct ErrorBody {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<DorRule>,
 }
+
+impl ErrorBody {
+    /// An error with a code and a message only, as the entry points build their own refusals.
+    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        ErrorBody {
+            code,
+            message: message.into(),
+            fields: Vec::new(),
+            rules: Vec::new(),
+        }
+    }
+}

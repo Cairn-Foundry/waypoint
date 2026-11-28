@@ -50,12 +50,7 @@ fn body(error: Error) -> ErrorBody {
 }
 
 fn internal(message: impl ToString) -> ErrorBody {
-    ErrorBody {
-        code: ErrorCode::Internal,
-        message: message.to_string(),
-        fields: Vec::new(),
-        rules: Vec::new(),
-    }
+    ErrorBody::new(ErrorCode::Internal, message.to_string())
 }
 
 /// The one door of the front into the core: no rule lives here.
@@ -221,11 +216,11 @@ async fn load_config(state: State<'_, Arc<AppState>>, path: String) -> Result<Va
             return Err(internal("this file is too large for a configuration"));
         }
         let text = std::fs::read_to_string(&path).map_err(internal)?;
-        let params: Value = serde_json::from_str(&text).map_err(|e| ErrorBody {
-            code: ErrorCode::ValidationFailed,
-            message: format!("not a valid configuration file: {e}"),
-            fields: Vec::new(),
-            rules: Vec::new(),
+        let params: Value = serde_json::from_str(&text).map_err(|e| {
+            ErrorBody::new(
+                ErrorCode::ValidationFailed,
+                format!("not a valid configuration file: {e}"),
+            )
         })?;
         waypoint_core::rpc::dispatch(&state.ws, &state.ctx, "import_config", params).map_err(body)
     })

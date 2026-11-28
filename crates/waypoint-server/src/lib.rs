@@ -121,13 +121,7 @@ pub struct ApiError(StatusCode, ErrorBody);
 
 impl ApiError {
     fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        let body = ErrorBody {
-            code,
-            message: message.into(),
-            fields: Vec::new(),
-            rules: Vec::new(),
-        };
-        ApiError(status_of(code), body)
+        ApiError(status_of(code), ErrorBody::new(code, message))
     }
 
     fn internal(error: impl std::fmt::Display) -> Self {
@@ -354,12 +348,10 @@ async fn login(
         return Ok((
             StatusCode::TOO_MANY_REQUESTS,
             [(header::RETRY_AFTER, wait.to_string())],
-            Json(ErrorBody {
-                code: ErrorCode::Unauthorized,
-                message: format!("too many failed attempts, retry in {wait} s"),
-                fields: Vec::new(),
-                rules: Vec::new(),
-            }),
+            Json(ErrorBody::new(
+                ErrorCode::Unauthorized,
+                format!("too many failed attempts, retry in {wait} s"),
+            )),
         )
             .into_response());
     }

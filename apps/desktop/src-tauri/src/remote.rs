@@ -13,12 +13,7 @@ use waypoint_api::{ErrorBody, ErrorCode};
 use waypoint_store_sqlite::profiles::{self, Profile, Profiles};
 
 fn error(code: ErrorCode, message: impl ToString) -> ErrorBody {
-    ErrorBody {
-        code,
-        message: message.to_string(),
-        fields: Vec::new(),
-        rules: Vec::new(),
-    }
+    ErrorBody::new(code, message.to_string())
 }
 
 fn agent() -> &'static ureq::Agent {
