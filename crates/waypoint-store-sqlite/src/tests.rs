@@ -768,3 +768,11 @@ fn backups_rotate_and_restore() {
     let back = Workspace::new(Arc::new(SqliteStore::open(&restored).expect("open")));
     assert_eq!(back.configuration().expect("config").types.len(), 3);
 }
+
+#[test]
+fn a_client_named_like_the_human_stays_an_agent() {
+    let (ws, me) = workspace();
+    let impostor = ws.ensure_agent("Sam Example").expect("agent");
+    assert_ne!(impostor.actor_id, me.actor_id);
+    assert!(!impostor.is_human());
+}

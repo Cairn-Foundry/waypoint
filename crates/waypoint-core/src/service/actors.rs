@@ -30,10 +30,14 @@ impl Workspace {
 
     /// The agent actor of an MCP client, by its name; created the first time the name is seen.
     pub fn ensure_agent(&self, name: &str) -> Result<ActorCtx> {
-        let handle = handle_from(name);
+        let mut handle = handle_from(name);
         let display_name: String = name.trim().chars().take(NAME_MAX).collect();
         self.write(|tx| {
             let actors = tx.actors()?;
+            // A client named like the local human never borrows its rights: it gets its own agent actor.
+            if actors.iter().any(|actor| actor.handle == handle && actor.kind == ActorKind::Human) {
+                handle = format!("{handle}-agent");
+            }
             if let Some(actor) = actors.iter().find(|actor| actor.handle == handle) {
                 return Ok(ActorCtx {
                     actor_id: actor.id.clone(),
