@@ -51,8 +51,10 @@ the root or from a package).
 | `contracts/mcp/` | The generated MCP contract (do not edit by hand) |
 | `packages/client/src/contract.ts` | The generated TypeScript twin of `waypoint-api` (do not edit by hand) |
 | `packages/client/src/index.ts` | `WaypointClient`, one typed method per core operation, over a `Transport` |
+| `apps/desktop/src/app/` | The start: `App` (providers, the one `QueryClient`), `DesktopRoot` (local or remote profile), `WebRoot` (sign-in) |
+| `apps/desktop/src/lib/` | Front plumbing: `queries` (every query key and hook), `shell` (the only door to Tauri), `session` (`useCapabilities`), `hooks`, `dates`, `errors` |
 | `apps/desktop/src/views/` | One view per screen: home, inbox, roadmap, project (board, list, lots, settings), ticket, settings |
-| `apps/desktop/src/components/` | Shared components; `ui/` is generated shadcn |
+| `apps/desktop/src/components/` | Shared components (`ConfirmDialog`, `CopyButton`, `sidebar/`, `palette/`, `ticket/`); `ui/` is generated shadcn |
 | `apps/desktop/src/i18n/messages/` | The texts of the interface, one file per area, English and French |
 | `docs/server.md` | Running the shared server: install, TLS, members, tokens, backups, HTTP API |
 
@@ -127,6 +129,25 @@ One operation of the core, from the rule to the screen:
 6. **For agents**, only if a model should do it (never a deletion or a configuration change): an
    input struct and a `tool!` entry in `crates/waypoint-mcp/src/tools/mod.rs`, its handler of the same
    name in `tools/run.rs`, then regenerate the MCP contract and follow its versioning rules.
+
+## Changing the front
+
+- **A screen**: a view in `views/` (its parts in `views/<area>/`), a route in `router.tsx`, a link in
+  `components/sidebar/use-sidebar.ts` or an entry in `components/palette/entries.ts` if it needs one.
+  A project tab is one more name in `views/project/tabs.ts`; a settings section one more in
+  `views/settings/sections.ts` and in `SECTION_VIEWS` of `SettingsView.tsx`.
+- **A read**: a method on `WaypointClient` if the core call is new, then a key in `keys` and a
+  `use...` hook in `lib/queries.ts`. Nothing else: `useAction` refreshes every read after a write,
+  the activity stream after a write of the MCP or the CLI (the configuration only when one of its
+  entities changed).
+- **A write**: `useAction((client, ...args) => client.method(...))`; a refusal toasts on its own.
+  An irreversible one asks through `ConfirmDialog`; any other failure goes to `showError`.
+- **A text**: the same key in `en` and `fr` of the area file in `i18n/messages/`; a new area is
+  registered in `messages/index.ts`.
+- **The shell or the session**: through `lib/shell.ts` (ESLint refuses `@tauri-apps` anywhere else)
+  and `useCapabilities()`, never a test of `session.mode` in a view.
+- **A keyboard shortcut**: `useWindowKeydown`, guarded by `isTyping`; the global ones live in
+  `components/use-global-shortcuts.ts`.
 
 ## Invariants to keep
 
