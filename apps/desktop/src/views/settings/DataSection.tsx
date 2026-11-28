@@ -10,10 +10,10 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
+import { keys, useAppInfo } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { dialogs, shell } from '@/lib/shell';
 
-import { appInfoKey, useAppInfo } from './app-info';
 import { SettingRow, SettingsSection } from './parts';
 
 export function DataSection() {
@@ -59,7 +59,7 @@ export function DataSection() {
   const backupNow = () =>
     guarded(async () => {
       await shell.backupNow();
-      await queryClient.invalidateQueries({ queryKey: appInfoKey });
+      await queryClient.invalidateQueries({ queryKey: keys.appInfo });
       toast.success(t('settings.data.backedUp'));
     });
 

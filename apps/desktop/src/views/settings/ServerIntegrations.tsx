@@ -4,8 +4,8 @@
 // The integrations of the web version: how an agent reaches this server, and the personal access
 // tokens of the member. A new token is shown once and kept only in this component's state.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createToken, listTokens, revokeToken, type HttpOptions, type TokenInfo } from '@waypoint/client/http';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { createToken, revokeToken, type HttpOptions, type TokenInfo } from '@waypoint/client/http';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,10 +15,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { showError } from '@/lib/errors';
+import { keys, useTokens } from '@/lib/queries';
 
 import { CopyButton, useRelativeTime } from './parts';
-
-const tokensKey = ['tokens'] as const;
 
 function CodeLine({ text }: { text: string }) {
   return (
@@ -44,7 +43,7 @@ export function ServerIntegrations({ http }: { http: HttpOptions }) {
   const [name, setName] = useState('');
   const [secret, setSecret] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<TokenInfo | null>(null);
-  const { data: tokens } = useQuery({ queryKey: tokensKey, queryFn: () => listTokens(http) });
+  const { data: tokens } = useTokens(http);
   const commands = serverCommands(window.location.origin);
 
   const create = useMutation({
@@ -52,7 +51,7 @@ export function ServerIntegrations({ http }: { http: HttpOptions }) {
     onSuccess: (created) => {
       setSecret(created.token);
       setName('');
-      void queryClient.invalidateQueries({ queryKey: tokensKey });
+      void queryClient.invalidateQueries({ queryKey: keys.tokens });
     },
     onError: showError,
   });
@@ -60,7 +59,7 @@ export function ServerIntegrations({ http }: { http: HttpOptions }) {
     mutationFn: (id: string) => revokeToken(http, id),
     onSuccess: () => {
       toast.success(t('settings.integrations.server.revoked'));
-      void queryClient.invalidateQueries({ queryKey: tokensKey });
+      void queryClient.invalidateQueries({ queryKey: keys.tokens });
     },
     onError: showError,
   });

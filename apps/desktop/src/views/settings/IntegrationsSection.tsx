@@ -11,11 +11,10 @@ import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
-import { useActorActivity } from '@/lib/queries';
+import { useActorActivity, useAppInfo } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { shell } from '@/lib/shell';
 
-import { useAppInfo } from './app-info';
 import { CopyButton, SettingsSection, useRelativeTime } from './parts';
 import { ServerIntegrations } from './ServerIntegrations';
 

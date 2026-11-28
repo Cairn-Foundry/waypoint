@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The cache of the front: one query per read of the core, refreshed by the activity stream.
+//
+// To add a read: a key in `keys` (its first element names it), then a `use...` hook below. Writes go
+// through `useAction`, which refreshes every read; the activity stream refreshes them again when the
+// MCP or the CLI writes. Only the configuration waits for a change of its own entities.
 
 import {
   keepPreviousData,
@@ -11,10 +15,12 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import type { ActivityEvent, TicketFilter, WaypointClient } from '@waypoint/client';
+import { listTokens, type HttpOptions } from '@waypoint/client/http';
 import { useEffect } from 'react';
 
 import { useClient } from '@/lib/client';
 import { showError } from '@/lib/errors';
+import { isDesktop, profiles, shell } from '@/lib/shell';
 
 export const keys = {
   overview: ['overview'] as const,
@@ -29,6 +35,10 @@ export const keys = {
   currentActor: ['current-actor'] as const,
   actorActivity: ['actor-activity'] as const,
   search: (text: string, includeClosed: boolean) => ['search', text, includeClosed] as const,
+  // Not reads of the core: the shell and the auth routes of the server answer them.
+  appInfo: ['app-info'] as const,
+  profiles: ['profiles'] as const,
+  tokens: ['tokens'] as const,
 };
 
 export function useOverview() {
@@ -121,6 +131,21 @@ export function useSearch(text: string, includeClosed: boolean) {
   });
 }
 
+/** The facts only the desktop shell knows (paths, backups); nothing outside the shell. */
+export function useAppInfo() {
+  return useQuery({ queryKey: keys.appInfo, queryFn: () => shell.appInfo(), enabled: isDesktop() });
+}
+
+/** The remote profiles the shell keeps. */
+export function useProfiles() {
+  return useQuery({ queryKey: keys.profiles, queryFn: () => profiles.list() });
+}
+
+/** The personal access tokens of the member signed in to the web version. */
+export function useTokens(http: HttpOptions) {
+  return useQuery({ queryKey: keys.tokens, queryFn: () => listTokens(http) });
+}
+
 /** Refreshes what an activity batch may have changed. Configuration changes reach every view. */
 export function invalidateFor(queryClient: QueryClient, events: ActivityEvent[]) {
   if (events.length === 0) return;
@@ -128,7 +153,7 @@ export function invalidateFor(queryClient: QueryClient, events: ActivityEvent[])
     ['status', 'ticket_type', 'custom_field', 'label', 'settings'].includes(e.entity_type),
   );
   if (touchesConfig) void queryClient.invalidateQueries({ queryKey: keys.configuration });
-  void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'configuration' });
+  void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== keys.configuration[0] });
 }
 
 /** Listens to the activity stream of the shell and keeps the cache fresh. */

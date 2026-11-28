@@ -4,7 +4,7 @@
 // The workspace of the desktop application: the local one or a remote profile. Switching restarts
 // the page on the other client; the password goes to the shell once and the session stays there.
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronsUpDown, Laptop, Server } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,14 +22,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { showError } from '@/lib/errors';
+import { keys, useProfiles } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { profiles, switchProfile } from '@/lib/shell';
-
-const profilesKey = ['profiles'] as const;
-
-function useProfiles() {
-  return useQuery({ queryKey: profilesKey, queryFn: () => profiles.list() });
-}
 
 export function ProfileSwitcher({ className }: { className?: string }) {
   const { t } = useTranslation();
@@ -104,7 +99,7 @@ function ProfilesDialog({
       setUrl('https://');
       setHandle('');
       setPassword('');
-      void queryClient.invalidateQueries({ queryKey: profilesKey });
+      void queryClient.invalidateQueries({ queryKey: keys.profiles });
     } catch (error) {
       showError(error);
     } finally {
@@ -117,7 +112,7 @@ function ProfilesDialog({
       await profiles.remove(profile);
       toast.success(t('profiles.removed', { name: profile }));
       if (profile === current) switchProfile(null);
-      else void queryClient.invalidateQueries({ queryKey: profilesKey });
+      else void queryClient.invalidateQueries({ queryKey: keys.profiles });
     } catch (error) {
       showError(error);
     }
