@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Backups: daily rotation, restore, and the refusal of a damaged file.
+//! Backups and workspace files: daily rotation, restore, the refusal of a damaged or foreign file, modes.
 
 use std::sync::Arc;
 
@@ -111,4 +111,21 @@ fn the_workspace_its_wal_and_its_backups_are_private_from_the_first_session() {
     }
     let backup = crate::backup::create(&store, &crate::backup::backup_dir(&path), "2026-11-28").expect("backup");
     assert_eq!(mode(std::path::Path::new(&backup.path)), 0o600);
+}
+
+/// `WAYPOINT_DB` pointed at the database of another program by mistake: refused, and not one byte of
+/// that file changes.
+#[test]
+fn the_database_of_another_program_is_refused_and_left_alone() {
+    let dir = tempfile::tempdir().expect("dir");
+    let other = dir.path().join("notes.db");
+    rusqlite::Connection::open(&other)
+        .expect("open")
+        .execute_batch("CREATE TABLE note (text TEXT); INSERT INTO note VALUES ('Sam Example');")
+        .expect("other program");
+    let before = std::fs::read(&other).expect("read");
+    let refused = SqliteStore::open(&other).err().expect("refused");
+    assert!(refused.to_string().contains("another program"), "{refused}");
+    assert_eq!(std::fs::read(&other).expect("read"), before);
+    assert!(!crate::side_file(&other, "-wal").exists());
 }

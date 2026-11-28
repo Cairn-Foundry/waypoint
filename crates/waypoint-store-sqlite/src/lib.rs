@@ -50,6 +50,26 @@ fn configure(connection: &Connection) -> Result<()> {
         .map_err(storage)
 }
 
+/// Waypoint sets `user_version` in the transaction that creates its first table, so a file at version 0
+/// that already holds tables belongs to another program: `WAYPOINT_DB` pointed at it by mistake must not
+/// migrate it into a workspace. Only reads, so the file is left as it was.
+fn refuse_foreign(connection: &Connection, path: &Path) -> Result<()> {
+    let (version, objects): (i64, i64) = connection
+        .query_row(
+            "SELECT (SELECT user_version FROM pragma_user_version), (SELECT count(*) FROM sqlite_master)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(storage)?;
+    if version == 0 && objects > 0 {
+        return Err(Error::Conflict(format!(
+            "{} is a database of another program, not a Waypoint workspace",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 fn migrate(connection: &mut Connection) -> Result<()> {
     // The write lock serializes two processes that open a new file at the same time.
     let tx = connection
@@ -82,6 +102,7 @@ impl SqliteStore {
         // byte keeps every page written later private too, the first session included.
         create_private(path)?;
         let mut writer = Connection::open(path).map_err(storage)?;
+        refuse_foreign(&writer, path)?;
         writer.execute_batch("PRAGMA journal_mode = WAL;").map_err(storage)?;
         configure(&writer)?;
         migrate(&mut writer)?;
