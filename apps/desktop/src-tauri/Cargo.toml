@@ -33,3 +33,4 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 sys-locale = "0.3"
+ureq.workspace = true

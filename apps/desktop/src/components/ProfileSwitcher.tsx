@@ -1,0 +1,197 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The workspace of the desktop application: the local one or a remote profile. Switching restarts
+// the page on the other client; the token of a profile is handed to the shell and never read back.
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { isErrorBody } from '@waypoint/client';
+import { Check, ChevronsUpDown, Laptop, Server } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { errorMessage } from '@/lib/queries';
+import { useSession } from '@/lib/session';
+import { profiles, switchProfile } from '@/lib/shell';
+
+const profilesKey = ['profiles'] as const;
+
+function useProfiles() {
+  return useQuery({ queryKey: profilesKey, queryFn: () => profiles.list() });
+}
+
+function failure(error: unknown) {
+  return isErrorBody(error) ? error.message : errorMessage(error);
+}
+
+export function ProfileSwitcher({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  const session = useSession();
+  const { data: list } = useProfiles();
+  const [isManaging, setManaging] = useState(false);
+  const current = session.mode === 'remote' ? session.profile : null;
+
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={t('sidebar.switchProfile')}
+            title={t('sidebar.switchProfile')}
+            className={className ?? 'grid size-[30px] place-items-center rounded-lg hover:bg-card'}
+          >
+            <ChevronsUpDown size={15} aria-hidden="true" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start" className="min-w-56">
+          <DropdownMenuItem onSelect={() => current !== null && switchProfile(null)}>
+            <Laptop aria-hidden="true" />
+            <span className="flex-1">{t('profiles.local')}</span>
+            {current === null && <Check aria-hidden="true" />}
+          </DropdownMenuItem>
+          {(list ?? []).map((profile) => (
+            <DropdownMenuItem key={profile.name} onSelect={() => current !== profile.name && switchProfile(profile.name)}>
+              <Server aria-hidden="true" />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span>{profile.name}</span>
+                <span className="truncate text-[11px] text-muted-foreground">{profile.url}</span>
+              </span>
+              {current === profile.name && <Check aria-hidden="true" />}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setManaging(true)}>{t('profiles.manage')}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ProfilesDialog open={isManaging} onOpenChange={setManaging} current={current} />
+    </>
+  );
+}
+
+function ProfilesDialog({
+  open,
+  onOpenChange,
+  current,
+}: {
+  open: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  current: string | null;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const { data: list } = useProfiles();
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('https://');
+  const [token, setToken] = useState('');
+  const [isAdding, setAdding] = useState(false);
+
+  const add = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setAdding(true);
+    try {
+      const added = await profiles.add(name.trim(), url.trim(), token.trim());
+      toast.success(t('profiles.added', { name: added.name }));
+      setName('');
+      setUrl('https://');
+      setToken('');
+      void queryClient.invalidateQueries({ queryKey: profilesKey });
+    } catch (error) {
+      toast.error(failure(error));
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const remove = async (profile: string) => {
+    try {
+      await profiles.remove(profile);
+      toast.success(t('profiles.removed', { name: profile }));
+      if (profile === current) switchProfile(null);
+      else void queryClient.invalidateQueries({ queryKey: profilesKey });
+    } catch (error) {
+      toast.error(failure(error));
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle>{t('profiles.title')}</DialogTitle>
+          <DialogDescription>{t('profiles.hint')}</DialogDescription>
+        </DialogHeader>
+        {!list || list.length === 0 ? (
+          <p className="m-0 text-[13px] text-muted-foreground">{t('profiles.none')}</p>
+        ) : (
+          <ul className="m-0 flex list-none flex-col divide-y rounded-[10px] border p-0">
+            {(list ?? []).map((profile) => (
+              <li key={profile.name} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+                <Server size={15} className="text-subtle" aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium">
+                    {profile.name}
+                    {profile.name === current && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({t('profiles.active')})</span>}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">{profile.url}</span>
+                </span>
+                {profile.name !== current && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => switchProfile(profile.name)}>
+                    {t('profiles.open')}
+                  </Button>
+                )}
+                <Button type="button" variant="outline" size="sm" onClick={() => void remove(profile.name)}>
+                  {t('profiles.remove')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={add} className="flex flex-col gap-3 border-t pt-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="profile-name">{t('profiles.name')}</Label>
+            <Input
+              id="profile-name"
+              value={name}
+              maxLength={40}
+              placeholder={t('profiles.namePlaceholder')}
+              autoCapitalize="none"
+              spellCheck={false}
+              onChange={(event) => setName(event.target.value.toLowerCase())}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="profile-url">{t('profiles.url')}</Label>
+            <Input id="profile-url" type="url" value={url} spellCheck={false} onChange={(event) => setUrl(event.target.value)} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="profile-token">{t('profiles.token')}</Label>
+            <Input
+              id="profile-token"
+              type="password"
+              autoComplete="off"
+              value={token}
+              spellCheck={false}
+              onChange={(event) => setToken(event.target.value)}
+            />
+          </div>
+          <Button type="submit" disabled={isAdding || !name.trim() || !url.trim() || !token.trim()}>
+            {isAdding ? t('profiles.adding') : t('profiles.add')}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

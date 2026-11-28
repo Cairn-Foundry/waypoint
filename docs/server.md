@@ -83,6 +83,11 @@ waypoint profile add team https://waypoint.example.com   # paste the token, or s
 claude mcp add waypoint-team -- waypoint mcp --profile team
 ```
 
+The desktop application opens the same workspace: **Servers...** in the menu at the bottom of the
+navigation adds a profile (a name, the address, a token) and switches to it. Profiles live in
+`profiles.json` next to the local workspace (readable by its owner only), shared with the command
+line; the application keeps the token in its shell and the page never sees it.
+
 The client acts as the member who owns the token: its changes show under that member in the
 activity. A client that speaks MCP over HTTP can use `https://waypoint.example.com/mcp` directly with
 `Authorization: Bearer wpt_...`. Revoking the token (`DELETE /api/tokens/<id>`) cuts it off at once.

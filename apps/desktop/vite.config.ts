@@ -10,7 +10,7 @@ import { defineConfig } from 'vite';
 const serverUrl = process.env.WAYPOINT_SERVER;
 const proxy = serverUrl
   ? { '/api': { target: serverUrl, ws: true, changeOrigin: false }, '/mcp': { target: serverUrl } }
-  : undefined;
+  : {};
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],

@@ -6,6 +6,7 @@ import './i18n';
 
 import { createClient, WaypointError, type WaypointClient } from '@waypoint/client';
 import { httpTransport, logout, me, type HttpOptions } from '@waypoint/client/http';
+import { remoteTransport } from '@waypoint/client/tauri';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react';
@@ -15,7 +16,7 @@ import { Preferences } from '@/components/Preferences';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ClientContext, defaultClient } from '@/lib/client';
 import { SessionContext, type Session } from '@/lib/session';
-import { isDesktop } from '@/lib/shell';
+import { activeProfile, isDesktop, profiles } from '@/lib/shell';
 import { router } from '@/router';
 import { LoginView } from '@/views/LoginView';
 
@@ -85,9 +86,32 @@ function WebRoot() {
   return <App client={client} session={session} />;
 }
 
+/** In the shell: the local workspace, or the remote profile chosen last if it still exists. */
+async function desktopStart(): Promise<{ client: WaypointClient; session: Session }> {
+  const name = activeProfile();
+  if (name) {
+    const profile = (await profiles.list().catch(() => [])).find((p) => p.name === name);
+    if (profile) {
+      return {
+        client: createClient(remoteTransport(profile.name)),
+        session: { mode: 'remote', profile: profile.name, url: profile.url },
+      };
+    }
+  }
+  return { client: defaultClient(), session: { mode: 'desktop' } };
+}
+
+function DesktopRoot() {
+  const [start, setStart] = useState<{ client: WaypointClient; session: Session } | null>(null);
+  useEffect(() => {
+    void desktopStart().then(setStart);
+  }, []);
+  return start ? <App client={start.client} session={start.session} /> : null;
+}
+
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
-    <StrictMode>{isDesktop() ? <App client={defaultClient()} session={{ mode: 'desktop' }} /> : <WebRoot />}</StrictMode>,
+    <StrictMode>{isDesktop() ? <DesktopRoot /> : <WebRoot />}</StrictMode>,
   );
 }

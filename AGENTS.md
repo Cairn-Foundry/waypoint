@@ -115,7 +115,10 @@ The Rust is the only description of what the core sends and accepts.
 - **The configuration is global.** No status, type or field may be created per project.
 - **The claim is atomic**: one conditional `UPDATE` inside `BEGIN IMMEDIATE`. Keep it that way.
 - **The front never imports `@tauri-apps/api` for data**: it goes through `WaypointClient`. Only
-  `lib/shell.ts` (files, backups, the capture window) and the capture view talk to the shell.
+  `lib/shell.ts` (files, backups, the capture window, remote profiles) and the capture view talk to
+  the shell.
+- **A token never reaches the page of the desktop application**: a remote profile goes through the
+  `remote_rpc` command of the shell. The web version relies on the HttpOnly session cookie.
 - **Tickets are designated by their key** (`DEMO-12`) in every answer of the MCP, never by UUID.
 - **Nothing is deleted through MCP.** Deleting, emptying the trash and changing the configuration are
   human actions.
