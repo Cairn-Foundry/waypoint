@@ -439,7 +439,7 @@ async fn rpc(
     body: Bytes,
 ) -> ApiResult<Json<Value>> {
     authed.require_session()?;
-    if !authed.user.is_admin && waypoint_core::rpc::ADMIN_METHODS.contains(&method.as_str()) {
+    if !authed.user.is_admin && waypoint_core::rpc::access(&method) == Some(waypoint_core::rpc::Access::Admin) {
         return Err(ApiError::new(
             ErrorCode::Forbidden,
             "only an administrator of this server changes the configuration, the names or the trash",
