@@ -18,15 +18,17 @@ call it:
 - the **export** (`crates/waypoint-export`): the deterministic markdown copy of a workspace;
 - the **server** (`crates/waypoint-server`, binary `waypoint-server`): the same core for a team, with
   sign-in, personal access tokens, the rpc door over HTTP, a WebSocket of the activity, MCP over HTTP
-  and the web build of the front (see [docs/server.md](docs/server.md));
-- the **desktop shell** (`apps/desktop/src-tauri`): one `rpc` command into the core, the watch of
+  and the web build of the front (see [deploy/README.md](deploy/README.md));
+- the **desktop shell** (`crates/waypoint-desktop`): one `rpc` command into the core, the watch of
   `PRAGMA data_version`, the quick capture window and its global shortcut;
-- the **front** (`apps/desktop/src`): React 19, TypeScript strict, Vite, Tailwind 4, shadcn/ui,
+- the **front** (`front/src`): React 19, TypeScript strict, Vite, Tailwind 4, shadcn/ui,
   TanStack Query and Router, which reaches the core only through **`WaypointClient`**
-  (`packages/client`).
+  (`front/client`).
 
-One Cargo workspace at the root (`cargo` from the root), one pnpm workspace at the root (`pnpm` from
-the root or from a package).
+The root holds only the project documents and one directory per role: `crates/` is the Cargo
+workspace (`cargo` from there, the desktop crate included), `front/` the pnpm workspace (`pnpm` from
+there, the client package in `front/client`), `deploy/` the server image and its companions,
+`.github/` the CI.
 
 ## Where things live
 
@@ -45,46 +47,53 @@ the root or from a package).
 | `crates/waypoint-server/src/routes/` | The handlers: session, tokens, the rpc and MCP doors, events, web front and headers |
 | `crates/waypoint-server/src/auth.rs` | `auth.db`: password hashes, sessions, personal access tokens |
 | `crates/waypoint-cli/src/remote.rs` | Server profiles and the stdio-to-HTTP MCP bridge |
-| `apps/desktop/src-tauri/src/` | The shell: `state`, `workspace` (rpc and file commands), `capture`, `watch`, `remote`, `cli` |
-| `packages/client/src/http.ts` | The HTTP transport of `WaypointClient`, for a server |
-| `deploy/`, `Dockerfile` | The server image, compose with TLS, a hardened systemd unit |
-| `contracts/mcp/` | The generated MCP contract (do not edit by hand) |
-| `packages/client/src/contract.ts` | The generated TypeScript twin of `waypoint-api` (do not edit by hand) |
-| `packages/client/src/index.ts` | `WaypointClient`, one typed method per core operation, over a `Transport` |
-| `apps/desktop/src/app/` | The start: `App` (providers, the one `QueryClient`), `DesktopRoot` (local or remote profile), `WebRoot` (sign-in) |
-| `apps/desktop/src/lib/` | Front plumbing: `queries` (every query key and hook), `shell` (the only door to Tauri), `session` (`useCapabilities`), `hooks`, `dates`, `errors` |
-| `apps/desktop/src/views/` | One view per screen: home, inbox, roadmap, project (board, list, lots, settings), ticket, settings |
-| `apps/desktop/src/components/` | Shared components (`ConfirmDialog`, `CopyButton`, `sidebar/`, `palette/`, `ticket/`); `ui/` is generated shadcn |
-| `apps/desktop/src/i18n/messages/` | The texts of the interface, one file per area, English and French |
-| `docs/server.md` | Running the shared server: install, TLS, members, tokens, backups, HTTP API |
+| `crates/waypoint-desktop/src/` | The shell: `state`, `workspace` (rpc and file commands), `capture`, `watch`, `remote`, `cli` |
+| `front/client/src/http.ts` | The HTTP transport of `WaypointClient`, for a server |
+| `deploy/` | The server image (`Dockerfile`), compose with TLS, a hardened systemd unit |
+| `crates/waypoint-mcp/contract/` | The generated MCP contract (do not edit by hand) |
+| `front/client/src/contract.ts` | The generated TypeScript twin of `waypoint-api` (do not edit by hand) |
+| `front/client/src/index.ts` | `WaypointClient`, one typed method per core operation, over a `Transport` |
+| `front/src/app/` | The start: `App` (providers, the one `QueryClient`), `DesktopRoot` (local or remote profile), `WebRoot` (sign-in) |
+| `front/src/lib/` | Front plumbing: `queries` (every query key and hook), `shell` (the only door to Tauri), `session` (`useCapabilities`), `hooks`, `dates`, `errors` |
+| `front/src/views/` | One view per screen: home, inbox, roadmap, project (board, list, lots, settings), ticket, settings |
+| `front/src/components/` | Shared components (`ConfirmDialog`, `CopyButton`, `sidebar/`, `palette/`, `ticket/`); `ui/` is generated shadcn |
+| `front/src/i18n/messages/` | The texts of the interface, one file per area, English and French |
+| `deploy/README.md` | Running the shared server: install, TLS, members, tokens, backups, HTTP API |
 
 ## Commands
 
 ```sh
+cd front
 pnpm install
 pnpm lint && pnpm typecheck && pnpm test        # front and client
-pnpm --filter @waypoint/desktop web:build       # the front alone, as the CI does
+pnpm web:build                                  # the front alone, as the CI does
 
+cd ../crates
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 
 # Desktop shell, outside the default members (needs the webview libraries on Linux)
 cargo clippy -p waypoint-desktop --all-targets -- -D warnings
-pnpm dev                                        # the application, front hot-reloaded
+cd ../front && pnpm dev                         # the application, front hot-reloaded
+
+# The server image, built from the root of the repository
+docker build -t waypoint-server -f deploy/Dockerfile .
 ```
 
 To run the front in a plain browser (a screenshot, a browser automation tool), serve a seeded
 throwaway workspace with the server and point the development front at it:
 
 ```sh
+cd crates
 cargo run -p waypoint-store-sqlite --example seed -- /tmp/waypoint-demo/waypoint.db 6 30
 WAYPOINT_PASSWORD=demo-password cargo run -p waypoint-server -- user add sam --name "Sam Example" --admin --data /tmp/waypoint-demo
 cargo run -p waypoint-server -- serve --data /tmp/waypoint-demo
-WAYPOINT_SERVER=http://127.0.0.1:8470 pnpm --filter @waypoint/desktop web:dev
+cd ../front && WAYPOINT_SERVER=http://127.0.0.1:8470 pnpm web:dev
 ```
 
-A single test: `cargo test -p waypoint-store-sqlite <name>` or `pnpm --filter @waypoint/desktop test <file>`.
+A single test: `cargo test -p waypoint-store-sqlite <name>` in `crates/`, or `pnpm exec vitest run <file>`
+in `front/` (in `front/client` for a client test).
 
 ## Never touch the real workspace
 
@@ -102,12 +111,13 @@ The Rust is the only description of what the core sends and accepts.
 - After a change in `crates/waypoint-api`:
 
   ```sh
-  WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-api
-  pnpm typecheck
+  cd crates && WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-api    # writes front/client/src/contract.ts
+  cd ../front && pnpm typecheck
   ```
 
-- After a change to an MCP tool: `WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-mcp --test contract`,
-  and follow the versioning rules of [`contracts/mcp/README.md`](contracts/mcp/README.md).
+- After a change to an MCP tool: `WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-mcp --test contract`
+  in `crates/` (it writes `crates/waypoint-mcp/contract/`), and follow the versioning rules of
+  [`crates/waypoint-mcp/contract/README.md`](crates/waypoint-mcp/contract/README.md).
 
 ## Adding an operation
 
@@ -125,12 +135,14 @@ One operation of the core, from the rule to the screen:
    route `/api/rpc/{method}` (with its admin check) read the table: nothing to add there.
 4. **The test**: in the matching file of `crates/waypoint-store-sqlite/src/tests/`, against a real
    workspace; the refusals too.
-5. **The client**: one typed method in `packages/client/src/index.ts`, calling the same method name.
+5. **The client**: one typed method in `front/client/src/index.ts`, calling the same method name.
 6. **For agents**, only if a model should do it (never a deletion or a configuration change): an
    input struct and a `tool!` entry in `crates/waypoint-mcp/src/tools/mod.rs`, its handler of the same
    name in `tools/run.rs`, then regenerate the MCP contract and follow its versioning rules.
 
 ## Changing the front
+
+The paths below are under `front/src/`.
 
 - **A screen**: a view in `views/` (its parts in `views/<area>/`), a route in `router.tsx`, a link in
   `components/sidebar/use-sidebar.ts` or an entry in `components/palette/entries.ts` if it needs one.
@@ -183,7 +195,7 @@ One operation of the core, from the rule to the screen:
 
 - Code, comments, commits and repository documentation in English. The interface speaks English and
   French: every text the person reads has an entry in both languages in
-  `apps/desktop/src/i18n/messages/`, French with its accents.
+  `front/src/i18n/messages/`, French with its accents.
 - What only a model reads (tool descriptions, prompts) is written once, in English.
 - Every source file starts with the license header, before the `//!` of a Rust module:
 
@@ -194,11 +206,11 @@ One operation of the core, from the rule to the screen:
 
 - A comment says why, not what. Each Rust module opens with a one-sentence `//!`.
 - Rust: edition 2024, `rustfmt` at 120 columns, `clippy` without a warning.
-- TypeScript: `import type` for types, `@/` alias for `apps/desktop/src`, modules in kebab-case,
+- TypeScript: `import type` for types, `@/` alias for `front/src`, modules in kebab-case,
   components in PascalCase, booleans prefixed with `is` / `has` / `can`.
-- `apps/desktop/src/components/ui/` comes from shadcn: added with its tool, not retouched by hand.
+- `front/src/components/ui/` comes from shadcn: added with its tool, not retouched by hand.
 - Plain ASCII punctuation only (the standard dash `-`), no emoji anywhere.
-- No new dependency without a real need; `Cargo.lock` and `pnpm-lock.yaml` are committed.
+- No new dependency without a real need; `crates/Cargo.lock` and `front/pnpm-lock.yaml` are committed.
 
 ## Git
 

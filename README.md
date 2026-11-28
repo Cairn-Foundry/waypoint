@@ -56,7 +56,8 @@ and every change it makes is attributed to it in the activity of the ticket.
 | Prompts | `breakdown_project` (an idea into milestones and tickets), `refine_ticket` (a draft until it meets the DoR) |
 
 Nothing is deleted through MCP: only a person deletes, from the application. The schemas of every
-tool are published in [`contracts/mcp`](contracts/mcp) and follow semantic versioning.
+tool are published in [`crates/waypoint-mcp/contract`](crates/waypoint-mcp/contract) and follow
+semantic versioning.
 
 ## Command line
 
@@ -83,7 +84,7 @@ operations over an authenticated HTTP API, live updates over a WebSocket, and MC
 personal access tokens. It runs from one Docker image:
 
 ```sh
-docker build -t waypoint-server .
+docker build -t waypoint-server -f deploy/Dockerfile .
 docker run -d --name waypoint -p 127.0.0.1:8470:8470 -v waypoint-data:/data waypoint-server
 docker exec -it waypoint waypoint-server user add sam --name "Sam Example" --admin
 ```
@@ -91,7 +92,7 @@ docker exec -it waypoint waypoint-server user add sam --name "Sam Example" --adm
 An agent connects through a profile of the local command line:
 `waypoint profile add team https://waypoint.example.com --handle sam` (or `--token` for a personal
 access token), then `waypoint mcp --profile team`; a signed-in profile opens in the application too.
-HTTPS, members, backups and upgrades are in [docs/server.md](docs/server.md).
+HTTPS, members, backups and upgrades are in [deploy/README.md](deploy/README.md).
 
 ## Where the data lives
 
@@ -125,17 +126,17 @@ libraries Tauri builds against (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
 libssl-dev pkg-config`).
 
 ```sh
-git clone https://github.com/Cairn-Foundry/waypoint.git && cd waypoint
+git clone https://github.com/Cairn-Foundry/waypoint.git && cd waypoint/front
 pnpm install
 pnpm dev                 # the application, with the front hot-reloaded
 pnpm build               # the installable bundle of your system
-cargo run -p waypoint-cli -- mcp
+cd ../crates && cargo run -p waypoint-cli -- mcp
 ```
 
-Keep your real workspace out of experiments: `WAYPOINT_DB=/tmp/waypoint-try.db pnpm dev`.
+Keep your real workspace out of experiments: `WAYPOINT_DB=/tmp/waypoint-try.db pnpm dev` (in `front/`).
 
 The layout of the repository, the commands and the conventions are in [AGENTS.md](AGENTS.md); running
-a shared server is described in [`docs/server.md`](docs/server.md).
+a shared server is described in [`deploy/README.md`](deploy/README.md).
 
 ## License
 
