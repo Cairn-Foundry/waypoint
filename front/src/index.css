@@ -181,6 +181,13 @@
   }
 }
 
+/* The generated menus, selects and lists put cursor-default on their items; outside any layer, this
+   wins over that utility without touching components/ui. */
+[data-slot$='-item']:not([data-disabled]),
+[data-slot='command-item']:not([data-disabled='true']) {
+  cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
