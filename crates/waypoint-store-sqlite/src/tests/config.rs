@@ -1,0 +1,300 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The global configuration: the seed, statuses per category, custom fields, limits and archives.
+
+use std::sync::Arc;
+
+use serde_json::json;
+use waypoint_api::{Category, DorRule, ErrorCode, FieldType, NewCustomField, NewSelectOption, NewStatus, TicketFilter};
+use waypoint_core::{Error, Workspace};
+
+use super::{code, empty_patch, project, ready_ticket, ticket, workspace};
+use crate::SqliteStore;
+
+#[test]
+fn seeds_six_categories_with_a_default_each() {
+    let (ws, _) = workspace();
+    let config = ws.configuration().expect("config");
+    for category in Category::ALL {
+        let defaults = config
+            .statuses
+            .iter()
+            .filter(|s| s.category == category && s.is_default)
+            .count();
+        assert_eq!(defaults, 1, "{category:?}");
+    }
+    assert_eq!(config.types.len(), 3);
+    // Initializing twice changes nothing.
+    ws.initialize("fr", "Other").expect("again");
+    assert_eq!(
+        ws.configuration().expect("config").statuses.len(),
+        config.statuses.len()
+    );
+}
+
+#[test]
+fn a_new_status_shows_in_every_project_and_counts_in_its_category() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    project(&ws, &me, "SAMPLE", false);
+    let testing = ws
+        .create_status(
+            &me,
+            NewStatus {
+                category: Category::InProgress,
+                name: "Testing".into(),
+                color: None,
+            },
+        )
+        .expect("status");
+    let config = ws.configuration().expect("config");
+    let order: Vec<&str> = config.statuses.iter().map(|s| s.name.as_str()).collect();
+    let at = |name: &str| order.iter().position(|n| *n == name).expect(name);
+    assert!(
+        at("In review") < at("Testing") && at("Testing") < at("Done"),
+        "{order:?}"
+    );
+    ws.create_tickets(&me, "SAMPLE", vec![ticket("Under test")])
+        .expect("ticket");
+    ws.set_status(&me, "SAMPLE-1", &testing.name, false, None)
+        .expect("testing");
+    let overview = ws.overview().expect("overview");
+    assert_eq!(overview.in_progress.len(), 1);
+    let sample = overview
+        .projects
+        .iter()
+        .find(|p| p.project.key == "SAMPLE")
+        .expect("sample");
+    assert_eq!(sample.project.counts.in_progress, 1);
+}
+
+#[test]
+fn the_category_limit_and_the_last_status_are_guarded() {
+    let (ws, me) = workspace();
+    for n in 0..5 {
+        ws.create_status(
+            &me,
+            NewStatus {
+                category: Category::Draft,
+                name: format!("Draft {n}"),
+                color: None,
+            },
+        )
+        .expect("status");
+    }
+    assert!(
+        ws.create_status(
+            &me,
+            NewStatus {
+                category: Category::Draft,
+                name: "One too many".into(),
+                color: None
+            }
+        )
+        .is_err()
+    );
+    let config = ws.configuration().expect("config");
+    let ready = config
+        .statuses
+        .iter()
+        .find(|s| s.category == Category::Ready)
+        .expect("ready");
+    let archive = serde_json::from_value(json!({ "archived": true })).expect("patch");
+    assert_eq!(
+        code(ws.update_status(&me, &ready.id, archive).expect_err("last")),
+        ErrorCode::Conflict
+    );
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    assert_eq!(
+        code(
+            ws.create_status(
+                &agent,
+                NewStatus {
+                    category: Category::Draft,
+                    name: "Agent".into(),
+                    color: None
+                }
+            )
+            .expect_err("human only")
+        ),
+        ErrorCode::Forbidden
+    );
+}
+
+#[test]
+fn a_required_select_blocks_the_dor_and_groups_lists() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let field = ws
+        .create_custom_field(
+            &me,
+            NewCustomField {
+                key: "effort".into(),
+                name: "Effort".into(),
+                field_type: FieldType::Select,
+                options: Some(vec![
+                    NewSelectOption {
+                        name: "S".into(),
+                        color: None,
+                    },
+                    NewSelectOption {
+                        name: "M".into(),
+                        color: None,
+                    },
+                ]),
+                type_ids: None,
+                required_for_ready: Some(true),
+                show_on_card: Some(true),
+            },
+        )
+        .expect("field");
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Sized")])
+        .expect("ticket");
+    match ws
+        .set_status(&me, "DEMO-1", "Ready", false, None)
+        .expect_err("missing field")
+    {
+        Error::DorNotMet(rules) => assert_eq!(rules, [DorRule::RequiredFields]),
+        other => panic!("unexpected {other:?}"),
+    }
+    let mut patch = empty_patch();
+    patch.custom_fields = Some([("effort".to_owned(), json!("m"))].into());
+    let ticket = ws.update_ticket(&me, "DEMO-1", patch).expect("fill");
+    let medium = field.options.iter().find(|o| o.name == "M").expect("M");
+    assert_eq!(ticket.custom_fields["effort"], json!(medium.id));
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("now ready");
+    let summary = &ws.list_tickets(&TicketFilter::default()).expect("list").items[0];
+    assert_eq!(summary.card_fields["effort"], json!(medium.id));
+    // Removing an option moves its tickets to the replacement.
+    let small = field.options.iter().find(|o| o.name == "S").expect("S");
+    ws.remove_field_option(&me, &field.id, &medium.id, Some(&small.id))
+        .expect("remove");
+    assert_eq!(
+        ws.get_ticket("DEMO-1").expect("t").custom_fields["effort"],
+        json!(small.id)
+    );
+    // A field with values cannot change type nor be deleted.
+    let to_text = serde_json::from_value(json!({ "field_type": "text" })).expect("patch");
+    assert_eq!(
+        code(ws.update_custom_field(&me, &field.id, to_text).expect_err("type")),
+        ErrorCode::Conflict
+    );
+    assert_eq!(
+        code(ws.delete_custom_field(&me, &field.id).expect_err("values")),
+        ErrorCode::Conflict
+    );
+}
+
+#[test]
+fn configuration_limits_hold_and_archived_entries_do_not_count() {
+    let (ws, me) = workspace();
+    for n in 0..7 {
+        ws.create_ticket_type(
+            &me,
+            waypoint_api::NewTicketType {
+                name: format!("Kind {n}"),
+                icon: None,
+                color: None,
+                template: None,
+            },
+        )
+        .expect("type");
+    }
+    assert!(
+        ws.create_ticket_type(
+            &me,
+            waypoint_api::NewTicketType {
+                name: "Eleventh".into(),
+                icon: None,
+                color: None,
+                template: None
+            }
+        )
+        .is_err()
+    );
+    let field = |n: usize, on_card: bool| NewCustomField {
+        key: format!("field_{n}"),
+        name: format!("Field {n}"),
+        field_type: FieldType::Text,
+        options: None,
+        type_ids: None,
+        required_for_ready: None,
+        show_on_card: Some(on_card),
+    };
+    let mut ids = Vec::new();
+    for n in 0..20 {
+        ids.push(ws.create_custom_field(&me, field(n, n < 4)).expect("field").id);
+    }
+    assert!(
+        ws.create_custom_field(&me, field(20, false)).is_err(),
+        "21 active fields"
+    );
+    assert!(ws.create_custom_field(&me, field(21, true)).is_err());
+    let archive = serde_json::from_value(json!({ "archived": true })).expect("patch");
+    ws.update_custom_field(&me, &ids[0], archive).expect("archive");
+    ws.create_custom_field(&me, field(22, true))
+        .expect("room for one, on the card too");
+    let restore = serde_json::from_value(json!({ "archived": false })).expect("patch");
+    assert!(
+        ws.update_custom_field(&me, &ids[0], restore).is_err(),
+        "back to 21 active"
+    );
+}
+
+#[test]
+fn an_archived_required_field_no_longer_blocks_the_dor() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let field = ws
+        .create_custom_field(
+            &me,
+            NewCustomField {
+                key: "audience".into(),
+                name: "Audience".into(),
+                field_type: FieldType::Text,
+                options: None,
+                type_ids: None,
+                required_for_ready: Some(true),
+                show_on_card: None,
+            },
+        )
+        .expect("field");
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("For whom")])
+        .expect("ticket");
+    assert_eq!(
+        code(
+            ws.set_status(&me, "DEMO-1", "Ready", false, None)
+                .expect_err("required")
+        ),
+        ErrorCode::DorNotMet
+    );
+    ws.update_custom_field(
+        &me,
+        &field.id,
+        serde_json::from_value(json!({ "archived": true })).expect("patch"),
+    )
+    .expect("archive");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None)
+        .expect("ready once archived");
+}
+
+#[test]
+fn a_server_seeds_without_human_and_adds_members() {
+    let ws = Workspace::new(Arc::new(SqliteStore::in_memory().expect("store")));
+    ws.seed("en").expect("seed");
+    assert!(ws.actors().expect("actors").is_empty());
+    assert_eq!(ws.configuration().expect("config").types.len(), 3);
+    let sam = ws.create_human("sam", "Sam Example").expect("member");
+    assert_eq!(sam.kind, waypoint_api::ActorKind::Human);
+    assert_eq!(
+        code(ws.create_human("sam", "Another").expect_err("taken")),
+        ErrorCode::ValidationFailed
+    );
+    assert_eq!(
+        code(ws.create_human("Not Valid", "Bad").expect_err("handle")),
+        ErrorCode::ValidationFailed
+    );
+    ws.ensure_agent("demo-agent").expect("agent");
+    assert!(ws.create_human("demo-agent", "Taken").is_err());
+}

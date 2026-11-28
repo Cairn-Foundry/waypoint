@@ -1,0 +1,100 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Who did what: the attribution of every mutation, the actors, stagnation and lateness.
+
+use chrono::Duration;
+use waypoint_api::{ChecklistKind, NewMilestone, SettingsPatch};
+
+use super::{project, ready_ticket, ticket, timed, workspace};
+
+#[test]
+fn stagnation_and_lateness_show_on_the_overview() {
+    let (ws, me, now) = timed();
+    project(&ws, &me, "DEMO", false);
+    ws.create_milestone(
+        &me,
+        NewMilestone {
+            project: "DEMO".into(),
+            name: "First cut".into(),
+            goal: None,
+            start_date: Some("2026-11-01".into()),
+            target_date: Some("2026-11-05".into()),
+        },
+    )
+    .expect("milestone");
+    let mut work = ready_ticket("Slow work");
+    work.milestone = Some("first cut".into());
+    ws.create_tickets(&me, "DEMO", vec![work]).expect("ticket");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    ws.claim_ticket(&me, "DEMO-1").expect("claim");
+    *now.lock().expect("clock") += Duration::days(8);
+    let overview = ws.overview().expect("overview");
+    let kinds: Vec<&str> = overview.watch.iter().map(|w| w.kind.as_str()).collect();
+    assert!(kinds.contains(&"stale_ticket"), "{kinds:?}");
+    assert!(kinds.contains(&"late_milestone"), "{kinds:?}");
+    assert!(!kinds.contains(&"stale_project"));
+    *now.lock().expect("clock") += Duration::days(7);
+    let kinds: Vec<String> = ws
+        .overview()
+        .expect("overview")
+        .watch
+        .into_iter()
+        .map(|w| w.kind)
+        .collect();
+    assert!(kinds.contains(&"stale_project".to_owned()), "{kinds:?}");
+    ws.update_settings(
+        &me,
+        SettingsPatch {
+            stale_project_days: Some(30),
+            dor: None,
+            stale_ticket_days: None,
+            capture_shortcut: None,
+            theme: None,
+            language: None,
+        },
+    )
+    .expect("settings");
+    let kinds: Vec<String> = ws
+        .overview()
+        .expect("overview")
+        .watch
+        .into_iter()
+        .map(|w| w.kind)
+        .collect();
+    assert!(!kinds.contains(&"stale_project".to_owned()));
+}
+
+#[test]
+fn every_mutation_is_attributed() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    ws.create_tickets(&agent, "DEMO", vec![ticket("Shared")])
+        .expect("ticket");
+    ws.add_checklist_item(&me, "DEMO-1", ChecklistKind::Criterion, "Visible")
+        .expect("item");
+    ws.add_comment(&agent, "DEMO-1", "Picked up the context")
+        .expect("comment");
+    let history = ws.ticket_activity("DEMO-1").expect("activity");
+    let who: Vec<(&str, &str)> = history
+        .iter()
+        .map(|a| (a.actor.handle.as_str(), a.kind.as_str()))
+        .collect();
+    assert_eq!(
+        who,
+        [
+            ("demo-agent", "ticket.created"),
+            ("sam-example", "checklist.added"),
+            ("demo-agent", "comment.added")
+        ]
+    );
+}
+
+#[test]
+fn a_client_named_like_the_human_stays_an_agent() {
+    let (ws, me) = workspace();
+    let impostor = ws.ensure_agent("Sam Example").expect("agent");
+    assert_ne!(impostor.actor_id, me.actor_id);
+    assert!(!impostor.is_human());
+}

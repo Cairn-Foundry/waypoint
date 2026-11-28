@@ -1,0 +1,255 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The workflow: the Definition of Ready, the claim, blocking, cancelling and the timestamps it keeps.
+
+use std::sync::Arc;
+
+use chrono::Duration;
+use serde_json::json;
+use waypoint_api::{Category, DorRule, ErrorCode, NewTicket, TicketFilter, TicketPatch};
+use waypoint_core::{Error, Workspace};
+
+use super::{code, empty_patch, project, ready_ticket, ticket, timed, workspace};
+use crate::SqliteStore;
+
+#[test]
+fn the_dor_guards_ready_and_names_the_missing_rules() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", true);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    let mut bare = ticket("Bare");
+    bare.description = Some(String::new());
+    ws.create_tickets(&agent, "DEMO", vec![bare]).expect("ticket");
+    let error = ws
+        .set_status(&agent, "DEMO-1", "Ready", false, None)
+        .expect_err("refused");
+    match error {
+        Error::DorNotMet(rules) => assert_eq!(rules, [DorRule::Description, DorRule::AcceptanceCriterion]),
+        other => panic!("unexpected {other:?}"),
+    }
+    // An agent cannot force; a human can, and it is traced.
+    assert_eq!(
+        code(
+            ws.set_status(&agent, "DEMO-1", "Ready", true, None)
+                .expect_err("no force")
+        ),
+        ErrorCode::DorNotMet
+    );
+    let forced = ws.set_status(&me, "DEMO-1", "ready", true, None).expect("forced");
+    assert_eq!(forced.category, Category::Ready);
+    let history = ws.ticket_activity("DEMO-1").expect("activity");
+    assert!(
+        history
+            .iter()
+            .any(|a| a.kind == "ticket.status_changed" && a.payload["forced"] == json!(true))
+    );
+}
+
+#[test]
+fn a_ready_ticket_that_loses_the_dor_keeps_its_status_with_a_warning() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Ready one")])
+        .expect("ticket");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    let mut patch = empty_patch();
+    patch.description = Some(String::new());
+    let ticket = ws.update_ticket(&me, "DEMO-1", patch).expect("edit");
+    assert_eq!(ticket.category, Category::Ready);
+    assert!(!ticket.dor.is_met);
+    let summary = &ws.list_tickets(&TicketFilter::default()).expect("list").items[0];
+    assert!(!summary.is_dor_met);
+}
+
+#[test]
+fn claims_once_and_explains_every_refusal() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    let mut blocked = ready_ticket("Blocked");
+    blocked.depends_on = Some(vec!["#1".into()]);
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Base"), blocked, ticket("Draft")])
+        .expect("tickets");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    ws.set_status(&me, "DEMO-2", "Ready", false, None).expect("ready");
+    assert_eq!(
+        code(ws.claim_ticket(&agent, "DEMO-3").expect_err("draft")),
+        ErrorCode::NotReady
+    );
+    assert_eq!(
+        code(ws.claim_ticket(&agent, "DEMO-2").expect_err("blocked")),
+        ErrorCode::Blocked
+    );
+    let claimed = ws.claim_ticket(&agent, "DEMO-1").expect("claim");
+    assert_eq!(claimed.category, Category::InProgress);
+    assert!(claimed.started_at.is_some());
+    assert_eq!(
+        claimed.assignees.iter().map(|a| a.handle.as_str()).collect::<Vec<_>>(),
+        ["demo-agent"]
+    );
+    assert_eq!(
+        code(ws.claim_ticket(&me, "DEMO-1").expect_err("taken")),
+        ErrorCode::AlreadyClaimed
+    );
+    // Closing the dependency unblocks the other one.
+    ws.set_status(&agent, "DEMO-1", "Done", false, None).expect("done");
+    assert!(!ws.get_ticket("DEMO-2").expect("t").is_blocked);
+    ws.claim_ticket(&me, "DEMO-2").expect("now claimable");
+    let released = ws.release_ticket(&me, "DEMO-2", Some("Not today")).expect("release");
+    assert_eq!(released.category, Category::Ready);
+    assert!(released.assignees.is_empty());
+    assert_eq!(released.comments.last().map(|c| c.body.as_str()), Some("Not today"));
+}
+
+#[test]
+fn assignment_never_reserves_a_ticket() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    let mut assigned = ready_ticket("Assigned to me");
+    assigned.assignees = Some(vec!["sam-example".into()]);
+    ws.create_tickets(&me, "DEMO", vec![assigned]).expect("ticket");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    let claimed = ws.claim_ticket(&agent, "DEMO-1").expect("anyone may take it");
+    assert_eq!(claimed.assignees.len(), 2);
+}
+
+#[test]
+fn two_processes_never_claim_the_same_ticket() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    let ws = Workspace::new(Arc::new(SqliteStore::open(&path).expect("store")));
+    ws.initialize("en", "Sam Example").expect("init");
+    let me = ws.human_ctx().expect("human");
+    project(&ws, &me, "DEMO", false);
+    let batch: Vec<NewTicket> = (0..20).map(|i| ready_ticket(&format!("Task {i}"))).collect();
+    ws.create_tickets(&me, "DEMO", batch).expect("tickets");
+    for n in 1..=20 {
+        ws.set_status(&me, &format!("DEMO-{n}"), "Ready", false, None)
+            .expect("ready");
+    }
+    // Each thread has its own store, as two MCP processes would.
+    let handles: Vec<_> = (0..4)
+        .map(|i| {
+            let path = path.clone();
+            std::thread::spawn(move || {
+                let ws = Workspace::new(Arc::new(SqliteStore::open(&path).expect("store")));
+                let agent = ws.ensure_agent(&format!("agent-{i}")).expect("agent");
+                (1..=20)
+                    .filter(|n| ws.claim_ticket(&agent, &format!("DEMO-{n}")).is_ok())
+                    .count()
+            })
+        })
+        .collect();
+    let total: usize = handles.into_iter().map(|h| h.join().expect("thread")).sum();
+    assert_eq!(total, 20, "every ticket claimed exactly once");
+    let page = ws.list_tickets(&TicketFilter::default()).expect("list");
+    assert!(page.items.iter().all(|t| t.assignees.len() == 1));
+}
+
+#[test]
+fn cancelling_needs_a_reason_and_sets_completion() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("Maybe")]).expect("ticket");
+    assert_eq!(
+        code(
+            ws.set_status(&me, "DEMO-1", "Cancelled", false, None)
+                .expect_err("reason")
+        ),
+        ErrorCode::ValidationFailed
+    );
+    let cancelled = ws
+        .set_status(&me, "DEMO-1", "Cancelled", false, Some("Out of scope"))
+        .expect("cancel");
+    assert!(cancelled.completed_at.is_some());
+    assert_eq!(cancelled.comments[0].body, "Out of scope");
+    let reopened = ws.set_status(&me, "DEMO-1", "To refine", false, None).expect("reopen");
+    assert!(reopened.completed_at.is_none());
+}
+
+#[test]
+fn refuses_dependency_cycles() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let mut b = ticket("B");
+    b.depends_on = Some(vec!["#1".into()]);
+    ws.create_tickets(&me, "DEMO", vec![ticket("A"), b]).expect("tickets");
+    assert_eq!(
+        code(ws.add_dependency(&me, "DEMO-1", "DEMO-2").expect_err("cycle")),
+        ErrorCode::ValidationFailed
+    );
+    assert_eq!(
+        code(ws.add_dependency(&me, "DEMO-1", "DEMO-1").expect_err("self")),
+        ErrorCode::ValidationFailed
+    );
+}
+
+#[test]
+fn a_ticket_blocked_by_hand_cannot_be_claimed_and_says_why() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Waiting")])
+        .expect("ticket");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    let patch = TicketPatch {
+        blocked_manual: Some(true),
+        blocked_reason: Some(Some("Waits for the vendor".into())),
+        ..empty_patch()
+    };
+    assert!(ws.update_ticket(&me, "DEMO-1", patch).expect("block").is_blocked);
+    match ws.claim_ticket(&me, "DEMO-1").expect_err("blocked") {
+        Error::Blocked(message) => assert!(message.contains("Waits for the vendor"), "{message}"),
+        other => panic!("unexpected {other:?}"),
+    }
+    let overview = ws.overview().expect("overview");
+    assert!(overview.ready.is_empty(), "a blocked ticket is not in the ready queue");
+    assert!(overview.watch.iter().any(|w| w.kind == "blocked_ticket"));
+}
+
+#[test]
+fn closed_or_deleted_dependencies_no_longer_block() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let mut a = ready_ticket("Depends on two");
+    a.depends_on = Some(vec!["#2".into(), "#3".into()]);
+    ws.create_tickets(&me, "DEMO", vec![a, ticket("Dropped"), ticket("Deleted")])
+        .expect("tickets");
+    assert!(ws.get_ticket("DEMO-1").expect("t").is_blocked);
+    ws.set_status(&me, "DEMO-2", "Cancelled", false, Some("Not needed"))
+        .expect("cancel");
+    assert!(ws.get_ticket("DEMO-1").expect("t").is_blocked);
+    ws.delete_ticket(&me, "DEMO-3").expect("delete");
+    assert!(!ws.get_ticket("DEMO-1").expect("t").is_blocked);
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    ws.claim_ticket(&me, "DEMO-1").expect("claimable");
+}
+
+#[test]
+fn completion_and_start_times_keep_their_first_value() {
+    let (ws, me, now) = timed();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Timed")])
+        .expect("ticket");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    let started = ws.claim_ticket(&me, "DEMO-1").expect("claim").started_at;
+    *now.lock().expect("clock") += Duration::days(1);
+    let done = ws
+        .set_status(&me, "DEMO-1", "Done", false, None)
+        .expect("done")
+        .completed_at;
+    *now.lock().expect("clock") += Duration::days(1);
+    let cancelled = ws
+        .set_status(&me, "DEMO-1", "Cancelled", false, Some("Reverted"))
+        .expect("cancel");
+    assert_eq!(
+        cancelled.completed_at, done,
+        "closed to closed keeps the first completion"
+    );
+    let reopened = ws
+        .set_status(&me, "DEMO-1", "In progress", false, None)
+        .expect("reopen");
+    assert_eq!(reopened.started_at, started);
+    assert!(reopened.completed_at.is_none());
+}

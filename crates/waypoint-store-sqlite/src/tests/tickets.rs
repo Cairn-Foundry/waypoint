@@ -1,0 +1,326 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Tickets and their keys: batches, the Inbox, moves between projects, order, search, trash, pages.
+
+use serde_json::json;
+use waypoint_api::{
+    CaptureInput, Category, ErrorCode, MoveTicket, NewMilestone, NewProject, ProjectPatch, TicketFilter, TicketPatch,
+};
+
+use super::{code, empty_patch, project, ticket, workspace};
+
+#[test]
+fn creates_a_batch_with_local_references_in_draft() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", true);
+    let mut second = ticket("Second");
+    second.depends_on = Some(vec!["#1".into()]);
+    let mut third = ticket("Third");
+    third.depends_on = Some(vec!["#1".into(), "#2".into()]);
+    let created = ws
+        .create_tickets(&me, "DEMO", vec![ticket("First"), second, third])
+        .expect("batch");
+    assert_eq!(
+        created.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(),
+        ["DEMO-1", "DEMO-2", "DEMO-3"]
+    );
+    assert!(created.iter().all(|t| t.category == Category::Draft));
+    let third = ws.get_ticket("DEMO-3").expect("third");
+    assert_eq!(third.depends_on.len(), 2);
+    assert!(third.is_blocked);
+    assert_eq!(
+        third.repository.as_ref().map(|r| r.name.as_str()),
+        Some("demo-app"),
+        "single repository by default"
+    );
+    assert!(
+        third.description.contains("## Context"),
+        "the type template fills the description"
+    );
+}
+
+#[test]
+fn a_failed_batch_creates_nothing() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let mut bad = ticket("Bad");
+    bad.depends_on = Some(vec!["#9".into()]);
+    let error = ws
+        .create_tickets(&me, "DEMO", vec![ticket("Good"), bad])
+        .expect_err("refused");
+    assert_eq!(code(error), ErrorCode::ValidationFailed);
+    assert_eq!(ws.list_tickets(&TicketFilter::default()).expect("list").total, 0);
+    let next = ws.create_tickets(&me, "DEMO", vec![ticket("Next")]).expect("next");
+    assert_eq!(next[0].key, "DEMO-1", "the numbers of a refused batch are not used up");
+}
+
+#[test]
+fn a_ticket_without_project_stays_in_triage() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let captured = ws
+        .capture(
+            &me,
+            CaptureInput {
+                title: "Loose idea".into(),
+                project: None,
+                note: None,
+            },
+        )
+        .expect("capture");
+    assert_eq!(captured.key, "INBOX-1");
+    assert_eq!(captured.category, Category::Triage);
+    assert_eq!(
+        code(
+            ws.set_status(&me, "INBOX-1", "To refine", false, None)
+                .expect_err("no project")
+        ),
+        ErrorCode::ValidationFailed
+    );
+    let tagged = ws
+        .capture(
+            &me,
+            CaptureInput {
+                title: "Night mode #demo".into(),
+                project: None,
+                note: Some("seen on a phone".into()),
+            },
+        )
+        .expect("capture");
+    assert_eq!(tagged.key, "DEMO-1");
+    assert_eq!(tagged.title, "Night mode");
+    let mut patch = empty_patch();
+    patch.project = Some("DEMO".into());
+    let moved = ws.update_ticket(&me, "INBOX-1", patch).expect("attach");
+    assert_eq!(moved.key, "DEMO-2");
+    assert_eq!(
+        ws.get_ticket("INBOX-1").expect("alias").key,
+        "DEMO-2",
+        "the old key still resolves"
+    );
+}
+
+#[test]
+fn a_new_project_key_keeps_old_keys_resolvable() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("One")]).expect("ticket");
+    ws.update_project(
+        &me,
+        "DEMO",
+        ProjectPatch {
+            key: Some("SAMPLE".into()),
+            ..serde_json::from_value(json!({})).expect("patch")
+        },
+    )
+    .expect("rename");
+    assert_eq!(ws.get_ticket("DEMO-1").expect("old").key, "SAMPLE-1");
+    assert_eq!(ws.get_ticket("SAMPLE-1").expect("new").aliases, ["DEMO-1"]);
+    assert_eq!(
+        code(
+            ws.create_project(
+                &me,
+                NewProject {
+                    key: "SAMPLE".into(),
+                    name: "Twice".into(),
+                    description: None,
+                    color: None,
+                    icon: None,
+                    repositories: None
+                }
+            )
+            .expect_err("taken")
+        ),
+        ErrorCode::ValidationFailed
+    );
+}
+
+#[test]
+fn moves_keep_their_order() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("A"), ticket("B"), ticket("C")])
+        .expect("tickets");
+    ws.move_ticket(
+        &me,
+        MoveTicket {
+            key: "DEMO-3".into(),
+            status: None,
+            after: Some(None),
+            before: Some(Some("DEMO-1".into())),
+            force: None,
+        },
+    )
+    .expect("move");
+    let keys: Vec<String> = ws
+        .list_tickets(&TicketFilter::default())
+        .expect("list")
+        .items
+        .into_iter()
+        .map(|t| t.key)
+        .collect();
+    assert_eq!(keys, ["DEMO-3", "DEMO-1", "DEMO-2"]);
+    ws.move_ticket(
+        &me,
+        MoveTicket {
+            key: "DEMO-3".into(),
+            status: Some("Cancelled".into()),
+            after: Some(None),
+            before: Some(None),
+            force: None,
+        },
+    )
+    .expect_err("a reason is needed");
+    ws.move_ticket(
+        &me,
+        MoveTicket {
+            key: "DEMO-3".into(),
+            status: Some("Done".into()),
+            after: Some(None),
+            before: Some(None),
+            force: None,
+        },
+    )
+    .expect("across");
+    let kinds: Vec<String> = ws
+        .ticket_activity("DEMO-3")
+        .expect("activity")
+        .into_iter()
+        .map(|a| a.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        ["ticket.created", "ticket.moved", "ticket.status_changed"],
+        "one entry per gesture"
+    );
+}
+
+#[test]
+fn full_text_search_finds_words_and_keys() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let mut described = ticket("Order queue");
+    described.description = Some("Tables lose patience over time".into());
+    ws.create_tickets(&me, "DEMO", vec![described, ticket("Sound effects")])
+        .expect("tickets");
+    let found = ws.search("patien", false, 10).expect("search");
+    assert_eq!(found.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(), ["DEMO-1"]);
+    let found = ws.search("DEMO-2", false, 10).expect("key");
+    assert_eq!(found[0].key, "DEMO-2");
+    assert!(ws.search("\"*(", false, 10).expect("odd text").is_empty());
+}
+
+#[test]
+fn deleted_tickets_leave_lists_and_come_back() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    ws.create_tickets(&me, "DEMO", vec![ticket("Gone")]).expect("ticket");
+    assert_eq!(
+        code(ws.delete_ticket(&agent, "DEMO-1").expect_err("human only")),
+        ErrorCode::Forbidden
+    );
+    ws.delete_ticket(&me, "DEMO-1").expect("delete");
+    assert_eq!(ws.list_tickets(&TicketFilter::default()).expect("list").total, 0);
+    let trash = ws
+        .list_tickets(&TicketFilter {
+            in_trash: Some(true),
+            ..TicketFilter::default()
+        })
+        .expect("trash");
+    assert_eq!(trash.total, 1);
+    ws.restore_ticket(&me, "DEMO-1").expect("restore");
+    ws.delete_ticket(&me, "DEMO-1").expect("delete");
+    assert_eq!(ws.empty_trash(&me).expect("empty"), 1);
+    assert_eq!(code(ws.get_ticket("DEMO-1").expect_err("gone")), ErrorCode::NotFound);
+}
+
+#[test]
+fn pages_through_long_lists() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", (0..25).map(|i| ticket(&format!("T{i}"))).collect())
+        .expect("tickets");
+    let first = ws
+        .list_tickets(&TicketFilter {
+            limit: Some(10),
+            ..TicketFilter::default()
+        })
+        .expect("page");
+    assert_eq!((first.items.len(), first.total), (10, 25));
+    let last = ws
+        .list_tickets(&TicketFilter {
+            limit: Some(10),
+            cursor: Some("20".into()),
+            ..TicketFilter::default()
+        })
+        .expect("page");
+    assert_eq!(last.items.len(), 5);
+    assert!(last.next_cursor.is_none());
+}
+
+#[test]
+fn a_former_project_key_is_never_reused() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("Kept")]).expect("ticket");
+    let rename = |key: &str| ProjectPatch {
+        key: Some(key.into()),
+        ..serde_json::from_value(json!({})).expect("patch")
+    };
+    ws.update_project(&me, "DEMO", rename("SAMPLE")).expect("rename");
+    let taken = ws.create_project(
+        &me,
+        NewProject {
+            key: "DEMO".into(),
+            name: "Other".into(),
+            description: None,
+            color: None,
+            icon: None,
+            repositories: None,
+        },
+    );
+    assert_eq!(code(taken.expect_err("former key")), ErrorCode::ValidationFailed);
+    // The project that owned the key may take it back: its old keys still lead to the same tickets.
+    ws.update_project(&me, "SAMPLE", rename("DEMO")).expect("back");
+    assert_eq!(ws.get_ticket("SAMPLE-1").expect("alias").key, "DEMO-1");
+    assert_eq!(ws.get_ticket("DEMO-1").expect("number").title, "Kept");
+}
+
+#[test]
+fn a_ticket_moved_back_and_forth_keeps_every_key() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", true);
+    project(&ws, &me, "SAMPLE", false);
+    ws.create_milestone(
+        &me,
+        NewMilestone {
+            project: "DEMO".into(),
+            name: "First".into(),
+            goal: None,
+            start_date: None,
+            target_date: None,
+        },
+    )
+    .expect("milestone");
+    let mut first = ticket("Traveller");
+    first.milestone = Some("First".into());
+    ws.create_tickets(&me, "DEMO", vec![first]).expect("ticket");
+    let to = |key: &str| TicketPatch {
+        project: Some(key.into()),
+        ..empty_patch()
+    };
+    let moved = ws.update_ticket(&me, "DEMO-1", to("SAMPLE")).expect("move");
+    assert_eq!(moved.key, "SAMPLE-1");
+    assert!(
+        moved.milestone_id.is_none(),
+        "a milestone of another project is dropped"
+    );
+    assert!(moved.repository.is_none(), "a repository of another project is dropped");
+    let back = ws.update_ticket(&me, "SAMPLE-1", to("DEMO")).expect("back");
+    assert_eq!(back.key, "DEMO-2");
+    for key in ["DEMO-1", "SAMPLE-1", "DEMO-2"] {
+        assert_eq!(ws.get_ticket(key).expect(key).id, back.id, "{key}");
+    }
+}
