@@ -1,8 +1,49 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Placeholder, replaced by its owner.
+// A ticket in full page, with its project and milestone as a breadcrumb.
+
+import { Link, useParams } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
+
+import { EmptyState } from '@/components/EmptyState';
+import { TicketDetail } from '@/components/ticket/TicketDetail';
+import { useProject, useTicket } from '@/lib/queries';
 
 export function TicketPageView() {
-  return null;
+  const { t } = useTranslation();
+  const { key } = useParams({ from: '/tickets/$key' });
+  const { data: ticket, isError } = useTicket(key);
+  const { data: project } = useProject(ticket?.project_key ?? '');
+  const milestone = project?.milestones.find((m) => m.id === ticket?.milestone_id);
+
+  if (isError) return <EmptyState title={t('ticket.notFound')} />;
+  if (!ticket) return <p className="p-8 text-sm text-muted-foreground">{t('common.loading')}</p>;
+
+  return (
+    <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-8 py-6">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] text-muted-foreground">
+        {project ? (
+          <Link to="/projects/$key/$tab" params={{ key: project.project.key, tab: 'board' }} className="hover:text-foreground">
+            {project.project.name}
+          </Link>
+        ) : (
+          <Link to="/inbox" className="hover:text-foreground">
+            {t('common.nav.inbox')}
+          </Link>
+        )}
+        {milestone && project && (
+          <>
+            <span aria-hidden="true">/</span>
+            <Link to="/projects/$key/$tab" params={{ key: project.project.key, tab: 'lots' }} className="hover:text-foreground">
+              {milestone.name}
+            </Link>
+          </>
+        )}
+        <span aria-hidden="true">/</span>
+        <span className="font-mono text-xs text-foreground">{ticket.key}</span>
+      </nav>
+      <TicketDetail ticket={ticket} variant="page" />
+    </div>
+  );
 }
