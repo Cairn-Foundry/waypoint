@@ -62,6 +62,16 @@ cargo clippy -p waypoint-desktop --all-targets -- -D warnings
 pnpm dev                                        # the application, front hot-reloaded
 ```
 
+To drive the real front in a plain browser (for a screenshot or a browser automation tool), run the
+development bridge on a throwaway workspace and inject `apps/desktop/scripts/dev-bridge.js` before
+the page loads; it stands in for the Tauri IPC:
+
+```sh
+cargo run -p waypoint-store-sqlite --example seed -- /tmp/waypoint-demo.db 6 30
+cargo run -p waypoint-store-sqlite --example rpc_bridge -- /tmp/waypoint-demo.db
+pnpm --filter @waypoint/desktop web:dev
+```
+
 A single test: `cargo test -p waypoint-store-sqlite <name>` or `pnpm --filter @waypoint/desktop test <file>`.
 
 ## Never touch the real workspace
