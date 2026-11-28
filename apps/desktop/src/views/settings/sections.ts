@@ -13,6 +13,7 @@ export const SETTINGS_SECTIONS = [
   'integrations',
   'data',
   'general',
+  'personal',
 ] as const;
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number];

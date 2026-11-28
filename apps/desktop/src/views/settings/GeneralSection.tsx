@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Theme, language, the quick capture shortcut and the name of the local person.
+// The quick capture shortcut and the name of the local person.
 
 import type { Configuration } from '@waypoint/client';
 import { useEffect, useState } from 'react';
@@ -10,27 +10,21 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { showError } from '@/lib/errors';
-import { useAction, useCurrentActor, useMyPreferences } from '@/lib/queries';
+import { useAction, useCurrentActor } from '@/lib/queries';
 import { useCapabilities } from '@/lib/session';
 import { isDesktop, shell } from '@/lib/shell';
 
 import { InlineName, SettingRow, SettingsSection } from './parts';
 
-const THEMES = ['system', 'light', 'dark'] as const;
-const LANGUAGES = ['system', 'en', 'fr'] as const;
-
 export function GeneralSection({ config }: { config: Configuration }) {
   const { t } = useTranslation();
   const { data: human } = useCurrentActor();
-  const { data: preferences } = useMyPreferences();
   const { canUseLocalWorkspace } = useCapabilities();
   const [shortcut, setShortcut] = useState(config.settings.capture_shortcut);
   useEffect(() => setShortcut(config.settings.capture_shortcut), [config.settings.capture_shortcut]);
 
   const save = useAction((client, patch: { capture_shortcut?: string }) => client.updateSettings(patch));
-  const choose = useAction((client, patch: { theme?: string; language?: string }) => client.updateMyPreferences(patch));
   const rename = useAction((client, id: string, name: string) => client.renameActor(id, name));
 
   const saveShortcut = async () => {
@@ -48,34 +42,6 @@ export function GeneralSection({ config }: { config: Configuration }) {
 
   return (
     <SettingsSection id="general" title={t('settings.sections.general')}>
-      <SettingRow title={t('settings.general.theme')}>
-        <Select value={preferences?.theme ?? 'system'} onValueChange={(theme) => void choose.run({ theme })}>
-          <SelectTrigger className="w-40" aria-label={t('settings.general.theme')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {THEMES.map((theme) => (
-              <SelectItem key={theme} value={theme}>
-                {t(`settings.general.themes.${theme}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </SettingRow>
-      <SettingRow title={t('settings.general.language')}>
-        <Select value={preferences?.language ?? 'system'} onValueChange={(language) => void choose.run({ language })}>
-          <SelectTrigger className="w-40" aria-label={t('settings.general.language')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {LANGUAGES.map((language) => (
-              <SelectItem key={language} value={language}>
-                {t(`settings.general.languages.${language}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </SettingRow>
       {canUseLocalWorkspace && (
       <SettingRow title={t('settings.general.capture')} hint={t('settings.general.captureHint')}>
         <form

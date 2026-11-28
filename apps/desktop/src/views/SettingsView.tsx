@@ -17,6 +17,7 @@ import { GeneralSection } from '@/views/settings/GeneralSection';
 import { IntegrationsSection } from '@/views/settings/IntegrationsSection';
 import { isSettingsSection, SETTINGS_SECTIONS, type SettingsSectionId } from '@/views/settings/sections';
 import { LabelsSection } from '@/views/settings/LabelsSection';
+import { PersonalSection } from '@/views/settings/PersonalSection';
 import { SignalsSection } from '@/views/settings/SignalsSection';
 import { StatusesSection } from '@/views/settings/StatusesSection';
 import { TypesSection } from '@/views/settings/TypesSection';
@@ -32,6 +33,7 @@ const SECTION_VIEWS: Record<SettingsSectionId, (config: Configuration) => React.
   integrations: () => <IntegrationsSection />,
   data: () => <DataSection />,
   general: (config) => <GeneralSection config={config} />,
+  personal: () => <PersonalSection />,
 };
 
 export function SettingsView() {
@@ -46,7 +48,7 @@ export function SettingsView() {
       <header className="flex flex-col gap-1">
         <h1 className="m-0 text-[22px] font-semibold tracking-tight">{t('settings.title')}</h1>
         <p className="m-0 text-[13px] text-muted-foreground">{t('settings.subtitle')}</p>
-        {isConfigReadOnly && (
+        {isConfigReadOnly && section !== 'personal' && (
           <p role="note" className="m-0 mt-2 rounded-lg border bg-warn-soft px-3 py-2 text-[13px] text-warn-text">
             {t('settings.adminOnly')}
           </p>

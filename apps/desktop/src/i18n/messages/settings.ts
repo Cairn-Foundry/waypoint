@@ -6,7 +6,7 @@
 const en = {
   title: 'Global settings',
   subtitle: 'One configuration for every project: everything can be named, the structure cannot change.',
-  adminOnly: 'Only an administrator of this server changes the configuration. You can read it here.',
+  adminOnly: 'Only an administrator of this server changes the configuration. You can read it here, and choose your own theme and language in My preferences.',
   navLabel: 'Settings sections',
   sections: {
     statuses: 'Statuses',
@@ -18,6 +18,7 @@ const en = {
     integrations: 'Integrations',
     data: 'Data',
     general: 'General',
+    personal: 'My preferences',
   },
   statuses: {
     hint: 'The 6 categories are fixed; statuses are renamed, added and reordered inside each one ({{max}} at most).',
@@ -184,12 +185,14 @@ const en = {
     openTrash: 'Open the trash',
     desktopOnly: 'Available on the local workspace of the desktop application.',
   },
-  general: {
-    appearance: 'Appearance',
+  personal: {
+    hint: 'Just for you: these choices change nothing for anyone else.',
     theme: 'Theme',
     themes: { system: 'System', light: 'Light', dark: 'Dark' },
     language: 'Language',
     languages: { system: 'System', en: 'English', fr: 'Français' },
+  },
+  general: {
     capture: 'Quick capture shortcut',
     captureHint: 'A global shortcut, for example CommandOrControl+Shift+Space',
     captureSaved: 'Shortcut saved',
@@ -201,7 +204,7 @@ const en = {
 const fr: typeof en = {
   title: 'Réglages globaux',
   subtitle: 'Une seule configuration pour tous les projets : on peut tout nommer, pas changer la structure.',
-  adminOnly: "Seul un administrateur de ce serveur modifie la configuration. Tu peux la consulter ici.",
+  adminOnly: "Seul un administrateur de ce serveur modifie la configuration. Tu peux la consulter ici, et choisir ton thème et ta langue dans Mes préférences.",
   navLabel: 'Sections des réglages',
   sections: {
     statuses: 'États',
@@ -213,6 +216,7 @@ const fr: typeof en = {
     integrations: 'Intégrations',
     data: 'Données',
     general: 'Général',
+    personal: 'Mes préférences',
   },
   statuses: {
     hint: "Les 6 catégories sont fixes ; les états se renomment, s'ajoutent et se réordonnent dans chacune ({{max}} au plus).",
@@ -380,12 +384,14 @@ const fr: typeof en = {
     openTrash: 'Ouvrir la corbeille',
     desktopOnly: "Disponible sur l'espace local de l'application de bureau.",
   },
-  general: {
-    appearance: 'Apparence',
+  personal: {
+    hint: "Rien que pour toi : ces choix ne changent rien pour les autres.",
     theme: 'Thème',
     themes: { system: 'Système', light: 'Clair', dark: 'Sombre' },
     language: 'Langue',
     languages: { system: 'Système', en: 'English', fr: 'Français' },
+  },
+  general: {
     capture: 'Raccourci de capture rapide',
     captureHint: 'Un raccourci global, par exemple CommandOrControl+Shift+Space',
     captureSaved: 'Raccourci enregistré',

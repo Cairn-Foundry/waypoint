@@ -4,12 +4,14 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { SessionContext } from '@/lib/session';
 import { configuration, createFakeClient } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 import { SettingsView } from '@/views/SettingsView';
 import { DorSection } from '@/views/settings/DorSection';
 import { keyFromName } from '@/views/settings/FieldDialog';
 import { FieldsSection } from '@/views/settings/FieldsSection';
+import { PersonalSection } from '@/views/settings/PersonalSection';
 import { StatusesSection } from '@/views/settings/StatusesSection';
 
 describe('StatusesSection', () => {
@@ -85,7 +87,36 @@ describe('SettingsView', () => {
     const { client } = createFakeClient();
     renderWithApp(<SettingsView />, client);
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
-    expect(nav.querySelectorAll('a')).toHaveLength(9);
+    expect(nav.querySelectorAll('a')).toHaveLength(10);
     expect(await screen.findByRole('heading', { name: 'Statuses' })).toBeTruthy();
+  });
+});
+
+describe('PersonalSection', () => {
+  const member = { mode: 'web', handle: 'alex', isAdmin: false, http: { baseUrl: '' }, signOut: async () => {} } as const;
+
+  it('shows the choices of the caller and lets a member who is not an admin change them', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(
+      <SessionContext.Provider value={member}>
+        <PersonalSection />
+      </SessionContext.Provider>,
+      client,
+    );
+    const theme = await screen.findByRole('combobox', { name: 'Theme' });
+    await waitFor(() => expect(theme.textContent).toBe('Light'));
+    expect(screen.getByRole('combobox', { name: 'Language' }).textContent).toBe('English');
+
+    fireEvent.keyDown(theme, { key: 'Enter' });
+    fireEvent.keyDown(await screen.findByRole('option', { name: 'Dark' }), { key: 'Enter' });
+    await waitFor(() => expect(calls).toContainEqual(['updateMyPreferences', [{ theme: 'dark' }]]));
+    expect(calls.some(([method]) => method === 'updateSettings')).toBe(false);
+  });
+
+  it('follows the system until the caller chose', async () => {
+    const { client } = createFakeClient({ myPreferences: async () => ({ theme: 'system', language: 'system' }) });
+    renderWithApp(<PersonalSection />, client);
+    const language = await screen.findByRole('combobox', { name: 'Language' });
+    await waitFor(() => expect(language.textContent).toBe('System'));
   });
 });
