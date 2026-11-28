@@ -6,6 +6,7 @@
 const en = {
   title: 'Global settings',
   subtitle: 'One configuration for every project: everything can be named, the structure cannot change.',
+  adminOnly: 'Only an administrator of this server changes the configuration. You can read it here.',
   navLabel: 'Settings sections',
   sections: {
     statuses: 'Statuses',
@@ -200,6 +201,7 @@ const en = {
 const fr: typeof en = {
   title: 'Réglages globaux',
   subtitle: 'Une seule configuration pour tous les projets : on peut tout nommer, pas changer la structure.',
+  adminOnly: "Seul un administrateur de ce serveur modifie la configuration. Tu peux la consulter ici.",
   navLabel: 'Sections des réglages',
   sections: {
     statuses: 'États',

@@ -91,8 +91,9 @@ line; the session stays in the shell and the page never sees it.
 
 A personal access token opens `/mcp` only: the rest of the API (`/api/rpc`, the tokens themselves)
 needs a signed-in session, so a leaked agent token can neither delete nor change the configuration.
-Every member has the same rights on the workspace; the admin flag marks who manages the server and
-restricts nothing yet.
+Every member works on every project, milestone and ticket. Only an administrator (`--admin`)
+changes what all of them share: the statuses, types and custom fields, the settings, the names of
+the actors, and the emptying of the trash (`ADMIN_METHODS` in `crates/waypoint-core/src/rpc.rs`).
 
 The client acts as the member who owns the token: its changes show under that member in the
 activity. A client that speaks MCP over HTTP can use `https://waypoint.example.com/mcp` directly with
