@@ -24,7 +24,7 @@
   --secondary: #f4f4f5;
   --secondary-foreground: #18181b;
   --muted: #f4f4f5;
-  --muted-foreground: #71717a;
+  --muted-foreground: #63636b;
   --accent: #f4f4f5;
   --accent-foreground: #18181b;
   --destructive: #dc2626;
@@ -33,7 +33,7 @@
   --ring: #2563eb;
   --sidebar: #f4f4f5;
   --subtle: #52525b;
-  --faint: #a1a1aa;
+  --faint: #71717a;
   --line: #f4f4f5;
   --column: #f4f4f5;
 
@@ -63,7 +63,7 @@
   --secondary: #1f2125;
   --secondary-foreground: #e6e7ea;
   --muted: #1f2125;
-  --muted-foreground: #8b8f98;
+  --muted-foreground: #9a9ea7;
   --accent: #1f2125;
   --accent-foreground: #e6e7ea;
   --destructive: #ef5b5b;
@@ -72,7 +72,7 @@
   --ring: #6d8bff;
   --sidebar: #0a0b0d;
   --subtle: #a3a7af;
-  --faint: #6b7079;
+  --faint: #8b8f98;
   --line: #1f2125;
   --column: #17181b;
 
@@ -192,3 +192,16 @@
 .markdown blockquote { border-left: 3px solid var(--border); padding-left: 0.75em; color: var(--muted-foreground); }
 .markdown table { border-collapse: collapse; }
 .markdown :where(th, td) { border: 1px solid var(--border); padding: 0.25em 0.5em; }
+
+/* Overlay scrollbars hide a wide timeline's extent: this one stays visible. */
+.scrollbar-visible::-webkit-scrollbar {
+  height: 10px;
+}
+.scrollbar-visible::-webkit-scrollbar-track {
+  background: var(--muted);
+}
+.scrollbar-visible::-webkit-scrollbar-thumb {
+  background: var(--faint);
+  border-radius: 999px;
+  border: 2px solid var(--muted);
+}

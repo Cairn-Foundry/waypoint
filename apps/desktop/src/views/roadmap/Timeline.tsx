@@ -7,6 +7,7 @@
 import { Link } from '@tanstack/react-router';
 import type { Milestone, MilestonePatch, Project } from '@waypoint/client';
 import { cn } from 'cn';
+import { Crosshair } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -65,6 +66,7 @@ export function Timeline({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [dropLane, setDropLane] = useState<string | null>(null);
   const moved = useRef(false);
+  const [scrollLeft, setScrollLeft] = useState(0);
 
   const columns = useMemo(() => ticks(zoom, range), [zoom, range]);
   const byProject = useMemo(() => {
@@ -79,6 +81,10 @@ export function Timeline({
   }, [milestones]);
 
   const todayOffset = place(range, today, today).offset;
+
+  const scrollToToday = (behavior: ScrollBehavior = 'auto') => {
+    scroller.current?.scrollTo({ left: Math.max(0, todayOffset * px - 160), behavior });
+  };
 
   // Opens on today, a little after the left edge.
   useEffect(() => {
@@ -141,11 +147,20 @@ export function Timeline({
 
   return (
     <section aria-label={t('roadmap.timeline')} className="min-w-0 flex-[999_1_640px] overflow-hidden rounded-xl border bg-card">
-      <div ref={scroller} className="overflow-x-auto">
+      <div ref={scroller} className="scrollbar-visible overflow-x-auto" onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}>
         <div className="relative" style={{ width: LABEL_WIDTH + width }}>
           <div className="sticky top-0 z-10 flex border-b bg-card">
-            <div className="sticky left-0 z-20 shrink-0 bg-card px-4 py-2.5 text-xs text-muted-foreground" style={{ width: LABEL_WIDTH }}>
-              {t('roadmap.project')}
+            <div className="sticky left-0 z-20 flex shrink-0 items-center gap-2 bg-card px-4 py-1.5 text-xs text-muted-foreground" style={{ width: LABEL_WIDTH }}>
+              <span className="flex-1">{t('roadmap.project')}</span>
+              <button
+                type="button"
+                onClick={() => scrollToToday('smooth')}
+                aria-label={t('roadmap.backToToday')}
+                title={t('roadmap.backToToday')}
+                className="grid size-6 place-items-center rounded-md hover:bg-muted"
+              >
+                <Crosshair size={14} aria-hidden="true" />
+              </button>
             </div>
             {columns.map((column) => (
               <div
@@ -203,6 +218,9 @@ export function Timeline({
                     const span = drag?.id === milestone.id ? dragSpan(drag.span, drag.mode, drag.days) : base;
                     const { offset, length } = place(range, span.start, span.end);
                     const { done, total } = milestone.progress;
+                    // The name follows the scroll: a bar that starts off the left edge keeps it readable.
+                    const barWidth = Math.max(length * px, 18);
+                    const hidden = Math.min(Math.max(0, scrollLeft - offset * px), Math.max(0, barWidth - 80));
                     const percent = total === 0 ? 0 : Math.round((done / total) * 100);
                     const label = t('roadmap.barLabel', {
                       name: milestone.name,
@@ -231,7 +249,7 @@ export function Timeline({
                           milestone.state === 'done' && 'bg-background',
                           drag?.id === milestone.id && 'z-10 shadow-md',
                         )}
-                        style={{ left: offset * px, width: Math.max(length * px, 18) }}
+                        style={{ left: offset * px, width: barWidth, paddingLeft: 10 + hidden }}
                       >
                         <span className="truncate text-xs font-medium">{milestone.name}</span>
                         <span className={cn('text-[11px] whitespace-nowrap', milestone.is_late ? 'text-late-text' : 'text-muted-foreground')}>
@@ -260,6 +278,13 @@ export function Timeline({
               className="pointer-events-none absolute inset-y-0 border-l-2 border-today"
               style={{ left: LABEL_WIDTH + todayOffset * px + px / 2 }}
             />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0.5 z-10 -translate-x-1/2 rounded bg-today px-1.5 text-[10px] leading-4 font-semibold text-white"
+              style={{ left: LABEL_WIDTH + todayOffset * px + px / 2 + 1 }}
+            >
+              {t('roadmap.todayChip')}
+            </span>
           </div>
         </div>
       </div>
