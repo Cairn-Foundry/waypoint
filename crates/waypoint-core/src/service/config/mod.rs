@@ -1,0 +1,246 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The global configuration: statuses in fixed categories, ticket types, custom fields, labels, settings.
+
+use waypoint_api::{
+    Actor, ActorKind, Category, Configuration, CustomField, Label, Limits, Settings, Status, TicketType,
+};
+
+use crate::rules::{NAME_MAX, active_dor_rules, is_valid_color};
+use crate::store::Tx;
+use crate::{Error, Result, Workspace, new_id, seed};
+
+mod fields;
+mod labels;
+mod portable;
+mod settings;
+mod statuses;
+mod types;
+
+pub const LIMITS: Limits = Limits {
+    statuses_per_category: 6,
+    ticket_types: 10,
+    active_custom_fields: 20,
+    fields_on_card: 4,
+};
+
+const SETTINGS_KEY: &str = "settings";
+pub(crate) const INBOX_SEQ_KEY: &str = "inbox_seq";
+pub const CONFIG_SCHEMA_VERSION: u32 = 1;
+const DEFAULT_COLOR: &str = "#71717A";
+
+/// The configuration read once per transaction, with the lookups the services need.
+pub struct Loaded {
+    pub statuses: Vec<Status>,
+    pub types: Vec<TicketType>,
+    pub fields: Vec<CustomField>,
+    pub labels: Vec<Label>,
+    pub settings: Settings,
+    pub actors: Vec<Actor>,
+}
+
+impl Loaded {
+    pub fn load(tx: &dyn Tx) -> Result<Self> {
+        Ok(Loaded {
+            statuses: tx.statuses()?,
+            types: tx.ticket_types()?,
+            fields: tx.custom_fields()?,
+            labels: tx.labels()?,
+            settings: read_settings(tx)?,
+            actors: tx.actors()?,
+        })
+    }
+
+    pub fn status(&self, id: &str) -> Result<&Status> {
+        self.statuses
+            .iter()
+            .find(|status| status.id == id)
+            .ok_or_else(|| Error::not_found(format!("status `{id}`")))
+    }
+
+    pub fn category_of(&self, status_id: &str) -> Category {
+        self.status(status_id).map_or(Category::Draft, |status| status.category)
+    }
+
+    pub fn default_status(&self, category: Category) -> Result<&Status> {
+        let active = || {
+            self.statuses
+                .iter()
+                .filter(|s| s.category == category && s.archived_at.is_none())
+        };
+        active()
+            .find(|status| status.is_default)
+            .or_else(|| active().next())
+            .ok_or_else(|| Error::Conflict(format!("no status in the category {}", category.as_str())))
+    }
+
+    /// A status by id, by name (any case) or by category name, which stands for its default status.
+    pub fn resolve_status(&self, wanted: &str) -> Result<&Status> {
+        let wanted = wanted.trim();
+        let active = self.statuses.iter().filter(|status| status.archived_at.is_none());
+        if let Some(status) = active
+            .clone()
+            .find(|s| s.id == wanted || s.name.to_lowercase() == wanted.to_lowercase())
+        {
+            return Ok(status);
+        }
+        if let Some(category) = Category::parse(wanted) {
+            return self.default_status(category);
+        }
+        Err(Error::invalid(
+            "status",
+            format!(
+                "unknown status `{wanted}`; known: {}",
+                active.map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ")
+            ),
+        ))
+    }
+
+    pub fn resolve_type(&self, wanted: &str) -> Result<&TicketType> {
+        let wanted = wanted.trim();
+        let active = self.types.iter().filter(|kind| kind.archived_at.is_none());
+        active
+            .clone()
+            .find(|t| t.id == wanted || t.name.to_lowercase() == wanted.to_lowercase())
+            .ok_or_else(|| {
+                Error::invalid(
+                    "type",
+                    format!(
+                        "unknown ticket type `{wanted}`; known: {}",
+                        active.map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")
+                    ),
+                )
+            })
+    }
+
+    pub fn first_type(&self) -> Result<&TicketType> {
+        self.types
+            .iter()
+            .find(|kind| kind.archived_at.is_none())
+            .ok_or_else(|| Error::Conflict("no ticket type is configured".into()))
+    }
+
+    pub fn field_by_key(&self, key: &str) -> Option<&CustomField> {
+        self.fields.iter().find(|field| field.key == key)
+    }
+
+    pub fn actor(&self, wanted: &str) -> Option<&Actor> {
+        let wanted = wanted.trim().trim_start_matches('@');
+        self.actors
+            .iter()
+            .find(|actor| actor.id == wanted || actor.handle.eq_ignore_ascii_case(wanted))
+    }
+}
+
+pub(crate) fn read_settings(tx: &dyn Tx) -> Result<Settings> {
+    Ok(tx
+        .setting(SETTINGS_KEY)?
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default())
+}
+
+fn write_settings(tx: &mut dyn Tx, settings: &Settings) -> Result<()> {
+    tx.set_setting(
+        SETTINGS_KEY,
+        &serde_json::to_value(settings).map_err(|e| Error::Storage(e.to_string()))?,
+    )
+}
+
+fn check_color(color: Option<&str>) -> Result<String> {
+    match color {
+        None => Ok(DEFAULT_COLOR.into()),
+        Some(color) if is_valid_color(color) => Ok(color.to_uppercase()),
+        Some(_) => Err(Error::invalid("color", "expected a color #RRGGBB")),
+    }
+}
+
+fn last_position<'a>(positions: impl Iterator<Item = &'a str>) -> Option<String> {
+    positions.max().map(str::to_owned)
+}
+
+impl Workspace {
+    /// Seeds the configuration of a new workspace (statuses, types, settings) and leaves an existing one
+    /// alone. A server seeds the configuration without any local human: its members come later.
+    pub fn seed(&self, language: &str) -> Result<()> {
+        self.write(|tx| seed_configuration(tx, language))
+    }
+
+    /// Seeds a new workspace (statuses, types, settings, the local human) and leaves an existing one alone.
+    /// Returns the human actor.
+    pub fn initialize(&self, language: &str, human_name: &str) -> Result<Actor> {
+        self.write(|tx| {
+            seed_configuration(tx, language)?;
+            if let Some(human) = tx.actors()?.into_iter().find(|actor| actor.kind == ActorKind::Human) {
+                return Ok(human);
+            }
+            let name = human_name.trim();
+            let display_name = if name.is_empty() {
+                "Me".to_owned()
+            } else {
+                name.chars().take(NAME_MAX).collect()
+            };
+            let handle = handle_from(&display_name);
+            let human = Actor {
+                id: new_id(),
+                kind: ActorKind::Human,
+                handle,
+                display_name,
+                created_at: self.now(),
+            };
+            tx.insert_actor(&human)?;
+            Ok(human)
+        })
+    }
+
+    pub fn configuration(&self) -> Result<Configuration> {
+        self.read(|tx| {
+            let loaded = Loaded::load(tx)?;
+            Ok(Configuration {
+                active_dor_rules: active_dor_rules(&loaded.settings.dor),
+                statuses: loaded.statuses,
+                types: loaded.types,
+                custom_fields: loaded.fields,
+                labels: loaded.labels,
+                settings: loaded.settings,
+                limits: LIMITS,
+            })
+        })
+    }
+}
+
+fn seed_configuration(tx: &mut dyn Tx, language: &str) -> Result<()> {
+    if tx.statuses()?.is_empty() {
+        let (statuses, types) = seed::defaults(language);
+        for status in &statuses {
+            tx.upsert_status(status)?;
+        }
+        for kind in &types {
+            tx.upsert_ticket_type(kind)?;
+        }
+        let settings = Settings {
+            language: if language.starts_with("fr") {
+                "fr".into()
+            } else {
+                "en".into()
+            },
+            ..Settings::default()
+        };
+        write_settings(tx, &settings)?;
+    }
+    Ok(())
+}
+
+/// A handle from a display name: lower case, letters, digits and dashes.
+pub(crate) fn handle_from(name: &str) -> String {
+    let mut handle = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_alphanumeric() {
+            handle.push(c);
+        } else if !handle.ends_with('-') && !handle.is_empty() {
+            handle.push('-');
+        }
+    }
+    let handle = handle.trim_matches('-').chars().take(40).collect::<String>();
+    if handle.is_empty() { "me".into() } else { handle }
+}
