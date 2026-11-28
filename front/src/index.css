@@ -188,6 +188,27 @@
   cursor: pointer;
 }
 
+/* The generated dialogs centre themselves with translate(-50%, -50%): on an odd width or a
+   fractional height the whole box, text included, lands on half pixels and the webview draws it
+   blurred. Centring by layout (inset 0, auto margins) lets the browser snap it to whole pixels. */
+[data-slot='dialog-content'],
+[data-slot='alert-dialog-content'] {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  translate: none;
+}
+/* A dialog placed at its own height (the palette: `top-[18%] translate-y-0`) keeps it. */
+[data-slot='dialog-content']:not([class*='translate-y-0']),
+[data-slot='alert-dialog-content'] {
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
