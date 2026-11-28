@@ -1,15 +1,13 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { cleanup, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import type { Overview } from '@waypoint/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createFakeClient, milestone, project, tickets } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 import { HomeView } from '@/views/HomeView';
-
-afterEach(cleanup);
 
 const busy: Overview = {
   projects: [{ project, active_milestone: milestone, heat: [0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1], next_ready: tickets[0] ?? null }],

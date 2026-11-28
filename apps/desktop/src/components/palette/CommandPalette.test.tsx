@@ -1,24 +1,12 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 
 import { CommandPalette } from '@/components/palette/CommandPalette';
 import { createFakeClient, tickets } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
-
-beforeAll(() => {
-  // jsdom lacks what cmdk and Radix measure with.
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-  Element.prototype.scrollIntoView ??= () => {};
-});
-
-afterEach(cleanup);
 
 describe('CommandPalette', () => {
   it('offers the navigation, the actions and the settings sections', async () => {

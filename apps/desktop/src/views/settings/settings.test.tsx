@@ -1,8 +1,8 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 
 import { configuration, createFakeClient } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
@@ -11,18 +11,6 @@ import { DorSection } from '@/views/settings/DorSection';
 import { keyFromName } from '@/views/settings/FieldDialog';
 import { FieldsSection } from '@/views/settings/FieldsSection';
 import { StatusesSection } from '@/views/settings/StatusesSection';
-
-beforeAll(() => {
-  // jsdom lacks what cmdk and Radix measure with.
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-  Element.prototype.scrollIntoView ??= () => {};
-});
-
-afterEach(cleanup);
 
 describe('StatusesSection', () => {
   it('shows the six fixed categories with their statuses', async () => {

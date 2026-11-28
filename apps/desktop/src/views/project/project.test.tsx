@@ -1,8 +1,8 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 
 import { NewTicketDialog } from '@/components/NewTicketDialog';
 import { configuration, createFakeClient, milestone, project, tickets } from '@/test/fake-client';
@@ -15,8 +15,6 @@ import { LotsTab } from './LotsTab';
 
 const detail = { project, milestones: [milestone], labels: configuration.labels };
 const noop = () => {};
-
-afterEach(cleanup);
 
 describe('BoardTab', () => {
   it('draws one column per status and folds done and cancelled', async () => {

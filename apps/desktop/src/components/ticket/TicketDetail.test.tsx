@@ -1,16 +1,14 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 
 import { createFakeClient, fullTicket } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 
 import { describeEvent } from './ActivityFeed';
 import { TicketDetail } from './TicketDetail';
-
-afterEach(cleanup);
 
 describe('TicketDetail', () => {
   it('shows the ticket, its DoR and its checklists', async () => {

@@ -1,15 +1,13 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Milestone } from '@waypoint/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createFakeClient, milestone } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 import { RoadmapView } from '@/views/RoadmapView';
-
-afterEach(cleanup);
 
 const undated: Milestone = { ...milestone, id: 'm-later', name: 'Later ideas', start_date: null, target_date: null, position: 'C' };
 
