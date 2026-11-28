@@ -272,6 +272,20 @@ impl FromRequestParts<Arc<AppState>> for Authed {
     }
 }
 
+impl Authed {
+    /// A personal access token is what an agent holds: it opens /mcp, where nothing is deleted and the
+    /// configuration is read only. The rpc door and the tokens themselves need a signed-in session.
+    fn require_session(&self) -> ApiResult<()> {
+        if matches!(self.credential, Credential::Token { .. }) {
+            return Err(ApiError::new(
+                ErrorCode::Forbidden,
+                "a personal access token opens /mcp only: sign in for the full API",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// The client address, when the server runs behind a real listener (tests have none).
 struct ClientIp(String);
 
@@ -333,7 +347,9 @@ async fn login(
     Json(input): Json<Login>,
 ) -> ApiResult<Response> {
     let handle = input.handle.trim().to_lowercase();
-    let keys = vec![format!("ip:{ip}"), format!("handle:{handle}")];
+    // Keyed on the handle, never on the address alone: behind the TLS proxy every person shares one
+    // address, and a lock on it would shut every member out.
+    let keys = vec![format!("handle:{handle}"), format!("pair:{ip}:{handle}")];
     if let Some(wait) = state.limiter.locked_for(&keys) {
         return Ok((
             StatusCode::TOO_MANY_REQUESTS,
@@ -380,6 +396,7 @@ async fn me(State(state): State<Arc<AppState>>, authed: Authed) -> Json<Value> {
 }
 
 async fn list_tokens(State(state): State<Arc<AppState>>, authed: Authed) -> ApiResult<Json<Value>> {
+    authed.require_session()?;
     let auth = state.auth.clone();
     let tokens = blocking(move || auth.tokens(&authed.user.actor_id)).await??;
     Ok(Json(json!(tokens)))
@@ -395,6 +412,7 @@ async fn create_token(
     authed: Authed,
     Json(input): Json<NewToken>,
 ) -> ApiResult<Response> {
+    authed.require_session()?;
     let auth = state.auth.clone();
     let created = blocking(move || auth.create_token(&authed.user.actor_id, &input.name)).await?;
     match created {
@@ -412,6 +430,7 @@ async fn revoke_token(
     authed: Authed,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
+    authed.require_session()?;
     let auth = state.auth.clone();
     if blocking(move || auth.revoke_token(&authed.user.actor_id, &id)).await?? {
         Ok(StatusCode::NO_CONTENT)
@@ -427,6 +446,7 @@ async fn rpc(
     Path(method): Path<String>,
     body: Bytes,
 ) -> ApiResult<Json<Value>> {
+    authed.require_session()?;
     let params: Value = if body.iter().all(u8::is_ascii_whitespace) {
         Value::Null
     } else {

@@ -180,6 +180,12 @@ async fn logs_in_refuses_a_wrong_password_and_backs_off() {
         "even the right password waits"
     );
     assert!(locked.headers.get(header::RETRY_AFTER).is_some());
+    let other = login(&s.app, "sam").await;
+    assert_eq!(
+        other.status,
+        StatusCode::OK,
+        "a lock on one handle never shuts out another member"
+    );
 }
 
 #[tokio::test]
@@ -351,6 +357,22 @@ async fn a_token_opens_mcp_until_revoked() {
     assert_eq!(captured.body["result"]["isError"], json!(false), "{:?}", captured.body);
     let ticket = s.state.ws.get_ticket("INBOX-1").expect("captured");
     assert_eq!(ticket.created_by.handle, "sam", "the token acts as its member");
+    let as_agent = rpc(&s.app, &token, "delete_ticket", json!({ "key": "INBOX-1" })).await;
+    assert_eq!(
+        as_agent.status,
+        StatusCode::FORBIDDEN,
+        "a token never reaches the full rpc door"
+    );
+    assert!(s.state.ws.get_ticket("INBOX-1").is_ok());
+    let minted = post("/api/tokens")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(json_body(json!({ "name": "another" })))
+        .expect("request");
+    assert_eq!(
+        send(&s.app, minted).await.status,
+        StatusCode::FORBIDDEN,
+        "a token mints no token"
+    );
     let list = send(
         &s.app,
         Request::get("/api/tokens")
