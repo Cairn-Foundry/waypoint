@@ -7,15 +7,17 @@
 import { Link, useLocation } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { ChevronRight, Home, Inbox, LogOut, Map, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, Star } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ProjectSquare } from '@/components/bits';
 import { Logo } from '@/components/Logo';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { ProfileSwitcher } from '@/components/ProfileSwitcher';
+import { useMediaQuery } from '@/lib/hooks';
 import { useCurrentActor, useOverview, useProjects } from '@/lib/queries';
 import { useSession } from '@/lib/session';
+import { readStored, writeStored } from '@/lib/storage';
 import { useUi } from '@/lib/ui';
 
 const item = 'flex h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] text-foreground hover:bg-card/70';
@@ -28,34 +30,19 @@ const NARROW = '(max-width: 1100px)';
 type Choice = 'full' | 'rail' | null;
 
 function readChoice(): Choice {
-  try {
-    const value = window.localStorage.getItem(STORAGE_KEY);
-    return value === 'full' || value === 'rail' ? value : null;
-  } catch {
-    return null;
-  }
+  const value = readStored(STORAGE_KEY);
+  return value === 'full' || value === 'rail' ? value : null;
 }
 
 /** Rail when the person chose it, or when the window is narrow and nothing was chosen. */
 function useRail() {
   const [choice, setChoice] = useState<Choice>(readChoice);
-  const [isNarrow, setNarrow] = useState(() => window.matchMedia?.(NARROW).matches ?? false);
-  useEffect(() => {
-    const media = window.matchMedia?.(NARROW);
-    if (!media) return;
-    const onChange = () => setNarrow(media.matches);
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, []);
+  const isNarrow = useMediaQuery(NARROW);
   const isRail = choice ? choice === 'rail' : isNarrow;
   const toggle = () => {
     const next = isRail ? 'full' : 'rail';
     setChoice(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // Storage refused: the choice lasts for the session.
-    }
+    writeStored(STORAGE_KEY, next);
   };
   return { isRail, toggle };
 }

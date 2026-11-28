@@ -9,6 +9,8 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { BackupInfo, ExportResult } from '@waypoint/client';
 
+import { readStored, writeStored } from '@/lib/storage';
+
 export interface AppInfo {
   version: string;
   db_path: string;
@@ -75,20 +77,11 @@ const PROFILE_KEY = 'waypoint.profile';
 
 /** The profile this window works on; null for the local workspace. */
 export function activeProfile(): string | null {
-  try {
-    return window.localStorage.getItem(PROFILE_KEY);
-  } catch {
-    return null;
-  }
+  return readStored(PROFILE_KEY);
 }
 
 /** Switches the workspace of every window: the page starts again on the other client. */
 export function switchProfile(name: string | null) {
-  try {
-    if (name) window.localStorage.setItem(PROFILE_KEY, name);
-    else window.localStorage.removeItem(PROFILE_KEY);
-  } catch {
-    return;
-  }
-  window.location.reload();
+  // Without storage the restarted page would land on the same workspace: stay instead.
+  if (writeStored(PROFILE_KEY, name || null)) window.location.reload();
 }

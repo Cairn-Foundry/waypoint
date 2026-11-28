@@ -3,27 +3,17 @@
 
 // Applies the theme and the language of the settings, and follows the system when they say so.
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Toaster } from 'sonner';
 
 import i18n, { resolveLanguage } from '@/i18n';
+import { useMediaQuery } from '@/lib/hooks';
 import { useConfiguration } from '@/lib/queries';
-
-function systemIsDark() {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-}
 
 export function useIsDark() {
   const { data } = useConfiguration();
   const theme = data?.settings.theme ?? 'system';
-  const [isSystemDark, setSystemDark] = useState(systemIsDark);
-  useEffect(() => {
-    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
-    if (!media) return;
-    const onChange = () => setSystemDark(media.matches);
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, []);
+  const isSystemDark = useMediaQuery('(prefers-color-scheme: dark)');
   return theme === 'dark' || (theme === 'system' && isSystemDark);
 }
 

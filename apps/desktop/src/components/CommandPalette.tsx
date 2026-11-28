@@ -30,6 +30,7 @@ import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { useIsDark } from '@/components/Preferences';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { statusOf, typeOf } from '@/lib/config';
+import { useDebounced } from '@/lib/hooks';
 import { useAction, useConfiguration, useProjects, useSearch } from '@/lib/queries';
 import { useOpenTicket, useUi } from '@/lib/ui';
 import { isDesktop, shell } from '@/lib/shell';
@@ -46,15 +47,6 @@ interface Entry {
 }
 
 const TABS = ['board', 'list', 'lots', 'settings'] as const;
-
-function useDebounced(value: string, delay: number) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), delay);
-    return () => window.clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation();

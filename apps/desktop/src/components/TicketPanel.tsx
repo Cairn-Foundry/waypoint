@@ -9,13 +9,14 @@ import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/EmptyState';
 import { TicketDetail } from '@/components/ticket/TicketDetail';
 import { useTicket } from '@/lib/queries';
+import { readStored, writeStored } from '@/lib/storage';
 
 const WIDTH_KEY = 'waypoint.panel-width';
 const MIN_WIDTH = 360;
 const MAX_WIDTH = 900;
 
 function storedWidth(): number {
-  const value = Number(typeof localStorage === 'undefined' ? NaN : localStorage.getItem(WIDTH_KEY));
+  const value = Number(readStored(WIDTH_KEY));
   return Number.isFinite(value) && value >= MIN_WIDTH ? Math.min(value, MAX_WIDTH) : 440;
 }
 
@@ -26,7 +27,7 @@ export function TicketPanel({ ticketKey, onClose }: { ticketKey: string; onClose
   const drag = useRef<{ x: number; width: number } | null>(null);
 
   useEffect(() => {
-    localStorage.setItem(WIDTH_KEY, String(width));
+    writeStored(WIDTH_KEY, String(width));
   }, [width]);
 
   const onPointerMove = (event: React.PointerEvent) => {

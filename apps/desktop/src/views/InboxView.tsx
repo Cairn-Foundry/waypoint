@@ -6,7 +6,7 @@
 import type { TicketSummary } from '@waypoint/client';
 import { cn } from 'cn';
 import { Search, Zap } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Kbd, ProjectSquare, ShortcutHint } from '@/components/bits';
@@ -14,6 +14,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { useChangeStatus } from '@/components/StatusGate';
 import { Button } from '@/components/ui/button';
+import { useWindowKeydown } from '@/lib/hooks';
 import { isTyping, moveCursor } from '@/lib/keyboard';
 import { useAction, useProjects, useTickets } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
@@ -57,49 +58,45 @@ export function InboxView() {
     if (await changeStatus({ key: ticket.key, status: 'draft' })) leave(ticket.key);
   };
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === '/' && !isTyping(event)) {
-        event.preventDefault();
-        search.current?.focus();
-        return;
-      }
-      if (isTyping(event) || event.altKey || document.querySelector('[role="dialog"], [role="alertdialog"]') || !current) return;
-      const key = event.key;
-      if ((event.metaKey || event.ctrlKey) && key === 'Enter') {
-        event.preventDefault();
-        open(current.key);
-        return;
-      }
-      if (event.metaKey || event.ctrlKey) return;
-      if (key === 'j' || key === 'k') {
-        event.preventDefault();
-        setCursor(moveCursor(keys, current.key, key === 'j' ? 1 : -1));
-      } else if (key === 'd' || (key === 'Enter' && !(event.target as HTMLElement).closest('button, a, select'))) {
-        event.preventDefault();
-        void toDraft(current);
-      } else if (key === 'p') {
-        event.preventDefault();
-        pane.current?.focusProjects();
-      } else if (key === 't') {
-        event.preventDefault();
-        pane.current?.nextType();
-      } else if (key === 'm') {
-        event.preventDefault();
-        pane.current?.focusMilestone();
-      } else if (key === 'e') {
-        event.preventDefault();
-        pane.current?.rename();
-      } else if (/^[1-9]$/.test(key)) {
-        event.preventDefault();
-        pane.current?.pickProject(Number(key) - 1);
-      } else if (key === 'Backspace' || key === 'Delete') {
-        event.preventDefault();
-        setToDelete(current);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+  useWindowKeydown((event) => {
+    if (event.key === '/' && !isTyping(event)) {
+      event.preventDefault();
+      search.current?.focus();
+      return;
+    }
+    if (isTyping(event) || event.altKey || document.querySelector('[role="dialog"], [role="alertdialog"]') || !current) return;
+    const key = event.key;
+    if ((event.metaKey || event.ctrlKey) && key === 'Enter') {
+      event.preventDefault();
+      open(current.key);
+      return;
+    }
+    if (event.metaKey || event.ctrlKey) return;
+    if (key === 'j' || key === 'k') {
+      event.preventDefault();
+      setCursor(moveCursor(keys, current.key, key === 'j' ? 1 : -1));
+    } else if (key === 'd' || (key === 'Enter' && !(event.target as HTMLElement).closest('button, a, select'))) {
+      event.preventDefault();
+      void toDraft(current);
+    } else if (key === 'p') {
+      event.preventDefault();
+      pane.current?.focusProjects();
+    } else if (key === 't') {
+      event.preventDefault();
+      pane.current?.nextType();
+    } else if (key === 'm') {
+      event.preventDefault();
+      pane.current?.focusMilestone();
+    } else if (key === 'e') {
+      event.preventDefault();
+      pane.current?.rename();
+    } else if (/^[1-9]$/.test(key)) {
+      event.preventDefault();
+      pane.current?.pickProject(Number(key) - 1);
+    } else if (key === 'Backspace' || key === 'Delete') {
+      event.preventDefault();
+      setToDelete(current);
+    }
   });
 
   return (

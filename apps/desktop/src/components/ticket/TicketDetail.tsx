@@ -7,7 +7,7 @@ import { Link } from '@tanstack/react-router';
 import type { Ticket } from '@waypoint/client';
 import { cn } from 'cn';
 import { ChevronDown, Maximize2, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -18,6 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input';
 import { Markdown } from '@/components/Markdown';
 import { statusOf, typeOf } from '@/lib/config';
+import { useWindowKeydown } from '@/lib/hooks';
 import { isTyping } from '@/lib/keyboard';
 import { useAction, useConfiguration, useCurrentActor } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
@@ -167,19 +168,15 @@ export function TicketDetail({
   const criteriaDone = criteria.filter((item) => item.checked).length;
 
   // S T P A L M act on this ticket, unless a board or list behind holds a cursor of its own.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (document.querySelector('[data-ticket-cursor], [role="dialog"], [role="alertdialog"]')) return;
-      const kind = PICKER_KEYS[event.key.toLowerCase()];
-      if (kind) {
-        event.preventDefault();
-        setPicker(kind);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useWindowKeydown((event) => {
+    if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (document.querySelector('[data-ticket-cursor], [role="dialog"], [role="alertdialog"]')) return;
+    const kind = PICKER_KEYS[event.key.toLowerCase()];
+    if (kind) {
+      event.preventDefault();
+      setPicker(kind);
+    }
+  });
 
   const header = (
     <div className="flex flex-wrap items-center gap-2">

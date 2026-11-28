@@ -13,6 +13,7 @@ import { NewTicketDialog } from '@/components/NewTicketDialog';
 import { Sidebar } from '@/components/Sidebar';
 import { StatusGateProvider } from '@/components/StatusGate';
 import { TicketPanel } from '@/components/TicketPanel';
+import { useWindowKeydown } from '@/lib/hooks';
 import { isTyping } from '@/lib/keyboard';
 import { useActivitySync, useProjects } from '@/lib/queries';
 import { isDesktop, shell } from '@/lib/shell';
@@ -46,44 +47,40 @@ export function Layout() {
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setPaletteOpen((isOpen) => !isOpen);
-        return;
+  useWindowKeydown((event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      setPaletteOpen((isOpen) => !isOpen);
+      return;
+    }
+    if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (pendingG.current !== null) {
+      window.clearTimeout(pendingG.current);
+      pendingG.current = null;
+      const key = event.key.toLowerCase();
+      if (key === 'i') void navigate({ to: '/inbox' });
+      else if (key === 'o') void navigate({ to: '/' });
+      else if (key === 'r') void navigate({ to: '/roadmap' });
+      else if (key === 'p') {
+        const first = currentProject ?? projects?.[0]?.key;
+        if (first) void navigate({ to: '/projects/$key/$tab', params: { key: first, tab: 'board' } });
       }
-      if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (pendingG.current !== null) {
-        window.clearTimeout(pendingG.current);
-        pendingG.current = null;
-        const key = event.key.toLowerCase();
-        if (key === 'i') void navigate({ to: '/inbox' });
-        else if (key === 'o') void navigate({ to: '/' });
-        else if (key === 'r') void navigate({ to: '/roadmap' });
-        else if (key === 'p') {
-          const first = currentProject ?? projects?.[0]?.key;
-          if (first) void navigate({ to: '/projects/$key/$tab', params: { key: first, tab: 'board' } });
-        }
-        event.preventDefault();
-        return;
-      }
-      if (event.key === 'g') {
-        pendingG.current = window.setTimeout(() => (pendingG.current = null), 1200);
-        return;
-      }
-      if (event.key === 'c' && !document.querySelector('[role="dialog"]')) {
-        event.preventDefault();
-        setNewTicket(currentProject ? { project: currentProject } : {});
-        return;
-      }
-      if (event.key === 'Escape' && openKey && !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) {
-        open(null);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [navigate, currentProject, projects, openKey, open]);
+      event.preventDefault();
+      return;
+    }
+    if (event.key === 'g') {
+      pendingG.current = window.setTimeout(() => (pendingG.current = null), 1200);
+      return;
+    }
+    if (event.key === 'c' && !document.querySelector('[role="dialog"]')) {
+      event.preventDefault();
+      setNewTicket(currentProject ? { project: currentProject } : {});
+      return;
+    }
+    if (event.key === 'Escape' && openKey && !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) {
+      open(null);
+    }
+  });
 
   return (
     <UiContext.Provider value={ui}>

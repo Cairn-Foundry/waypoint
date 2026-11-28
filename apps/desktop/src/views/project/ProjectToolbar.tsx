@@ -6,7 +6,7 @@
 
 import type { Priority, ProjectDetail } from '@waypoint/client';
 import { Plus, Search, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -18,6 +18,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useWindowKeydown } from '@/lib/hooks';
 import { isTyping } from '@/lib/keyboard';
 import { useActors, useConfiguration } from '@/lib/queries';
 import { PRIORITIES } from '@/components/ticket/pickers';
@@ -43,16 +44,12 @@ export function ProjectToolbar({
   const search = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === '/' && !isTyping(event) && !document.querySelector('[role="dialog"]')) {
-        event.preventDefault();
-        search.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useWindowKeydown((event) => {
+    if (event.key === '/' && !isTyping(event) && !document.querySelector('[role="dialog"]')) {
+      event.preventDefault();
+      search.current?.focus();
+    }
+  });
 
   const types = config?.types.filter((x) => !x.archived_at) ?? [];
   const milestones = detail.milestones.filter((m) => !m.archived_at);
