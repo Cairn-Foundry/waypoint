@@ -46,7 +46,12 @@ fn body(error: Error) -> ErrorBody {
 }
 
 fn internal(message: impl ToString) -> ErrorBody {
-    ErrorBody { code: ErrorCode::Internal, message: message.to_string(), fields: Vec::new(), rules: Vec::new() }
+    ErrorBody {
+        code: ErrorCode::Internal,
+        message: message.to_string(),
+        fields: Vec::new(),
+        rules: Vec::new(),
+    }
 }
 
 /// The one door of the front into the core: no rule lives here.
@@ -65,6 +70,41 @@ fn cli_path() -> Option<String> {
     let name = if cfg!(windows) { "waypoint.exe" } else { "waypoint" };
     let path = exe.parent()?.join(name);
     path.is_file().then(|| path.to_string_lossy().into_owned())
+}
+
+/// Links the bundled CLI into a folder of the `PATH`: `/usr/local/bin` when writable, else
+/// `~/.local/bin`. The front asks for confirmation first. Returns the link written.
+#[tauri::command]
+fn install_cli() -> Result<String, ErrorBody> {
+    let source = cli_path().ok_or_else(|| internal("the waypoint command is not bundled with this build"))?;
+    #[cfg(unix)]
+    {
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let candidates = [Some(PathBuf::from("/usr/local/bin")), home.map(|h| h.join(".local/bin"))];
+        for dir in candidates.into_iter().flatten() {
+            if std::fs::create_dir_all(&dir).is_err() {
+                continue;
+            }
+            let link = dir.join("waypoint");
+            if link.symlink_metadata().is_ok() {
+                // Only a link we would have written is replaced; a real file there is someone else's.
+                if !link.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+                    continue;
+                }
+                if std::fs::remove_file(&link).is_err() {
+                    continue;
+                }
+            }
+            if std::os::unix::fs::symlink(&source, &link).is_ok() {
+                return Ok(link.to_string_lossy().into_owned());
+            }
+        }
+        Err(internal(format!("no writable folder of the PATH: link {source} yourself")))
+    }
+    #[cfg(not(unix))]
+    {
+        Err(internal(format!("add the folder of {source} to your PATH")))
+    }
 }
 
 #[tauri::command]
@@ -99,7 +139,10 @@ async fn export_markdown(
 ) -> Result<ExportResult, ErrorBody> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let options = waypoint_export::ExportOptions { project, include_archived };
+        let options = waypoint_export::ExportOptions {
+            project,
+            include_archived,
+        };
         waypoint_export::export(&state.ws, std::path::Path::new(&directory), &options)
     })
     .await
@@ -162,7 +205,9 @@ fn set_capture_shortcut(app: AppHandle, state: State<'_, Arc<AppState>>, acceler
 }
 
 fn register_shortcut(app: &AppHandle, state: &AppState, accelerator: &str) -> Result<(), String> {
-    let shortcut: Shortcut = accelerator.parse().map_err(|e| format!("invalid shortcut `{accelerator}`: {e}"))?;
+    let shortcut: Shortcut = accelerator
+        .parse()
+        .map_err(|e| format!("invalid shortcut `{accelerator}`: {e}"))?;
     let mut current = state.shortcut.lock().map_err(|_| "poisoned".to_owned())?;
     if let Some(previous) = current.take() {
         let _ = app.global_shortcut().unregister(previous);
@@ -216,11 +261,16 @@ fn watch(app: AppHandle, state: Arc<AppState>) {
 }
 
 fn language() -> String {
-    std::env::var("LANG").or_else(|_| std::env::var("LC_ALL")).unwrap_or_default().to_lowercase()
+    std::env::var("LANG")
+        .or_else(|_| std::env::var("LC_ALL"))
+        .unwrap_or_default()
+        .to_lowercase()
 }
 
 fn human_name() -> String {
-    std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_default()
+    std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_default()
 }
 
 fn open_state() -> Result<AppState, String> {
@@ -233,7 +283,14 @@ fn open_state() -> Result<AppState, String> {
     // A failed backup must not keep the application closed: it is retried on the next launch.
     let _ = backup::daily(&store, &backup::backup_dir(&db_path), &today);
     let seen = AtomicI64::new(ws.last_activity_id().unwrap_or(0));
-    Ok(AppState { ws, ctx, store, db_path, seen, shortcut: std::sync::Mutex::new(None) })
+    Ok(AppState {
+        ws,
+        ctx,
+        store,
+        db_path,
+        seen,
+        shortcut: std::sync::Mutex::new(None),
+    })
 }
 
 fn main() {
@@ -252,7 +309,11 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().with_denylist(&[CAPTURE_LABEL]).build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&[CAPTURE_LABEL])
+                .build(),
+        )
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -282,7 +343,11 @@ fn main() {
                     let _ = hidden.hide();
                 }
             });
-            let accelerator = state.ws.configuration().map(|c| c.settings.capture_shortcut).unwrap_or_default();
+            let accelerator = state
+                .ws
+                .configuration()
+                .map(|c| c.settings.capture_shortcut)
+                .unwrap_or_default();
             if let Err(error) = register_shortcut(app.handle(), &state, &accelerator) {
                 eprintln!("waypoint: the capture shortcut is not available: {error}");
             }
@@ -292,6 +357,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             rpc,
             app_info,
+            install_cli,
             backup_now,
             export_markdown,
             save_config,

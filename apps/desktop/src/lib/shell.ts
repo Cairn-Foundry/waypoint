@@ -18,6 +18,8 @@ export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNA
 
 export const shell = {
   appInfo: () => invoke<AppInfo>('app_info'),
+  /** Links the bundled CLI into the PATH; the caller confirms with the person first. */
+  installCli: () => invoke<string>('install_cli'),
   backupNow: () => invoke<BackupInfo>('backup_now'),
   exportMarkdown: (directory: string, project: string | null, includeArchived: boolean) =>
     invoke<ExportResult>('export_markdown', { directory, project, includeArchived }),
