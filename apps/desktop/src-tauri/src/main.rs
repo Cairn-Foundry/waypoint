@@ -280,9 +280,10 @@ fn watch(app: AppHandle, state: Arc<AppState>) {
     });
 }
 
+/// The language of the system: an application started from the Finder or a menu has no `LANG`.
 fn language() -> String {
-    std::env::var("LANG")
-        .or_else(|_| std::env::var("LC_ALL"))
+    sys_locale::get_locale()
+        .or_else(|| std::env::var("LANG").ok())
         .unwrap_or_default()
         .to_lowercase()
 }
