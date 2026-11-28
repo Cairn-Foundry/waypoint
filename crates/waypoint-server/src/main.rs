@@ -91,6 +91,16 @@ fn data_dir(args: &Args) -> PathBuf {
         .map_or_else(|| PathBuf::from("waypoint-data"), PathBuf::from)
 }
 
+/// `--bind`, else `WAYPOINT_BIND`, else the loopback: the server is never open to the network by default.
+fn bind_address(args: &Args) -> Result<SocketAddr, Failure> {
+    let bind = args
+        .value("--bind")
+        .or_else(|| env("WAYPOINT_BIND"))
+        .unwrap_or_else(|| "127.0.0.1:8470".into());
+    bind.parse()
+        .map_err(|_| usage(format!("--bind: not an address: {bind}")))
+}
+
 fn open(data: &Path) -> Result<(Arc<SqliteStore>, Workspace, Arc<AuthStore>), Failure> {
     std::fs::create_dir_all(data).map_err(|e| fail(format!("cannot create {}: {e}", data.display())))?;
     #[cfg(unix)]
@@ -143,13 +153,7 @@ fn serve(args: &[String]) -> Result<(), Failure> {
     if !args.positional.is_empty() {
         return Err(usage("serve takes only options"));
     }
-    let bind = args
-        .value("--bind")
-        .or_else(|| env("WAYPOINT_BIND"))
-        .unwrap_or_else(|| "127.0.0.1:8470".into());
-    let bind: SocketAddr = bind
-        .parse()
-        .map_err(|_| usage(format!("--bind: not an address: {bind}")))?;
+    let bind = bind_address(&args)?;
     let data = data_dir(&args);
     let web = args.value("--web").or_else(|| env("WAYPOINT_WEB")).map(PathBuf::from);
     let public_url = args.value("--public-url").or_else(|| env("WAYPOINT_PUBLIC_URL"));
@@ -303,13 +307,7 @@ fn user(args: &[String]) -> Result<(), Failure> {
 fn health(args: &[String]) -> Result<(), Failure> {
     use std::io::Read;
     let args = parse(args, &["--bind"], &[])?;
-    let bind = args
-        .value("--bind")
-        .or_else(|| env("WAYPOINT_BIND"))
-        .unwrap_or_else(|| "127.0.0.1:8470".into());
-    let mut address: SocketAddr = bind
-        .parse()
-        .map_err(|_| usage(format!("--bind: not an address: {bind}")))?;
+    let mut address = bind_address(&args)?;
     if address.ip().is_unspecified() {
         address.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
     }
