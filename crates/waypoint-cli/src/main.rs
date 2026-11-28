@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use waypoint_core::Workspace;
 use waypoint_export::ExportOptions;
-use waypoint_store_sqlite::{SqliteStore, backup, paths};
+use waypoint_store_sqlite::{SqliteStore, account, backup, paths};
 
 mod remote;
 
@@ -57,7 +57,7 @@ fn open(path: &Path) -> Result<(Arc<SqliteStore>, Workspace), Failure> {
     let store = Arc::new(SqliteStore::open(path).map_err(fail)?);
     let ws = Workspace::new(store.clone());
     let language = sys_locale::get_locale().or_else(|| env("LANG")).unwrap_or_default();
-    let name = env("USER").or_else(|| env("USERNAME")).unwrap_or_default();
+    let name = account::person_name();
     ws.initialize(if language.starts_with("fr") { "fr" } else { "en" }, &name)
         .map_err(fail)?;
     Ok((store, ws))

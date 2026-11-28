@@ -12,6 +12,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 use waypoint_core::{Error, Result, Store, Tx};
 
+pub mod account;
 pub mod backup;
 pub mod paths;
 pub mod profiles;

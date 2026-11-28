@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use tauri_plugin_global_shortcut::Shortcut;
 use waypoint_core::{ActorCtx, Workspace};
-use waypoint_store_sqlite::{SqliteStore, backup, paths};
+use waypoint_store_sqlite::{SqliteStore, account, backup, paths};
 
 pub struct AppState {
     pub ws: Workspace,
@@ -29,18 +29,13 @@ fn language() -> String {
         .to_lowercase()
 }
 
-fn human_name() -> String {
-    std::env::var("USER")
-        .or_else(|_| std::env::var("USERNAME"))
-        .unwrap_or_default()
-}
-
 /// Opens the workspace of this machine, creating it on first launch, and takes the daily backup.
 pub fn open() -> Result<AppState, String> {
     let db_path = paths::database_path().ok_or("cannot find the data folder of the application")?;
     let store = Arc::new(SqliteStore::open(&db_path).map_err(|e| e.to_string())?);
     let ws = Workspace::new(store.clone());
-    ws.initialize(&language(), &human_name()).map_err(|e| e.to_string())?;
+    ws.initialize(&language(), &account::person_name())
+        .map_err(|e| e.to_string())?;
     let ctx = ws.human_ctx().map_err(|e| e.to_string())?;
     let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
     // A failed backup must not keep the application closed: it is retried on the next launch.

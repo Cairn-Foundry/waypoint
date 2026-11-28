@@ -19,6 +19,11 @@ serde.workspace = true
 serde_json.workspace = true
 uuid.workspace = true
 chrono.workspace = true
+whoami = { version = "2", default-features = false, features = ["std"], optional = true }
+
+[features]
+# The name of the system account, for the first person of a local workspace: the application and the CLI.
+account = ["dep:whoami"]
 
 [dev-dependencies]
 tempfile.workspace = true
