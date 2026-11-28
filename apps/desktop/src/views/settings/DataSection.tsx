@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
 import { keys, useAppInfo } from '@/lib/queries';
-import { useSession } from '@/lib/session';
+import { useCapabilities } from '@/lib/session';
 import { dialogs, shell } from '@/lib/shell';
 
 import { SettingRow, SettingsSection } from './parts';
@@ -20,8 +20,7 @@ export function DataSection() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { data: info } = useAppInfo();
-  // The files, backups and export act on the local workspace: not on a server.
-  const canUseFiles = useSession().mode === 'desktop';
+  const { canUseLocalWorkspace: canUseFiles } = useCapabilities();
 
   const guarded = async (work: () => Promise<void>) => {
     try {

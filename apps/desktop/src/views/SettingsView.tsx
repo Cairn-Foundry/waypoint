@@ -8,7 +8,7 @@ import { cn } from 'cn';
 import { useTranslation } from 'react-i18next';
 
 import { useConfiguration } from '@/lib/queries';
-import { useSession } from '@/lib/session';
+import { useCapabilities } from '@/lib/session';
 import { DataSection } from '@/views/settings/DataSection';
 import { DorSection } from '@/views/settings/DorSection';
 import { FieldsSection } from '@/views/settings/FieldsSection';
@@ -26,7 +26,7 @@ function isSection(value: string): value is SettingsSectionId {
 
 export function SettingsView() {
   const { t } = useTranslation();
-  const session = useSession();
+  const { isConfigReadOnly } = useCapabilities();
   const { section: raw } = useParams({ strict: false }) as { section?: string };
   const section: SettingsSectionId = raw && isSection(raw) ? raw : 'statuses';
   const { data: config } = useConfiguration();
@@ -36,7 +36,7 @@ export function SettingsView() {
       <header className="flex flex-col gap-1">
         <h1 className="m-0 text-[22px] font-semibold tracking-tight">{t('settings.title')}</h1>
         <p className="m-0 text-[13px] text-muted-foreground">{t('settings.subtitle')}</p>
-        {session.mode === 'web' && !session.isAdmin && (
+        {isConfigReadOnly && (
           <p role="note" className="m-0 mt-2 rounded-lg border bg-warn-soft px-3 py-2 text-[13px] text-warn-text">
             {t('settings.adminOnly')}
           </p>

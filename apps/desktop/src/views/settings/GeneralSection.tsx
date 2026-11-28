@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { showError } from '@/lib/errors';
 import { useAction, useCurrentActor } from '@/lib/queries';
-import { useSession } from '@/lib/session';
+import { useCapabilities } from '@/lib/session';
 import { isDesktop, shell } from '@/lib/shell';
 
 import { InlineName, SettingRow, SettingsSection } from './parts';
@@ -24,7 +24,7 @@ const LANGUAGES = ['system', 'en', 'fr'] as const;
 export function GeneralSection({ config }: { config: Configuration }) {
   const { t } = useTranslation();
   const { data: human } = useCurrentActor();
-  const session = useSession();
+  const { canUseLocalWorkspace } = useCapabilities();
   const [shortcut, setShortcut] = useState(config.settings.capture_shortcut);
   useEffect(() => setShortcut(config.settings.capture_shortcut), [config.settings.capture_shortcut]);
 
@@ -74,7 +74,7 @@ export function GeneralSection({ config }: { config: Configuration }) {
           </SelectContent>
         </Select>
       </SettingRow>
-      {session.mode === 'desktop' && (
+      {canUseLocalWorkspace && (
       <SettingRow title={t('settings.general.capture')} hint={t('settings.general.captureHint')}>
         <form
           className="flex items-center gap-2"

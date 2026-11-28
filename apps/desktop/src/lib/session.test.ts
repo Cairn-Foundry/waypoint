@@ -1,0 +1,29 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, it } from 'vitest';
+
+import { capabilitiesOf } from '@/lib/session';
+
+describe('capabilitiesOf', () => {
+  it('gives the files of the machine to the local workspace only', () => {
+    expect(capabilitiesOf({ mode: 'desktop' })).toMatchObject({ canUseLocalWorkspace: true, canSwitchProfile: true, signOut: null });
+    expect(capabilitiesOf({ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com' })).toMatchObject({
+      canUseLocalWorkspace: false,
+      canSwitchProfile: true,
+      isConfigReadOnly: false,
+    });
+  });
+
+  it('signs a web member out and keeps the configuration for admins', () => {
+    const signOut = async () => {};
+    const web = { mode: 'web' as const, handle: 'sam-example', http: { baseUrl: '' }, signOut };
+    expect(capabilitiesOf({ ...web, isAdmin: false })).toEqual({
+      canUseLocalWorkspace: false,
+      canSwitchProfile: false,
+      isConfigReadOnly: true,
+      signOut,
+    });
+    expect(capabilitiesOf({ ...web, isAdmin: true }).isConfigReadOnly).toBe(false);
+  });
+});

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Where the front runs: inside the desktop shell on the local workspace or on a remote profile, or
-// served by waypoint-server to a signed-in member. The web session rides the HttpOnly cookie of the server, never a stored token.
+// served by waypoint-server to a signed-in member. The web session rides the HttpOnly cookie of the
+// server, never a stored token. Views ask useCapabilities what they may offer rather than test a mode.
 
 import type { HttpOptions } from '@waypoint/client/http';
 import { createContext, useContext } from 'react';
@@ -16,4 +17,28 @@ export const SessionContext = createContext<Session>({ mode: 'desktop' });
 
 export function useSession(): Session {
   return useContext(SessionContext);
+}
+
+export interface Capabilities {
+  /** Files, backups, the export and the global capture shortcut act on the workspace of this machine. */
+  canUseLocalWorkspace: boolean;
+  /** The shell keeps the remote profiles; the web version signs in and out instead. */
+  canSwitchProfile: boolean;
+  /** A member who is not an admin reads the configuration of the server without changing it. */
+  isConfigReadOnly: boolean;
+  /** Ends the session of the web version; null where there is no sign-in. */
+  signOut: (() => Promise<void>) | null;
+}
+
+export function capabilitiesOf(session: Session): Capabilities {
+  return {
+    canUseLocalWorkspace: session.mode === 'desktop',
+    canSwitchProfile: session.mode !== 'web',
+    isConfigReadOnly: session.mode === 'web' && !session.isAdmin,
+    signOut: session.mode === 'web' ? session.signOut : null,
+  };
+}
+
+export function useCapabilities(): Capabilities {
+  return capabilitiesOf(useSession());
 }
