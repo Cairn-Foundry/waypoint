@@ -8,7 +8,7 @@ import { Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { CommandPalette } from '@/components/CommandPalette';
+import { CommandPalette } from '@/components/palette/CommandPalette';
 import { NewTicketDialog } from '@/components/NewTicketDialog';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { StatusGateProvider } from '@/components/StatusGate';

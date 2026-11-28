@@ -4,7 +4,7 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { CommandPalette } from '@/components/CommandPalette';
+import { CommandPalette } from '@/components/palette/CommandPalette';
 import { createFakeClient, tickets } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 
