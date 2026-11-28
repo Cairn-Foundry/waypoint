@@ -70,7 +70,8 @@ export function GeneralSection({ config }: { config: Configuration }) {
             value={human.display_name}
             label={t('settings.general.displayName')}
             maxLength={80}
-            className="w-64 border-border"
+            isBare={false}
+            className="h-8 w-64"
             onSave={(name) => void rename.run(human.id, name)}
           />
         </SettingRow>

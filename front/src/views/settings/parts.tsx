@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 
 import { ColorPicker } from '@/components/ColorPicker';
 import { CopyButton } from '@/components/CopyButton';
+import { Input } from '@/components/ui/input';
 
 export function SettingsSection({
   id,
@@ -37,19 +38,24 @@ export function SettingsSection({
   );
 }
 
-/** A name edited in place: saved on Enter or when the field loses the focus, restored on Escape. */
+/**
+ * A name edited in place: saved on Enter or when the field loses the focus, restored on Escape. It
+ * is the shared input; `isBare` hides its frame until hover or focus, for a name inside a row.
+ */
 export function InlineName({
   value,
   label,
   onSave,
   className,
   maxLength = 40,
+  isBare = true,
 }: {
   value: string;
   label: string;
   onSave: (next: string) => void;
   className?: string;
   maxLength?: number;
+  isBare?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -59,7 +65,7 @@ export function InlineName({
     else setDraft(value);
   };
   return (
-    <input
+    <Input
       aria-label={label}
       value={draft}
       maxLength={maxLength}
@@ -73,7 +79,7 @@ export function InlineName({
         }
       }}
       className={cn(
-        'min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] hover:border-border focus:border-ring focus:outline-none',
+        isBare && 'h-7 border-transparent bg-transparent px-1.5 text-[13px] shadow-none hover:border-input dark:bg-transparent',
         className,
       )}
     />

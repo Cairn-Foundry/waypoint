@@ -37,7 +37,7 @@ export function TitleEditor({ ticket, isLarge }: { ticket: Ticket; isLarge: bool
       autoFocus
       aria-label={t('ticket.title')}
       maxLength={200}
-      className={cn('h-auto py-1', className)}
+      className={cn('h-auto py-1', className, isLarge ? 'md:text-2xl' : 'md:text-[19px]')}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}

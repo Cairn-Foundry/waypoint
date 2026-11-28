@@ -12,6 +12,7 @@ import { Kbd, ProjectSquare, TypeIcon } from '@/components/bits';
 import { Markdown } from '@/components/Markdown';
 import { OptionSelect } from '@/components/OptionSelect';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useAction, useConfiguration, useProject, useTicket } from '@/lib/queries';
 import { useFormatShortcut } from '@/lib/keyboard';
 import { relativeTime } from '@/lib/dates';
@@ -87,7 +88,7 @@ export const TriagePane = forwardRef<
           {t('inbox.captured', { when: relativeTime(ticket.created_at, t) })} - <span className="font-mono">{ticket.key}</span>
         </span>
         {isRenaming ? (
-          <input
+          <Input
             autoFocus
             aria-label={t('inbox.rename')}
             value={title}
@@ -102,7 +103,7 @@ export const TriagePane = forwardRef<
                 setRenaming(false);
               }
             }}
-            className="rounded-md border bg-background px-2 py-1 text-xl font-semibold"
+            className="h-auto px-2 py-1 text-xl font-semibold md:text-xl"
           />
         ) : (
           <h2 id="triage-title" className="m-0 text-xl leading-snug font-semibold tracking-tight">

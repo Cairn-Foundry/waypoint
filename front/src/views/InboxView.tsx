@@ -123,7 +123,7 @@ export function InboxView() {
       ) : (
         <div className="flex flex-wrap items-start gap-5">
           <section aria-label={t('inbox.captures')} className="flex max-w-[440px] min-w-0 flex-[1_1_340px] flex-col rounded-xl border bg-card p-2">
-            <label className="mb-1.5 flex h-9 items-center gap-2 rounded-lg border px-2.5">
+            <label className="mb-1.5 flex h-9 items-center gap-2 rounded-lg border px-2.5 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
               <Search size={14} className="text-muted-foreground" aria-hidden="true" />
               <span className="sr-only">{t('inbox.search')}</span>
               <input

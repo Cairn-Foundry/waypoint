@@ -148,7 +148,7 @@ export function ProjectToolbar({
         </button>
       )}
       {children}
-      <label className="ml-auto flex h-8 w-60 items-center gap-2 rounded-lg border bg-card px-2.5 text-xs">
+      <label className="ml-auto flex h-8 w-60 items-center gap-2 rounded-lg border bg-card px-2.5 text-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
         <Search size={13} aria-hidden="true" className="text-muted-foreground" />
         <span className="sr-only">{t('project.toolbar.search')}</span>
         <input
