@@ -1,0 +1,170 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The real `waypoint` binary on a throwaway workspace. Every name and value here is invented.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+use serde_json::{Value, json};
+
+fn waypoint(db: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_waypoint"));
+    command
+        .env("WAYPOINT_DB", db)
+        .env("LANG", "en_US.UTF-8")
+        .env("USER", "sam-example");
+    command
+}
+
+struct Mcp {
+    child: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl Mcp {
+    fn start(db: &Path, client: &str) -> Self {
+        let mut child = waypoint(db)
+            .arg("mcp")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn");
+        let input = child.stdin.take().expect("stdin");
+        let output = BufReader::new(child.stdout.take().expect("stdout"));
+        let mut mcp = Mcp { child, input, output };
+        mcp.send(json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "clientInfo": { "name": client } } }));
+        assert_eq!(mcp.read()["result"]["serverInfo"]["name"], "waypoint");
+        mcp.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+        mcp
+    }
+
+    fn send(&mut self, message: Value) {
+        writeln!(self.input, "{message}").expect("write");
+        self.input.flush().expect("flush");
+    }
+
+    fn read(&mut self) -> Value {
+        let mut line = String::new();
+        self.output.read_line(&mut line).expect("read");
+        serde_json::from_str(&line).expect("json")
+    }
+
+    fn call(&mut self, id: u64, name: &str, arguments: Value) -> Value {
+        self.send(json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": arguments } }));
+        self.read()["result"].clone()
+    }
+}
+
+impl Drop for Mcp {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn seed(db: &Path, tickets: usize) {
+    let mut mcp = Mcp::start(db, "demo-planner");
+    assert_eq!(
+        mcp.call(1, "create_project", json!({ "key": "DEMO", "name": "Demo" }))["isError"],
+        false
+    );
+    let list: Vec<Value> = (0..tickets)
+        .map(|i| json!({ "title": format!("Task {i}"), "description": "Context.", "acceptance_criteria": ["Done"], "status": "ready" }))
+        .collect();
+    assert_eq!(
+        mcp.call(2, "create_tickets", json!({ "project": "DEMO", "tickets": list }))["isError"],
+        false
+    );
+}
+
+#[test]
+fn two_processes_never_claim_the_same_ticket() {
+    let dir = tempfile::tempdir().expect("dir");
+    let db = dir.path().join("waypoint.db");
+    seed(&db, 10);
+    let mut first = Mcp::start(&db, "agent-one");
+    let mut second = Mcp::start(&db, "agent-two");
+    for n in 1..=10 {
+        let request = |id: u64| json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": "claim_ticket", "arguments": { "key": format!("DEMO-{n}") } } });
+        // Both requests are in flight before either answer is read.
+        first.send(request(n));
+        second.send(request(n));
+        let answers = [first.read()["result"].clone(), second.read()["result"].clone()];
+        let wins = answers.iter().filter(|a| a["isError"] == false).count();
+        assert_eq!(wins, 1, "DEMO-{n}: {answers:?}");
+        let loser = answers.iter().find(|a| a["isError"] == true).expect("loser");
+        assert_eq!(loser["structuredContent"]["code"], "already_claimed");
+    }
+}
+
+#[test]
+fn works_with_the_app_closed_and_exports_backs_up_and_doctors() {
+    let dir = tempfile::tempdir().expect("dir");
+    let db = dir.path().join("data").join("waypoint.db");
+    seed(&db, 3);
+    assert!(db.exists(), "the MCP server created the workspace on its own");
+    let backups = db.parent().expect("parent").join("backups");
+    assert_eq!(
+        std::fs::read_dir(&backups).expect("backups").count(),
+        1,
+        "the daily backup ran once"
+    );
+
+    let out = dir.path().join("out");
+    let export = waypoint(&db)
+        .args(["export", "--project", "DEMO"])
+        .arg(&out)
+        .output()
+        .expect("export");
+    assert!(export.status.success(), "{}", String::from_utf8_lossy(&export.stderr));
+    assert!(out.join("waypoint-export/DEMO/tickets/DEMO-3.md").is_file());
+
+    let backup = waypoint(&db).arg("backup").output().expect("backup");
+    assert!(backup.status.success());
+    let doctor = waypoint(&db).arg("doctor").output().expect("doctor");
+    let report = String::from_utf8_lossy(&doctor.stdout);
+    assert!(doctor.status.success(), "{report}");
+    assert!(
+        report.contains("integrity  ok") && report.contains("1 projects"),
+        "{report}"
+    );
+
+    let file = std::fs::read_dir(&backups)
+        .expect("backups")
+        .flatten()
+        .next()
+        .expect("one")
+        .path();
+    let unconfirmed = waypoint(&db)
+        .args(["doctor", "--restore"])
+        .arg(&file)
+        .output()
+        .expect("restore");
+    assert!(!unconfirmed.status.success(), "a restore needs --yes");
+    let restored = waypoint(&db)
+        .args(["doctor", "--restore"])
+        .arg(&file)
+        .arg("--yes")
+        .output()
+        .expect("restore");
+    assert!(
+        restored.status.success(),
+        "{}",
+        String::from_utf8_lossy(&restored.stderr)
+    );
+}
+
+#[test]
+fn answers_version_help_and_bad_usage() {
+    let dir = tempfile::tempdir().expect("dir");
+    let db = dir.path().join("waypoint.db");
+    let version = waypoint(&db).arg("--version").output().expect("version");
+    assert!(String::from_utf8_lossy(&version.stdout).starts_with("waypoint "));
+    assert!(waypoint(&db).arg("--help").output().expect("help").status.success());
+    let bad = waypoint(&db).arg("fly").output().expect("bad");
+    assert_eq!(bad.status.code(), Some(2));
+    assert!(!db.exists(), "usage errors never create a workspace");
+}

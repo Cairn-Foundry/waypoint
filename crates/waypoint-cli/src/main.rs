@@ -1,4 +1,202 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-fn main() {}
+//! The `waypoint` binary: the MCP server, the markdown export, backups and the doctor.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use waypoint_core::Workspace;
+use waypoint_export::ExportOptions;
+use waypoint_store_sqlite::{SqliteStore, backup, paths};
+
+const USAGE: &str = "Waypoint, by Cairn Foundry - plan projects in milestones and tickets, served over MCP.
+
+Usage:
+  waypoint mcp [--actor <handle>]                     Serve MCP on stdio (works with the app closed)
+  waypoint export [--project KEY] [--include-archived] <dir>
+                                                      Write a markdown export into <dir>/waypoint-export
+  waypoint backup                                     Write a backup of the workspace now
+  waypoint doctor                                     Check the workspace and list its backups
+  waypoint doctor --restore <backup-file> --yes       Replace the workspace with a backup
+  waypoint --version | --help
+
+The workspace is the file WAYPOINT_DB when set, else waypoint.db in the data folder of the application.";
+
+struct Failure(String, u8);
+
+fn usage(message: impl Into<String>) -> Failure {
+    Failure(format!("{}\n\n{USAGE}", message.into()), 2)
+}
+
+fn fail(error: impl std::fmt::Display) -> Failure {
+    Failure(error.to_string(), 1)
+}
+
+fn database() -> Result<PathBuf, Failure> {
+    paths::database_path().ok_or_else(|| fail("cannot find the data folder: set WAYPOINT_DB to the workspace file"))
+}
+
+fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+/// Opens the workspace, creating and seeding it on first use.
+fn open(path: &Path) -> Result<(Arc<SqliteStore>, Workspace), Failure> {
+    let store = Arc::new(SqliteStore::open(path).map_err(fail)?);
+    let ws = Workspace::new(store.clone());
+    let language = env("LC_ALL").or_else(|| env("LANG")).unwrap_or_default();
+    let name = env("USER").or_else(|| env("USERNAME")).unwrap_or_default();
+    ws.initialize(if language.starts_with("fr") { "fr" } else { "en" }, &name)
+        .map_err(fail)?;
+    Ok((store, ws))
+}
+
+fn now_stamp(with_time: bool) -> String {
+    let format = if with_time { "%Y-%m-%d-%H%M%S" } else { "%Y-%m-%d" };
+    chrono::Local::now().format(format).to_string()
+}
+
+fn mcp(args: &[String]) -> Result<(), Failure> {
+    let actor = match args {
+        [] => None,
+        [flag, handle] if flag == "--actor" && !handle.starts_with('-') => Some(handle.clone()),
+        _ => return Err(usage("mcp takes only --actor <handle>")),
+    };
+    let path = database()?;
+    let (store, ws) = open(&path)?;
+    // The daily backup rides on the first MCP start of the day; a failure must never stop the server.
+    if let Err(error) = backup::daily(&store, &backup::backup_dir(&path), &now_stamp(false)) {
+        eprintln!("waypoint: daily backup skipped: {error}");
+    }
+    waypoint_mcp::run_stdio(ws, actor).map_err(fail)
+}
+
+fn export(args: &[String]) -> Result<(), Failure> {
+    let mut options = ExportOptions::default();
+    let mut target = None;
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--project" => options.project = Some(rest.next().ok_or_else(|| usage("--project needs a key"))?.clone()),
+            "--include-archived" => options.include_archived = true,
+            flag if flag.starts_with('-') => return Err(usage(format!("unknown option {flag}"))),
+            dir if target.is_none() => target = Some(PathBuf::from(dir)),
+            _ => return Err(usage("export takes one folder")),
+        }
+    }
+    let target = target.ok_or_else(|| usage("export needs a folder"))?;
+    let (_, ws) = open(&database()?)?;
+    let result = waypoint_export::export(&ws, &target, &options).map_err(fail)?;
+    println!("{} files written to {}", result.files, result.directory);
+    Ok(())
+}
+
+fn backup_now(args: &[String]) -> Result<(), Failure> {
+    if !args.is_empty() {
+        return Err(usage("backup takes no argument"));
+    }
+    let path = database()?;
+    let (store, _) = open(&path)?;
+    let info = backup::create(&store, &backup::backup_dir(&path), &now_stamp(true)).map_err(fail)?;
+    println!("backup written to {} ({} bytes)", info.path, info.size_bytes);
+    Ok(())
+}
+
+fn doctor(args: &[String]) -> Result<(), Failure> {
+    let path = database()?;
+    let backups = backup::backup_dir(&path);
+    match args {
+        [] => {}
+        [flag, file, yes] if flag == "--restore" && yes == "--yes" => return restore(&path, &backups, Path::new(file)),
+        [flag, file] if flag == "--restore" => {
+            println!("This replaces {} with {}.", path.display(), file);
+            println!("Close the application and every MCP client first, then run it again with --yes.");
+            return Err(Failure(String::new(), 1));
+        }
+        _ => return Err(usage("doctor takes only --restore <backup-file> [--yes]")),
+    }
+    println!("workspace  {}", path.display());
+    let size = std::fs::metadata(&path).map(|m| m.len()).ok();
+    let (store, ws) = open(&path)?;
+    match size {
+        Some(size) => println!("size       {size} bytes"),
+        None => println!("size       new workspace, created now"),
+    }
+    println!("schema     version {}", store.schema_version().map_err(fail)?);
+    let problems = store.integrity_check().map_err(fail)?;
+    if problems.is_empty() {
+        println!("integrity  ok");
+    } else {
+        println!("integrity  {} problems:", problems.len());
+        for problem in &problems {
+            println!("  - {problem}");
+        }
+    }
+    let projects = ws.list_projects(true).map_err(fail)?;
+    let tickets: u32 = projects
+        .iter()
+        .map(|p| p.counts.open() + p.counts.done + p.counts.cancelled)
+        .sum();
+    println!("content    {} projects, {tickets} tickets in projects", projects.len());
+    let found = backup::list(&backups);
+    println!("backups    {} in {}", found.len(), backups.display());
+    for info in &found {
+        println!("  {}  {} bytes  {}", info.created_at, info.size_bytes, info.path);
+    }
+    if !problems.is_empty() {
+        return Err(Failure(
+            "the workspace is damaged: restore a backup with `waypoint doctor --restore <file> --yes`".into(),
+            1,
+        ));
+    }
+    Ok(())
+}
+
+fn restore(path: &Path, backups: &Path, file: &Path) -> Result<(), Failure> {
+    if path.exists() {
+        // The current state is kept aside first, so a wrong restore can be undone.
+        let store = SqliteStore::open(path).map_err(fail)?;
+        let kept = backup::create(&store, backups, &format!("{}-before-restore", now_stamp(true))).map_err(fail)?;
+        drop(store);
+        println!("current workspace saved to {}", kept.path);
+    }
+    backup::restore(file, path).map_err(fail)?;
+    println!("workspace restored from {}", file.display());
+    Ok(())
+}
+
+fn run(args: &[String]) -> Result<(), Failure> {
+    match args.split_first() {
+        None => Err(usage("no command given")),
+        Some((command, rest)) => match command.as_str() {
+            "mcp" => mcp(rest),
+            "export" => export(rest),
+            "backup" => backup_now(rest),
+            "doctor" => doctor(rest),
+            "--version" | "-V" | "version" => {
+                println!("waypoint {}", env!("CARGO_PKG_VERSION"));
+                Ok(())
+            }
+            "--help" | "-h" | "help" => {
+                println!("{USAGE}");
+                Ok(())
+            }
+            other => Err(usage(format!("unknown command {other}"))),
+        },
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure(message, code)) => {
+            if !message.is_empty() {
+                eprintln!("waypoint: {message}");
+            }
+            ExitCode::from(code)
+        }
+    }
+}

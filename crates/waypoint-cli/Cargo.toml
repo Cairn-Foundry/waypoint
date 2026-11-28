@@ -18,6 +18,10 @@ waypoint-store-sqlite.workspace = true
 waypoint-export.workspace = true
 waypoint-mcp.workspace = true
 serde_json.workspace = true
+chrono.workspace = true
+[dev-dependencies]
+tempfile.workspace = true
+
 [[bin]]
 name = "waypoint"
 path = "src/main.rs"
