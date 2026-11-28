@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The published contract of the MCP server, `contracts/mcp/`, generated from the Rust types.
+//! The published contract of the MCP server, `crates/waypoint-mcp/contract/`, generated from the Rust types.
 //!
 //! `WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-mcp --test contract` rewrites it after a deliberate change.
 
@@ -40,7 +40,7 @@ fn contract() -> BTreeMap<String, String> {
 
 #[test]
 fn the_published_contract_is_up_to_date() {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/mcp");
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("contract");
     let files = contract();
     if std::env::var_os("WAYPOINT_UPDATE_CONTRACT").is_some() {
         let _ = std::fs::remove_dir_all(dir.join("tools"));
@@ -57,13 +57,13 @@ fn the_published_contract_is_up_to_date() {
             .replace("\r\n", "\n");
         assert!(
             actual == *content,
-            "contracts/mcp/{relative} is stale: run `WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-mcp --test contract`"
+            "crates/waypoint-mcp/contract/{relative} is stale: run `WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-mcp --test contract`"
         );
     }
     let listed = std::fs::read_dir(dir.join("tools")).expect("tools dir").count();
     assert_eq!(
         listed,
         tools::tools().len(),
-        "contracts/mcp/tools holds a file for a removed tool"
+        "crates/waypoint-mcp/contract/tools holds a file for a removed tool"
     );
 }
