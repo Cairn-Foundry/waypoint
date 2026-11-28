@@ -192,6 +192,14 @@ fn sync_now(app: AppHandle, state: State<'_, Arc<AppState>>) {
 }
 
 #[tauri::command]
+fn show_capture(app: AppHandle) {
+    let is_visible = app.get_webview_window(CAPTURE_LABEL).and_then(|w| w.is_visible().ok()).unwrap_or(false);
+    if !is_visible {
+        toggle_capture(&app);
+    }
+}
+
+#[tauri::command]
 fn hide_capture(app: AppHandle) {
     if let Some(window) = app.get_webview_window(CAPTURE_LABEL) {
         let _ = window.hide();
@@ -363,6 +371,7 @@ fn main() {
             save_config,
             load_config,
             sync_now,
+            show_capture,
             hide_capture,
             set_capture_shortcut
         ])

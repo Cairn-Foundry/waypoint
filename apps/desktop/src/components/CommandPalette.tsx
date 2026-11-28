@@ -7,6 +7,7 @@
 import { useNavigate } from '@tanstack/react-router';
 import { Command as CommandPrimitive } from 'cmdk';
 import {
+  Zap,
   ArrowRight,
   FolderKanban,
   Home,
@@ -31,6 +32,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { statusOf, typeOf } from '@/lib/config';
 import { useAction, useConfiguration, useProjects, useSearch } from '@/lib/queries';
 import { useOpenTicket, useUi } from '@/lib/ui';
+import { isDesktop, shell } from '@/lib/shell';
 import { SETTINGS_SECTIONS } from '@/views/settings/sections';
 
 interface Entry {
@@ -89,6 +91,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       { id: 'roadmap', group: 'navigation', label: t('palette.goRoadmap'), icon: Map, hint: 'G R', run: go(() => void navigate({ to: '/roadmap' })) },
       { id: 'trash', group: 'navigation', label: t('palette.goTrash'), icon: Trash2, run: go(() => void navigate({ to: '/trash' })) },
       { id: 'new-ticket', group: 'actions', label: t('palette.newTicket'), icon: Plus, hint: 'C', run: go(() => openNewTicket()) },
+      ...(isDesktop()
+        ? [{ id: 'capture', group: 'actions' as const, label: t('palette.capture'), icon: Zap, hint: '⌘⇧Space', run: go(() => void shell.showCapture()) }]
+        : []),
       { id: 'new-project', group: 'actions', label: t('palette.newProject'), icon: FolderKanban, run: go(() => setCreatingProject(true)) },
       {
         id: 'theme',

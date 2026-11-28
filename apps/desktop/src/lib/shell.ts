@@ -26,6 +26,7 @@ export const shell = {
   saveConfig: (path: string) => invoke<void>('save_config', { path }),
   loadConfig: (path: string) => invoke<unknown>('load_config', { path }),
   syncNow: () => invoke<void>('sync_now'),
+  showCapture: () => invoke<void>('show_capture'),
   hideCapture: () => invoke<void>('hide_capture'),
   setCaptureShortcut: (accelerator: string) => invoke<void>('set_capture_shortcut', { accelerator }),
 };
