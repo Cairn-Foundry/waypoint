@@ -5,14 +5,13 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { open, save } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
 import { useSession } from '@/lib/session';
-import { shell } from '@/lib/shell';
+import { dialogs, shell } from '@/lib/shell';
 
 import { appInfoKey, useAppInfo } from './app-info';
 import { SettingRow, SettingsSection } from './parts';
@@ -34,15 +33,15 @@ export function DataSection() {
 
   const exportMarkdown = () =>
     guarded(async () => {
-      const directory = await open({ directory: true, multiple: false });
-      if (typeof directory !== 'string') return;
+      const directory = await dialogs.pickDirectory();
+      if (!directory) return;
       const result = await shell.exportMarkdown(directory, null, false);
       toast.success(t('settings.data.exported', { count: result.files, directory: result.directory }));
     });
 
   const exportConfig = () =>
     guarded(async () => {
-      const path = await save({ defaultPath: 'waypoint.config.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+      const path = await dialogs.pickJsonTarget('waypoint.config.json');
       if (!path) return;
       await shell.saveConfig(path);
       toast.success(t('settings.data.configSaved'));
@@ -50,8 +49,8 @@ export function DataSection() {
 
   const importConfig = () =>
     guarded(async () => {
-      const path = await open({ multiple: false, filters: [{ name: 'JSON', extensions: ['json'] }] });
-      if (typeof path !== 'string') return;
+      const path = await dialogs.pickJsonFile();
+      if (!path) return;
       await shell.loadConfig(path);
       await queryClient.invalidateQueries();
       toast.success(t('settings.data.configImported'));

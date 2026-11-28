@@ -3,7 +3,6 @@
 
 // Dependencies (depends on, blocks) and external links (merge requests, documents) of a ticket.
 
-import { openUrl } from '@tauri-apps/plugin-opener';
 import type { LinkKind, Ticket, TicketRef } from '@waypoint/client';
 import { ExternalLink, GitMerge, Link2, Plus, X } from 'lucide-react';
 import { useState } from 'react';
@@ -14,7 +13,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAction, useSearch } from '@/lib/queries';
-import { isDesktop } from '@/lib/shell';
+import { openInBrowser } from '@/lib/shell';
 import { useOpenTicket } from '@/lib/ui';
 
 function TicketChip({ reference, onRemove, removeLabel }: { reference: TicketRef; onRemove?: () => void; removeLabel?: string }) {
@@ -144,12 +143,7 @@ export function Links({ ticket }: { ticket: Ticket }) {
                 rel="noreferrer noopener"
                 className="truncate text-ready-text underline-offset-2 hover:underline"
                 title={link.url}
-                onClick={(event) => {
-                  if (target && isDesktop()) {
-                    event.preventDefault();
-                    void openUrl(target);
-                  }
-                }}
+                onClick={(event) => openInBrowser(event, target)}
               >
                 {label}
               </a>

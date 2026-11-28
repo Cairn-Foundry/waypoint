@@ -1,9 +1,12 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The few things only the desktop shell does: files, backups, the capture window, the CLI path.
+// The few things only the desktop shell does: files, backups, the capture window, the CLI path, the
+// file dialogs and the browser of the system. Every other module reaches the shell through here.
 
 import { invoke } from '@tauri-apps/api/core';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import type { BackupInfo, ExportResult } from '@waypoint/client';
 
 export interface AppInfo {
@@ -31,6 +34,28 @@ export const shell = {
   hideCapture: () => invoke<void>('hide_capture'),
   setCaptureShortcut: (accelerator: string) => invoke<void>('set_capture_shortcut', { accelerator }),
 };
+
+const JSON_FILES = [{ name: 'JSON', extensions: ['json'] }];
+
+/** The file dialogs of the system; each answers null when the person cancels. */
+export const dialogs = {
+  pickDirectory: async () => {
+    const path = await open({ directory: true, multiple: false });
+    return typeof path === 'string' ? path : null;
+  },
+  pickJsonFile: async () => {
+    const path = await open({ multiple: false, filters: JSON_FILES });
+    return typeof path === 'string' ? path : null;
+  },
+  pickJsonTarget: (defaultPath: string) => save({ defaultPath, filters: JSON_FILES }),
+};
+
+/** In the shell a link opens in the browser of the system, never inside the window of the application. */
+export function openInBrowser(event: { preventDefault: () => void }, href: string | null | undefined) {
+  if (!href || !isDesktop()) return;
+  event.preventDefault();
+  void openUrl(href);
+}
 
 /** A remote profile as the page knows it: its token stays in the shell. */
 export interface ProfileInfo {

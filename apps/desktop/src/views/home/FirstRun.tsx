@@ -4,7 +4,6 @@
 // The first screen of an empty workspace: create a project, plug the MCP in, learn the capture.
 
 import { useQueryClient } from '@tanstack/react-query';
-import { open } from '@tauri-apps/plugin-dialog';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +14,7 @@ import { Logo } from '@/components/Logo';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
-import { isDesktop, shell } from '@/lib/shell';
+import { dialogs, isDesktop, shell } from '@/lib/shell';
 import { useCaptureShortcut } from '@/views/inbox/CaptureDialog';
 
 export const MCP_COMMAND = 'claude mcp add waypoint -- waypoint mcp';
@@ -65,8 +64,8 @@ export function FirstRun() {
 
   const importConfig = async () => {
     if (!isDesktop()) return;
-    const path = await open({ multiple: false, directory: false, filters: [{ name: 'JSON', extensions: ['json'] }] });
-    if (typeof path !== 'string') return;
+    const path = await dialogs.pickJsonFile();
+    if (!path) return;
     try {
       await shell.loadConfig(path);
       void queryClient.invalidateQueries();

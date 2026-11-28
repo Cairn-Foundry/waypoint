@@ -18,4 +18,15 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
     },
   },
+  {
+    // Data goes through WaypointClient; the few shell calls through lib/shell.ts (AGENTS.md).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/shell.ts', 'src/views/CaptureView.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['@tauri-apps/*'], message: 'Reach the desktop shell through @/lib/shell.' }] },
+      ],
+    },
+  },
 );

@@ -3,11 +3,10 @@
 
 // Markdown as it is read: GitHub flavoured, links opened in the browser, no raw HTML.
 
-import { openUrl } from '@tauri-apps/plugin-opener';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-import { isDesktop } from '@/lib/shell';
+import { openInBrowser } from '@/lib/shell';
 
 function safeHref(href: string | undefined) {
   return href && /^(https?:|mailto:)/i.test(href) ? href : undefined;
@@ -27,12 +26,7 @@ export function Markdown({ text }: { text: string }) {
                 href={target}
                 rel="noreferrer noopener"
                 target="_blank"
-                onClick={(event) => {
-                  if (target && isDesktop()) {
-                    event.preventDefault();
-                    void openUrl(target);
-                  }
-                }}
+                onClick={(event) => openInBrowser(event, target)}
               >
                 {children}
               </a>
