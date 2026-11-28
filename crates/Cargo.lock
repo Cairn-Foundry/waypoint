@@ -5206,7 +5206,7 @@ dependencies = [
 
 [[package]]
 name = "waypoint-api"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "schemars 1.2.3",
  "serde",
@@ -5216,7 +5216,7 @@ dependencies = [
 
 [[package]]
 name = "waypoint-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "chrono",
@@ -5236,7 +5236,7 @@ dependencies = [
 
 [[package]]
 name = "waypoint-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "serde",
@@ -5248,7 +5248,7 @@ dependencies = [
 
 [[package]]
 name = "waypoint-desktop"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "chrono",
@@ -5274,7 +5274,7 @@ dependencies = [
 
 [[package]]
 name = "waypoint-export"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "serde_json",
@@ -5286,7 +5286,7 @@ dependencies = [
 
 [[package]]
 name = "waypoint-mcp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "schemars 1.2.3",
  "serde",
@@ -5300,7 +5300,7 @@ dependencies = [
 
 [[package]]
 name = "waypoint-server"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "argon2",
  "axum",
@@ -5326,7 +5326,7 @@ dependencies = [
 
 [[package]]
 name = "waypoint-store-sqlite"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "rusqlite",
