@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TypeIcon } from '@/components/bits';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -118,6 +119,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
     },
   });
   const archive = useAction((client, archived: boolean) => client.archiveProject(project.key, archived));
+  const [isConfirmingArchive, setConfirmingArchive] = useState(false);
   const addLabel = useAction((client) => client.createLabel({ project: project.key, name: labelName.trim(), color: labelColor }), {
     onSuccess: () => setLabelName(''),
   });
@@ -279,11 +281,23 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
 
       <Section id="archive-heading" title={project.archived_at ? t('project.settings.restore') : t('project.settings.archive')} body={t('project.settings.archiveBody')}>
         <div>
-          <Button variant={project.archived_at ? 'default' : 'outline'} onClick={() => void archive.run(!project.archived_at)}>
+          {/* Restoring needs no confirmation: it only brings the project back. */}
+          <Button
+            variant={project.archived_at ? 'default' : 'outline'}
+            onClick={() => (project.archived_at ? void archive.run(false) : setConfirmingArchive(true))}
+          >
             {project.archived_at ? t('common.actions.restore') : t('common.actions.archive')}
           </Button>
         </div>
       </Section>
+      <ConfirmDialog
+        open={isConfirmingArchive}
+        onOpenChange={setConfirmingArchive}
+        title={t('project.settings.archiveConfirmTitle', { name: project.name })}
+        description={t('project.settings.archiveBody')}
+        confirmLabel={t('project.settings.archive')}
+        onConfirm={() => void archive.run(true)}
+      />
       <p className="m-0 text-xs text-muted-foreground">{t('project.settings.saved')}</p>
     </div>
   );

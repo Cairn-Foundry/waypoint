@@ -14,6 +14,7 @@ import { emptyFilters, toTicketFilter } from './filters';
 import { groupTickets, ListTab } from './ListTab';
 import { LotsTab } from './LotsTab';
 import { ProjectHeader } from './ProjectHeader';
+import { SettingsTab } from './SettingsTab';
 
 const detail = { project, milestones: [milestone], labels: configuration.labels };
 const noop = () => {};
@@ -156,6 +157,30 @@ describe('ProjectHeader', () => {
     renderWithApp(<ProjectHeader detail={{ ...detail, project: { ...project, repositories: [] } }} tab="board" />, client);
     expect(await screen.findByRole('heading', { name: 'Demo app' })).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Repositories of the project' })).toBeNull();
+  });
+});
+
+describe('SettingsTab', () => {
+  it('asks before archiving the project', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(<SettingsTab detail={detail} />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    expect(calls.some(([method]) => method === 'archiveProject')).toBe(false);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Archive Demo app?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(calls.some(([method]) => method === 'archiveProject')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Archive the project' }));
+    await waitFor(() => expect(calls).toContainEqual(['archiveProject', ['DEMO', true]]));
+  });
+
+  it('restores an archived project at once', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(<SettingsTab detail={{ ...detail, project: { ...project, archived_at: '2026-11-20T09:00:00.000Z' } }} />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
+    await waitFor(() => expect(calls).toContainEqual(['archiveProject', ['DEMO', false]]));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });
 
