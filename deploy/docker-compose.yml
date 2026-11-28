@@ -7,6 +7,7 @@ services:
   waypoint:
     build:
       context: ..
+      dockerfile: deploy/Dockerfile
     image: waypoint-server
     restart: unless-stopped
     environment:

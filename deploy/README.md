@@ -15,7 +15,7 @@ history.
 
 ```sh
 git clone https://github.com/Cairn-Foundry/waypoint.git && cd waypoint
-docker build -t waypoint-server .
+docker build -t waypoint-server -f deploy/Dockerfile .
 docker run -d --name waypoint -p 127.0.0.1:8470:8470 -v waypoint-data:/data waypoint-server
 ```
 
@@ -31,7 +31,7 @@ Open `http://localhost:8470` and sign in. Until a member exists, nobody can sign
 ## Put it behind HTTPS
 
 The server speaks plain HTTP and expects a TLS proxy in front of it as soon as it leaves the
-machine. [`deploy/docker-compose.yml`](../deploy/docker-compose.yml) runs it behind Caddy, which
+machine. [`deploy/docker-compose.yml`](docker-compose.yml) runs it behind Caddy, which
 obtains the certificate by itself:
 
 ```sh
@@ -45,15 +45,15 @@ is then marked `Secure`, and requests from that origin pass the CSRF checks.
 ## Without Docker
 
 ```sh
-cargo build --release -p waypoint-server
-pnpm install && pnpm --filter @waypoint/desktop web:build
-sudo install target/release/waypoint-server /usr/local/bin/
-sudo mkdir -p /usr/local/share/waypoint && sudo cp -r apps/desktop/dist /usr/local/share/waypoint/web
+(cd crates && cargo build --release -p waypoint-server)
+(cd front && pnpm install && pnpm web:build)
+sudo install crates/target/release/waypoint-server /usr/local/bin/
+sudo mkdir -p /usr/local/share/waypoint && sudo cp -r front/dist /usr/local/share/waypoint/web
 sudo cp deploy/waypoint-server.service /etc/systemd/system/ && sudo systemctl enable --now waypoint-server
 ```
 
 The unit runs the server as a dynamic user with a hardened sandbox and its data in
-`/var/lib/waypoint`; its header shows how to add members as that user. [`deploy/Caddyfile`](../deploy/Caddyfile)
+`/var/lib/waypoint`; its header shows how to add members as that user. [`deploy/Caddyfile`](Caddyfile)
 is a ready TLS proxy (point its upstream at `127.0.0.1:8470`).
 
 ## Options
