@@ -1,0 +1,138 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The transport of a remote profile and of the web version: the rpc door of waypoint-server over
+// HTTP, and its activity stream over a WebSocket that reconnects and resumes where it stopped.
+
+import type { Actor, ActivityEvent, ErrorBody } from './contract';
+import { WaypointError, isErrorBody, type Transport, type Unsubscribe } from './index';
+
+export interface HttpOptions {
+  /** The address of the server, e.g. `https://waypoint.example.com`; empty for the same origin. */
+  baseUrl: string;
+  /** A session or personal access token; without one the session cookie of the browser is used. */
+  token?: string;
+  /** Replaceable in tests. */
+  fetch?: typeof fetch;
+  WebSocket?: typeof WebSocket;
+  /** Called when the server says the credential is no longer valid. */
+  onUnauthorized?: () => void;
+}
+
+export interface Session {
+  token: string;
+  actor: Actor | null;
+  handle: string;
+  is_admin: boolean;
+}
+
+/** Proves to the server that a request comes from this page, not from another site riding the cookie. */
+export const CSRF_HEADER = 'X-Waypoint-Request';
+
+function trimmed(baseUrl: string) {
+  return baseUrl.replace(/\/+$/, '');
+}
+
+function headers(token: string | undefined): Record<string, string> {
+  const out: Record<string, string> = { 'Content-Type': 'application/json', [CSRF_HEADER]: '1' };
+  if (token) out.Authorization = `Bearer ${token}`;
+  return out;
+}
+
+async function failure(response: Response): Promise<WaypointError> {
+  const body: unknown = await response.json().catch(() => null);
+  if (isErrorBody(body)) return new WaypointError(body as ErrorBody);
+  return new WaypointError({ code: response.status === 401 ? 'unauthorized' : 'internal', message: `HTTP ${response.status}` });
+}
+
+async function request<T>(options: HttpOptions, path: string, init: RequestInit): Promise<T> {
+  const run = options.fetch ?? fetch;
+  let response: Response;
+  try {
+    response = await run(`${trimmed(options.baseUrl)}${path}`, { credentials: 'include', ...init });
+  } catch (error) {
+    throw new WaypointError({ code: 'internal', message: `the server cannot be reached: ${String(error)}` });
+  }
+  if (!response.ok) {
+    if (response.status === 401) options.onUnauthorized?.();
+    throw await failure(response);
+  }
+  if (response.status === 204 || response.status === 202) return undefined as T;
+  return (await response.json()) as T;
+}
+
+/** The WebSocket address of the activity stream, from an http(s) base or the page itself. */
+export function eventsUrl(baseUrl: string, after: number | null, location?: { protocol: string; host: string }): string {
+  const base = trimmed(baseUrl);
+  const origin = base
+    ? base.replace(/^http/, 'ws')
+    : `${location?.protocol === 'https:' ? 'wss:' : 'ws:'}//${location?.host ?? 'localhost'}`;
+  return `${origin}/api/events${after !== null ? `?after=${after}` : ''}`;
+}
+
+export function httpTransport(options: HttpOptions): Transport {
+  return {
+    call(method, params) {
+      return request(options, `/api/rpc/${encodeURIComponent(method)}`, {
+        method: 'POST',
+        headers: headers(options.token),
+        body: JSON.stringify(params),
+      });
+    },
+    subscribe(onChange): Unsubscribe {
+      const Socket = options.WebSocket ?? WebSocket;
+      let socket: WebSocket | null = null;
+      let last: number | null = null;
+      let delay = 500;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      let isClosed = false;
+
+      const connect = () => {
+        if (isClosed) return;
+        const location = typeof window !== 'undefined' ? window.location : undefined;
+        const url = eventsUrl(options.baseUrl, last, location);
+        // A browser cannot set headers on a WebSocket: a token travels in the protocol list instead.
+        socket = options.token ? new Socket(url, ['waypoint', `bearer.${options.token}`]) : new Socket(url);
+        socket.onopen = () => {
+          delay = 500;
+        };
+        socket.onmessage = (message) => {
+          const events = JSON.parse(String(message.data)) as ActivityEvent[];
+          const tail = events.at(-1);
+          if (tail) last = tail.id;
+          onChange(events);
+        };
+        socket.onclose = () => {
+          socket = null;
+          if (isClosed) return;
+          timer = setTimeout(connect, delay);
+          delay = Math.min(delay * 2, 30_000);
+        };
+      };
+
+      connect();
+      return () => {
+        isClosed = true;
+        if (timer) clearTimeout(timer);
+        socket?.close();
+      };
+    },
+  };
+}
+
+/** Signs in; the answer carries a token for clients that cannot keep the cookie. */
+export function login(options: HttpOptions, handle: string, password: string): Promise<Session> {
+  return request(options, '/api/auth/login', {
+    method: 'POST',
+    headers: headers(undefined),
+    body: JSON.stringify({ handle, password }),
+  });
+}
+
+export function logout(options: HttpOptions): Promise<void> {
+  return request(options, '/api/auth/logout', { method: 'POST', headers: headers(options.token) });
+}
+
+export function me(options: HttpOptions): Promise<Omit<Session, 'token'>> {
+  return request(options, '/api/auth/me', { method: 'GET', headers: headers(options.token) });
+}

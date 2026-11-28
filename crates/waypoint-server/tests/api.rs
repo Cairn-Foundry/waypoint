@@ -353,9 +353,10 @@ async fn the_event_stream_carries_a_write() {
         "ws://{address}/api/events"
     ))
     .expect("request");
+    // As a browser does it: the token rides in the protocol list.
     request.headers_mut().insert(
-        header::AUTHORIZATION,
-        format!("Bearer {token}").parse().expect("header"),
+        header::SEC_WEBSOCKET_PROTOCOL,
+        format!("waypoint, bearer.{token}").parse().expect("header"),
     );
     let (mut socket, _) = tokio_tungstenite::connect_async(request).await.expect("connect");
     rpc(&s.app, &token, "capture", json!({ "title": "Seen live" })).await;

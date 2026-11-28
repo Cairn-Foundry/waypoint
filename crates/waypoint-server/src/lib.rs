@@ -197,6 +197,16 @@ fn bearer(headers: &HeaderMap) -> Option<String> {
         .map(|token| token.trim().to_owned())
 }
 
+/// A browser cannot set headers on a WebSocket: its token rides in the protocol list, `bearer.<token>`.
+fn protocol_bearer(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(header::SEC_WEBSOCKET_PROTOCOL)?
+        .to_str()
+        .ok()?
+        .split(',')
+        .find_map(|p| p.trim().strip_prefix("bearer.").map(str::to_owned))
+}
+
 /// The origin of a browser request is the server itself: its public address or the host it was asked for.
 fn is_same_origin(state: &AppState, headers: &HeaderMap) -> bool {
     let Some(origin) = headers.get(header::ORIGIN).and_then(|o| o.to_str().ok()) else {
@@ -224,7 +234,7 @@ impl FromRequestParts<Arc<AppState>> for Authed {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<AppState>) -> ApiResult<Self> {
-        let (secret, is_cookie) = match bearer(&parts.headers) {
+        let (secret, is_cookie) = match bearer(&parts.headers).or_else(|| protocol_bearer(&parts.headers)) {
             Some(token) => (token, false),
             None => match cookie_value(&parts.headers, SESSION_COOKIE) {
                 Some(cookie) => (cookie, true),
@@ -446,7 +456,9 @@ async fn events(
         Some(after) => after,
         None => blocking(move || ws.last_activity_id()).await??,
     };
-    Ok(upgrade.on_upgrade(move |socket| stream_events(state, authed, socket, after)))
+    Ok(upgrade
+        .protocols(["waypoint"])
+        .on_upgrade(move |socket| stream_events(state, authed, socket, after)))
 }
 
 /// Sends every new activity batch; checks once a second, and drops the stream if the access ends.
