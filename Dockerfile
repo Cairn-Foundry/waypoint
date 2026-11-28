@@ -1,7 +1,8 @@
 # Waypoint server, by Cairn Foundry: the shared workspace over HTTP, the web front and MCP.
 #
 #   docker build -t waypoint-server .
-#   docker run -d --name waypoint -p 8470:8470 -v waypoint-data:/data waypoint-server
+#   docker run -d --name waypoint -p 127.0.0.1:8470:8470 -v waypoint-data:/data waypoint-server
+#   (plain HTTP: publish on the loopback only and let a TLS proxy face the network, see docs/server.md)
 #   docker exec -it waypoint waypoint-server user add <handle> --name "<display name>" --admin
 
 # The web front, built once for every platform.
