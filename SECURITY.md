@@ -23,3 +23,7 @@ ask otherwise.
   origin, markdown is rendered without raw HTML, and only `http`, `https` and `mailto` links open,
   in the system browser.
 - Links stored in tickets are restricted to `http` and `https`.
+- The server (`waypoint-server`) requires a credential on every route but its health check and
+  sign-in, hashes passwords with argon2, stores session and token secrets only as SHA-256 hashes,
+  refuses cross-site writes riding the session cookie, slows down repeated failed sign-ins, and binds
+  to `127.0.0.1` unless told otherwise: put it behind a TLS proxy to share it.

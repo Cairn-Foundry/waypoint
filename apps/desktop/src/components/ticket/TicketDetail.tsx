@@ -28,7 +28,7 @@ import { Input } from '@/components/ui/input';
 import { Markdown } from '@/components/Markdown';
 import { statusOf, typeOf } from '@/lib/config';
 import { isTyping } from '@/lib/keyboard';
-import { useAction, useActors, useConfiguration } from '@/lib/queries';
+import { useAction, useConfiguration, useCurrentActor } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
 
 import { ActivityFeed } from './ActivityFeed';
@@ -155,11 +155,10 @@ export function TicketDetail({
 }) {
   const { t, i18n } = useTranslation();
   const { data: config } = useConfiguration();
-  const { data: actors } = useActors();
   const { open } = useOpenTicket();
   const [picker, setPicker] = useState<PickerKind | null>(null);
   const [isDeleting, setDeleting] = useState(false);
-  const human = actors?.find((a) => a.kind === 'human');
+  const { data: human } = useCurrentActor();
   const status = statusOf(config, ticket.status_id);
   const type = typeOf(config, ticket.type_id);
   const isClosed = ticket.category === 'done' || ticket.category === 'cancelled';

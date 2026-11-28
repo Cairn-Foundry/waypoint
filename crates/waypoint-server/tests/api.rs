@@ -1,0 +1,470 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The HTTP API against a real workspace in a temporary folder. Every person and value is invented.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use futures_util::StreamExt;
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use waypoint_api::{ActorKind, NewProject, NewTicket};
+use waypoint_core::{ActorCtx, Workspace};
+use waypoint_server::auth::AuthStore;
+use waypoint_server::{AppState, Config, router};
+use waypoint_store_sqlite::SqliteStore;
+
+const PASSWORD: &str = "correct horse battery";
+
+struct Setup {
+    _dir: tempfile::TempDir,
+    app: Router,
+    state: Arc<AppState>,
+}
+
+fn setup() -> Setup {
+    let dir = tempfile::tempdir().expect("dir");
+    let ws = Workspace::new(Arc::new(
+        SqliteStore::open(&dir.path().join("waypoint.db")).expect("store"),
+    ));
+    ws.seed("en").expect("seed");
+    let auth = Arc::new(AuthStore::open(&dir.path().join("auth.db")).expect("auth"));
+    for (handle, name) in [("sam", "Sam Example"), ("alex", "Alex Sample")] {
+        let actor = ws.create_human(handle, name).expect("member");
+        auth.add_user(&actor.id, handle, PASSWORD, handle == "sam")
+            .expect("user");
+    }
+    let state = AppState::new(
+        ws,
+        auth,
+        Config {
+            web_dir: None,
+            public_url: Some("https://waypoint.example.com".into()),
+        },
+    );
+    Setup {
+        _dir: dir,
+        app: router(state.clone()),
+        state,
+    }
+}
+
+struct Answer {
+    status: StatusCode,
+    headers: axum::http::HeaderMap,
+    body: Value,
+}
+
+async fn send(app: &Router, request: Request<Body>) -> Answer {
+    let response = app.clone().oneshot(request).await.expect("response");
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = response.into_body().collect().await.expect("body").to_bytes();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    Answer { status, headers, body }
+}
+
+fn post(uri: &str) -> axum::http::request::Builder {
+    Request::post(uri).header(header::CONTENT_TYPE, "application/json")
+}
+
+fn json_body(value: Value) -> Body {
+    Body::from(value.to_string())
+}
+
+async fn login(app: &Router, handle: &str) -> Answer {
+    let request = post("/api/auth/login")
+        .body(json_body(json!({ "handle": handle, "password": PASSWORD })))
+        .expect("request");
+    send(app, request).await
+}
+
+async fn bearer_of(app: &Router, handle: &str) -> String {
+    let answer = login(app, handle).await;
+    assert_eq!(answer.status, StatusCode::OK, "{:?}", answer.body);
+    answer.body["token"].as_str().expect("token").to_owned()
+}
+
+async fn rpc(app: &Router, token: &str, method: &str, params: Value) -> Answer {
+    let request = post(&format!("/api/rpc/{method}"))
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(json_body(params))
+        .expect("request");
+    send(app, request).await
+}
+
+fn human(state: &AppState, handle: &str) -> ActorCtx {
+    let actor = state
+        .ws
+        .actors()
+        .expect("actors")
+        .into_iter()
+        .find(|a| a.handle == handle)
+        .expect("actor");
+    ActorCtx {
+        actor_id: actor.id,
+        kind: ActorKind::Human,
+    }
+}
+
+fn ready_ticket(state: &AppState) {
+    let sam = human(state, "sam");
+    state
+        .ws
+        .create_project(
+            &sam,
+            NewProject {
+                key: "DEMO".into(),
+                name: "Demo app".into(),
+                description: None,
+                color: None,
+                icon: None,
+                repositories: None,
+            },
+        )
+        .expect("project");
+    let ticket: NewTicket = serde_json::from_value(json!({
+        "title": "Shared work", "description": "Context", "acceptance_criteria": ["It works"]
+    }))
+    .expect("ticket");
+    state.ws.create_tickets(&sam, "DEMO", vec![ticket]).expect("ticket");
+    state
+        .ws
+        .set_status(&sam, "DEMO-1", "Ready", false, None)
+        .expect("ready");
+}
+
+#[tokio::test]
+async fn health_answers_without_auth() {
+    let s = setup();
+    let answer = send(
+        &s.app,
+        Request::get("/api/health").body(Body::empty()).expect("request"),
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.body["status"], "ok");
+    assert!(answer.headers.get(header::CONTENT_SECURITY_POLICY).is_some());
+}
+
+#[tokio::test]
+async fn logs_in_refuses_a_wrong_password_and_backs_off() {
+    let s = setup();
+    let ok = login(&s.app, "sam").await;
+    assert_eq!(ok.status, StatusCode::OK);
+    assert_eq!(ok.body["actor"]["handle"], "sam");
+    let cookie = ok
+        .headers
+        .get(header::SET_COOKIE)
+        .and_then(|c| c.to_str().ok())
+        .expect("cookie");
+    assert!(
+        cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict") && cookie.contains("Secure"),
+        "{cookie}"
+    );
+    for _ in 0..5 {
+        let request = post("/api/auth/login")
+            .body(json_body(json!({ "handle": "alex", "password": "not the password" })))
+            .expect("request");
+        assert_eq!(send(&s.app, request).await.status, StatusCode::UNAUTHORIZED);
+    }
+    let locked = login(&s.app, "alex").await;
+    assert_eq!(
+        locked.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "even the right password waits"
+    );
+    assert!(locked.headers.get(header::RETRY_AFTER).is_some());
+    let other = login(&s.app, "sam").await;
+    assert_eq!(
+        other.status,
+        StatusCode::OK,
+        "a lock on one handle never shuts out another member"
+    );
+}
+
+#[tokio::test]
+async fn the_api_requires_a_valid_credential() {
+    let s = setup();
+    let anonymous = post("/api/rpc/overview").body(Body::empty()).expect("request");
+    assert_eq!(send(&s.app, anonymous).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        rpc(&s.app, "wps_forged", "overview", json!({})).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        rpc(&s.app, "wpt_forged", "overview", json!({})).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let unknown = send(
+        &s.app,
+        Request::get("/api/nothing").body(Body::empty()).expect("request"),
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn writes_are_attributed_to_the_signed_in_member() {
+    let s = setup();
+    let token = bearer_of(&s.app, "alex").await;
+    let created = rpc(
+        &s.app,
+        &token,
+        "create_project",
+        json!({ "key": "SAMPLE", "name": "Sample" }),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::OK, "{:?}", created.body);
+    let ticket = rpc(
+        &s.app,
+        &token,
+        "create_tickets",
+        json!({ "project": "SAMPLE", "tickets": [{ "title": "First" }] }),
+    )
+    .await;
+    assert_eq!(ticket.body[0]["created_by"]["handle"], "alex");
+    let refused = rpc(
+        &s.app,
+        &token,
+        "set_status",
+        json!({ "key": "SAMPLE-1", "status": "Ready" }),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(refused.body["code"], "dor_not_met");
+    let missing = rpc(&s.app, &token, "get_ticket", json!({ "key": "SAMPLE-9" })).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_cookie_is_secure_behind_a_tls_proxy_without_a_public_url() {
+    // A server with no public_url, as the systemd unit ships it, still sits behind a TLS proxy that
+    // terminates HTTPS and forwards `X-Forwarded-Proto: https`. The session cookie must be Secure.
+    let dir = tempfile::tempdir().expect("dir");
+    let ws = Workspace::new(Arc::new(
+        SqliteStore::open(&dir.path().join("waypoint.db")).expect("store"),
+    ));
+    ws.seed("en").expect("seed");
+    let auth = Arc::new(AuthStore::open(&dir.path().join("auth.db")).expect("auth"));
+    let actor = ws.create_human("sam", "Sam Example").expect("member");
+    auth.add_user(&actor.id, "sam", PASSWORD, true).expect("user");
+    let state = AppState::new(
+        ws,
+        auth,
+        Config {
+            web_dir: None,
+            public_url: None,
+        },
+    );
+    let app = router(state);
+
+    let behind_tls = post("/api/auth/login")
+        .header("x-forwarded-proto", "https")
+        .body(json_body(json!({ "handle": "sam", "password": PASSWORD })))
+        .expect("request");
+    let cookie = send(&app, behind_tls).await.headers[header::SET_COOKIE]
+        .to_str()
+        .expect("cookie")
+        .to_owned();
+    assert!(
+        cookie.contains("Secure"),
+        "forwarded https must mark the cookie Secure: {cookie}"
+    );
+
+    let plain = post("/api/auth/login")
+        .body(json_body(json!({ "handle": "sam", "password": PASSWORD })))
+        .expect("request");
+    let cookie = send(&app, plain).await.headers[header::SET_COOKIE]
+        .to_str()
+        .expect("cookie")
+        .to_owned();
+    assert!(
+        !cookie.contains("Secure"),
+        "plain http keeps the cookie without Secure: {cookie}"
+    );
+}
+
+#[tokio::test]
+async fn a_cookie_needs_the_csrf_header_and_our_origin() {
+    let s = setup();
+    let cookie = login(&s.app, "sam").await.headers[header::SET_COOKIE]
+        .to_str()
+        .expect("cookie")
+        .split(';')
+        .next()
+        .expect("pair")
+        .to_owned();
+    let me = Request::get("/api/auth/me")
+        .header(header::COOKIE, &cookie)
+        .body(Body::empty())
+        .expect("request");
+    assert_eq!(send(&s.app, me).await.status, StatusCode::OK, "a read needs no header");
+    let bare = post("/api/rpc/overview")
+        .header(header::COOKIE, &cookie)
+        .body(Body::empty())
+        .expect("request");
+    assert_eq!(send(&s.app, bare).await.status, StatusCode::FORBIDDEN);
+    let foreign = post("/api/rpc/overview")
+        .header(header::COOKIE, &cookie)
+        .header("x-waypoint-request", "1")
+        .header(header::ORIGIN, "https://attacker.example.net")
+        .body(Body::empty())
+        .expect("request");
+    assert_eq!(send(&s.app, foreign).await.status, StatusCode::FORBIDDEN);
+    let ours = post("/api/rpc/overview")
+        .header(header::COOKIE, &cookie)
+        .header("x-waypoint-request", "1")
+        .header(header::ORIGIN, "https://waypoint.example.com")
+        .body(Body::empty())
+        .expect("request");
+    assert_eq!(send(&s.app, ours).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_token_opens_mcp_until_revoked() {
+    let s = setup();
+    let session = bearer_of(&s.app, "sam").await;
+    let request = post("/api/tokens")
+        .header(header::AUTHORIZATION, format!("Bearer {session}"))
+        .body(json_body(json!({ "name": "laptop agent" })))
+        .expect("request");
+    let created = send(&s.app, request).await;
+    assert_eq!(created.status, StatusCode::CREATED);
+    let token = created.body["token"].as_str().expect("secret").to_owned();
+    assert!(token.starts_with("wpt_"));
+    let mcp = |message: Value| {
+        post("/mcp")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(json_body(message))
+            .expect("request")
+    };
+    let init = send(&s.app, mcp(json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "demo-agent", "version": "1" } } }))).await;
+    assert_eq!(init.status, StatusCode::OK);
+    assert!(init.body["result"]["protocolVersion"].is_string(), "{:?}", init.body);
+    let note = send(
+        &s.app,
+        mcp(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })),
+    )
+    .await;
+    assert_eq!(note.status, StatusCode::ACCEPTED);
+    let captured = send(&s.app, mcp(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "capture", "arguments": { "title": "Idea from an agent" } } }))).await;
+    assert_eq!(captured.body["result"]["isError"], json!(false), "{:?}", captured.body);
+    let ticket = s.state.ws.get_ticket("INBOX-1").expect("captured");
+    assert_eq!(ticket.created_by.handle, "sam", "the token acts as its member");
+    let as_agent = rpc(&s.app, &token, "delete_ticket", json!({ "key": "INBOX-1" })).await;
+    assert_eq!(
+        as_agent.status,
+        StatusCode::FORBIDDEN,
+        "a token never reaches the full rpc door"
+    );
+    assert!(s.state.ws.get_ticket("INBOX-1").is_ok());
+    let minted = post("/api/tokens")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(json_body(json!({ "name": "another" })))
+        .expect("request");
+    assert_eq!(
+        send(&s.app, minted).await.status,
+        StatusCode::FORBIDDEN,
+        "a token mints no token"
+    );
+    let list = send(
+        &s.app,
+        Request::get("/api/tokens")
+            .header(header::AUTHORIZATION, format!("Bearer {session}"))
+            .body(Body::empty())
+            .expect("request"),
+    )
+    .await;
+    let id = list.body[0]["id"].as_str().expect("id").to_owned();
+    assert!(list.body[0]["last_used_at"].is_string());
+    let revoke = Request::delete(format!("/api/tokens/{id}"))
+        .header(header::AUTHORIZATION, format!("Bearer {session}"))
+        .body(Body::empty())
+        .expect("request");
+    assert_eq!(send(&s.app, revoke).await.status, StatusCode::NO_CONTENT);
+    let after = send(&s.app, mcp(json!({ "jsonrpc": "2.0", "id": 3, "method": "ping" }))).await;
+    assert_eq!(after.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn two_members_claiming_at_once_only_one_wins() {
+    let s = setup();
+    ready_ticket(&s.state);
+    let sam = bearer_of(&s.app, "sam").await;
+    let alex = bearer_of(&s.app, "alex").await;
+    let (first, second) = tokio::join!(
+        rpc(&s.app, &sam, "claim_ticket", json!({ "key": "DEMO-1" })),
+        rpc(&s.app, &alex, "claim_ticket", json!({ "key": "DEMO-1" }))
+    );
+    let statuses = [first.status, second.status];
+    assert!(
+        statuses.contains(&StatusCode::OK) && statuses.contains(&StatusCode::CONFLICT),
+        "{statuses:?}"
+    );
+    let loser = if first.status == StatusCode::OK { second } else { first };
+    assert_eq!(loser.body["code"], "already_claimed");
+}
+
+#[tokio::test]
+async fn the_event_stream_carries_a_write() {
+    let s = setup();
+    let token = bearer_of(&s.app, "sam").await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("listen");
+    let address = listener.local_addr().expect("address");
+    let service = router(s.state.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, service).await });
+    let mut request = tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(format!(
+        "ws://{address}/api/events"
+    ))
+    .expect("request");
+    // As a browser does it: the token rides in the protocol list.
+    request.headers_mut().insert(
+        header::SEC_WEBSOCKET_PROTOCOL,
+        format!("waypoint, bearer.{token}").parse().expect("header"),
+    );
+    let (mut socket, _) = tokio_tungstenite::connect_async(request).await.expect("connect");
+    rpc(&s.app, &token, "capture", json!({ "title": "Seen live" })).await;
+    let message = tokio::time::timeout(Duration::from_secs(5), socket.next())
+        .await
+        .expect("in time")
+        .expect("message")
+        .expect("ok");
+    let events: Value = serde_json::from_str(message.to_text().expect("text")).expect("json");
+    assert_eq!(events[0]["kind"], "ticket.created");
+}
+
+#[tokio::test]
+async fn only_an_administrator_changes_what_every_member_shares() {
+    let s = setup();
+    let alex = bearer_of(&s.app, "alex").await;
+    let sam = bearer_of(&s.app, "sam").await;
+    let settings = json!({ "stagnation_days": 30 });
+    let refused = rpc(&s.app, &alex, "update_settings", settings.clone()).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        rpc(&s.app, &alex, "empty_trash", json!({})).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let sam_id = s.state.ws.current_actor(&human(&s.state, "sam")).expect("sam").id;
+    let rename = json!({ "id": sam_id, "display_name": "Someone Else" });
+    assert_eq!(
+        rpc(&s.app, &alex, "rename_actor", rename).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let work = rpc(&s.app, &alex, "capture", json!({ "title": "An idea of a member" })).await;
+    assert_eq!(
+        work.status,
+        StatusCode::OK,
+        "the work itself stays open to every member"
+    );
+    assert_eq!(
+        rpc(&s.app, &sam, "update_settings", settings).await.status,
+        StatusCode::OK
+    );
+}

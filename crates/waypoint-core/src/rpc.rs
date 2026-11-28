@@ -229,6 +229,26 @@ pub const METHODS: &[&str] = &[
     "update_settings",
     "import_config",
     "rename_actor",
+    "current_actor",
+];
+
+/// The methods that change what every member shares beyond the work itself: the global configuration,
+/// the names of the actors and the emptying of the trash. A server keeps them to its administrators;
+/// on the desktop the one person is the administrator.
+pub const ADMIN_METHODS: &[&str] = &[
+    "empty_trash",
+    "create_status",
+    "update_status",
+    "move_status",
+    "create_ticket_type",
+    "update_ticket_type",
+    "create_custom_field",
+    "update_custom_field",
+    "delete_custom_field",
+    "remove_field_option",
+    "update_settings",
+    "import_config",
+    "rename_actor",
 ];
 
 /// Runs one operation of the core. Unknown methods are a validation error.
@@ -247,6 +267,7 @@ pub fn dispatch(ws: &Workspace, ctx: &ActorCtx, method: &str, input: Value) -> R
             out(ws.search(&p.text, p.include_closed, p.limit.unwrap_or(20).min(100))?)
         }
         "actors" => out(ws.actors()?),
+        "current_actor" => out(ws.current_actor(ctx)?),
         "actor_activity" => out(ws.actor_activity()?),
         "activity_since" => {
             let p: ActivitySince = params(input)?;
@@ -386,6 +407,13 @@ pub fn dispatch(ws: &Workspace, ctx: &ActorCtx, method: &str, input: Value) -> R
 #[cfg(test)]
 mod tests {
     use super::METHODS;
+
+    #[test]
+    fn every_admin_method_is_a_method() {
+        for method in super::ADMIN_METHODS {
+            assert!(METHODS.contains(method), "{method} is not a method");
+        }
+    }
 
     #[test]
     fn every_listed_method_has_a_branch() {

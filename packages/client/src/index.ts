@@ -89,6 +89,8 @@ export interface WaypointClient {
   ticketActivity(key: string): Promise<Activity[]>;
   search(text: string, includeClosed?: boolean, limit?: number): Promise<TicketSummary[]>;
   actors(): Promise<Actor[]>;
+  /** The actor this client acts as: the signed-in member on a server, the local human on the desktop. */
+  currentActor(): Promise<Actor>;
   actorActivity(): Promise<ActorActivity[]>;
   exportConfig(): Promise<ConfigFile>;
 
@@ -167,6 +169,7 @@ export function createClient(transport: Transport): WaypointClient {
     search: (text, includeClosed = false, limit = 20) =>
       call('search', { text, include_closed: includeClosed, limit }),
     actors: () => call('actors'),
+    currentActor: () => call('current_actor'),
     actorActivity: () => call('actor_activity'),
     exportConfig: () => call('export_config'),
 

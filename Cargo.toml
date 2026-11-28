@@ -7,6 +7,7 @@ members = [
   "crates/waypoint-export",
   "crates/waypoint-mcp",
   "crates/waypoint-cli",
+  "crates/waypoint-server",
   "apps/desktop/src-tauri",
 ]
 # The desktop shell needs the system webview libraries: it is built on request, not by default.
@@ -17,6 +18,7 @@ default-members = [
   "crates/waypoint-export",
   "crates/waypoint-mcp",
   "crates/waypoint-cli",
+  "crates/waypoint-server",
 ]
 
 [workspace.package]
@@ -49,6 +51,7 @@ uuid = { version = "1", features = ["v7"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 rusqlite = { version = "0.43", features = ["bundled", "fallible_uint"] }
 tempfile = "3"
+ureq = "3"
 
 [profile.release]
 lto = "thin"

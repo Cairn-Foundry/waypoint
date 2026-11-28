@@ -11,10 +11,15 @@ use waypoint_core::Workspace;
 use waypoint_export::ExportOptions;
 use waypoint_store_sqlite::{SqliteStore, backup, paths};
 
+mod remote;
+
 const USAGE: &str = "Waypoint, by Cairn Foundry - plan projects in milestones and tickets, served over MCP.
 
 Usage:
   waypoint mcp [--actor <handle>]                     Serve MCP on stdio (works with the app closed)
+  waypoint mcp --profile <name>                       Serve MCP on stdio for a remote server profile
+  waypoint profile add <name> <url>                   Add a server profile (token from stdin or WAYPOINT_TOKEN)
+  waypoint profile list | remove <name>
   waypoint export [--project KEY] [--include-archived] <dir>
                                                       Write a markdown export into <dir>/waypoint-export
   waypoint backup                                     Write a backup of the workspace now
@@ -62,7 +67,15 @@ fn mcp(args: &[String]) -> Result<(), Failure> {
     let actor = match args {
         [] => None,
         [flag, handle] if flag == "--actor" && !handle.starts_with('-') => Some(handle.clone()),
-        _ => return Err(usage("mcp takes only --actor <handle>")),
+        [flag, name] if flag == "--profile" && !name.starts_with('-') => {
+            let profiles = remote::load().map_err(fail)?;
+            let profile = profiles
+                .get(name)
+                .ok_or_else(|| fail(format!("no profile {name}: see `waypoint profile list`")))?;
+            let stdin = std::io::stdin();
+            return remote::bridge(profile, stdin.lock(), std::io::stdout().lock()).map_err(fail);
+        }
+        _ => return Err(usage("mcp takes --actor <handle> or --profile <name>")),
     };
     let path = database()?;
     let (store, ws) = open(&path)?;
@@ -167,6 +180,47 @@ fn restore(path: &Path, backups: &Path, file: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
+fn profile(args: &[String]) -> Result<(), Failure> {
+    let mut profiles = remote::load().map_err(fail)?;
+    match args {
+        [command, name, url] if command == "add" => {
+            let url = remote::check_url(url).map_err(fail)?;
+            let token = match env("WAYPOINT_TOKEN") {
+                Some(token) => token,
+                None => {
+                    let mut line = String::new();
+                    std::io::stdin().read_line(&mut line).map_err(fail)?;
+                    line.trim().to_owned()
+                }
+            };
+            if !token.starts_with("wpt_") {
+                return Err(fail(
+                    "a personal access token starts with wpt_: create one in the settings of the server",
+                ));
+            }
+            profiles.insert(name.clone(), remote::Profile { url, token });
+            remote::save(&profiles).map_err(fail)?;
+            println!("profile {name} saved; connect a client with `waypoint mcp --profile {name}`");
+            Ok(())
+        }
+        [command] if command == "list" => {
+            for (name, profile) in &profiles {
+                println!("{name:<20} {}", profile.url);
+            }
+            Ok(())
+        }
+        [command, name] if command == "remove" => {
+            if profiles.remove(name).is_none() {
+                return Err(fail(format!("no profile {name}")));
+            }
+            remote::save(&profiles).map_err(fail)?;
+            println!("profile {name} removed");
+            Ok(())
+        }
+        _ => Err(usage("profile takes add <name> <url>, list or remove <name>")),
+    }
+}
+
 fn run(args: &[String]) -> Result<(), Failure> {
     match args.split_first() {
         None => Err(usage("no command given")),
@@ -175,6 +229,7 @@ fn run(args: &[String]) -> Result<(), Failure> {
             "export" => export(rest),
             "backup" => backup_now(rest),
             "doctor" => doctor(rest),
+            "profile" => profile(rest),
             "--version" | "-V" | "version" => {
                 println!("waypoint {}", env!("CARGO_PKG_VERSION"));
                 Ok(())

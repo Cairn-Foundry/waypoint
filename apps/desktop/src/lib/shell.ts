@@ -12,6 +12,7 @@ export interface AppInfo {
   cli_path: string | null;
   backups: BackupInfo[];
   human_id: string;
+  start_profile: string | null;
 }
 
 export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -30,3 +31,39 @@ export const shell = {
   hideCapture: () => invoke<void>('hide_capture'),
   setCaptureShortcut: (accelerator: string) => invoke<void>('set_capture_shortcut', { accelerator }),
 };
+
+/** A remote profile as the page knows it: its token stays in the shell. */
+export interface ProfileInfo {
+  name: string;
+  url: string;
+}
+
+export const profiles = {
+  list: () => invoke<ProfileInfo[]>('list_profiles'),
+  /** The shell signs in once and keeps the session; the password is never stored. */
+  add: (name: string, url: string, handle: string, password: string) =>
+    invoke<ProfileInfo>('add_profile', { name, url, handle, password }),
+  remove: (name: string) => invoke<void>('remove_profile', { name }),
+};
+
+const PROFILE_KEY = 'waypoint.profile';
+
+/** The profile this window works on; null for the local workspace. */
+export function activeProfile(): string | null {
+  try {
+    return window.localStorage.getItem(PROFILE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Switches the workspace of every window: the page starts again on the other client. */
+export function switchProfile(name: string | null) {
+  try {
+    if (name) window.localStorage.setItem(PROFILE_KEY, name);
+    else window.localStorage.removeItem(PROFILE_KEY);
+  } catch {
+    return;
+  }
+  window.location.reload();
+}

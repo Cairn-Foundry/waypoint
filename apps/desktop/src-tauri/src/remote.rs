@@ -1,0 +1,219 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Remote profiles seen from the shell: the front names a profile, the shell carries its calls to the
+//! server with the token, so a token never reaches the page and the CSP keeps every remote origin out.
+
+use std::sync::OnceLock;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::Value;
+use waypoint_api::{ErrorBody, ErrorCode};
+use waypoint_store_sqlite::profiles::{self, Profile, Profiles};
+
+fn error(code: ErrorCode, message: impl ToString) -> ErrorBody {
+    ErrorBody {
+        code,
+        message: message.to_string(),
+        fields: Vec::new(),
+        rules: Vec::new(),
+    }
+}
+
+fn agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(30)))
+            .build()
+            .into()
+    })
+}
+
+/// A profile as the page sees it: never its token.
+#[derive(Debug, Serialize)]
+pub struct ProfileInfo {
+    pub name: String,
+    pub url: String,
+}
+
+fn load() -> Result<Profiles, ErrorBody> {
+    profiles::load().map_err(|message| error(ErrorCode::Internal, message))
+}
+
+fn profile(name: &str) -> Result<Profile, ErrorBody> {
+    load()?
+        .remove(name)
+        .ok_or_else(|| error(ErrorCode::NotFound, format!("no profile {name}")))
+}
+
+pub fn is_valid_name(name: &str) -> bool {
+    (1..=40).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// An rpc method is a plain identifier: anything else could walk out of `/api/rpc/`.
+pub fn is_valid_method(method: &str) -> bool {
+    !method.is_empty() && method.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+}
+
+fn answer(mut response: ureq::http::Response<ureq::Body>) -> Result<Value, ErrorBody> {
+    let status = response.status().as_u16();
+    let text = response.body_mut().read_to_string().unwrap_or_default();
+    let value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    if (200..300).contains(&status) {
+        return Ok(value);
+    }
+    Err(serde_json::from_value::<ErrorBody>(value).unwrap_or_else(|_| {
+        let code = if status == 401 {
+            ErrorCode::Unauthorized
+        } else {
+            ErrorCode::Internal
+        };
+        error(code, format!("the server answered HTTP {status}"))
+    }))
+}
+
+fn unreachable(failure: ureq::Error) -> ErrorBody {
+    error(ErrorCode::Internal, format!("the server cannot be reached: {failure}"))
+}
+
+pub fn list() -> Result<Vec<ProfileInfo>, ErrorBody> {
+    Ok(load()?
+        .into_iter()
+        .map(|(name, profile)| ProfileInfo { name, url: profile.url })
+        .collect())
+}
+
+/// Signs in as the member and keeps the session the server gives: a personal access token opens
+/// only /mcp, the application needs the whole door. The password is sent once and never stored.
+pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<ProfileInfo, ErrorBody> {
+    let name = name.trim();
+    if !is_valid_name(name) {
+        return Err(error(
+            ErrorCode::ValidationFailed,
+            "a profile name is 1 to 40 lower case letters, digits or dashes",
+        ));
+    }
+    let url = profiles::check_url(url).map_err(|message| error(ErrorCode::ValidationFailed, message))?;
+    let body = serde_json::json!({ "handle": handle.trim(), "password": password });
+    let response = agent()
+        .post(format!("{url}/api/auth/login"))
+        .header("Content-Type", "application/json")
+        .send(body.to_string())
+        .map_err(unreachable)?;
+    let session = answer(response)?;
+    let token = session["token"]
+        .as_str()
+        .ok_or_else(|| error(ErrorCode::Internal, "the server answered without a session"))?;
+    let mut all = load()?;
+    all.insert(
+        name.to_owned(),
+        Profile {
+            url: url.clone(),
+            token: token.to_owned(),
+        },
+    );
+    profiles::save(&all).map_err(|message| error(ErrorCode::Internal, message))?;
+    Ok(ProfileInfo {
+        name: name.to_owned(),
+        url,
+    })
+}
+
+pub fn remove(name: &str) -> Result<(), ErrorBody> {
+    let mut all = load()?;
+    if all.remove(name).is_none() {
+        return Err(error(ErrorCode::NotFound, format!("no profile {name}")));
+    }
+    profiles::save(&all).map_err(|message| error(ErrorCode::Internal, message))
+}
+
+/// One core operation on the server of a profile, as its member.
+pub fn rpc(name: &str, method: &str, params: &Value) -> Result<Value, ErrorBody> {
+    if !is_valid_method(method) {
+        return Err(error(ErrorCode::ValidationFailed, format!("unknown method `{method}`")));
+    }
+    let profile = profile(name)?;
+    let response = agent()
+        .post(format!("{}/api/rpc/{method}", profile.url))
+        .header("Authorization", format!("Bearer {}", profile.token))
+        .header("Content-Type", "application/json")
+        .send(params.to_string())
+        .map_err(unreachable)?;
+    answer(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_and_methods_are_plain() {
+        assert!(is_valid_name("team"));
+        assert!(is_valid_name("demo-2"));
+        assert!(!is_valid_name(""));
+        assert!(!is_valid_name("Team"));
+        assert!(!is_valid_name("../x"));
+        assert!(is_valid_method("list_tickets"));
+        assert!(!is_valid_method("../auth/logout"));
+        assert!(!is_valid_method("x?y=1"));
+        assert!(!is_valid_method(""));
+    }
+
+    /// The whole path of a profile against a real server: sign in, call the core as the member,
+    /// keep the session in the file and never the password. Every name and value is invented.
+    #[test]
+    fn a_profile_signs_in_once_and_calls_the_server_as_its_member() {
+        use std::sync::Arc;
+        use waypoint_core::Workspace;
+        use waypoint_server::auth::AuthStore;
+        use waypoint_server::{AppState, Config, router};
+        use waypoint_store_sqlite::SqliteStore;
+
+        let dir = tempfile::tempdir().expect("dir");
+        let ws = Workspace::new(Arc::new(
+            SqliteStore::open(&dir.path().join("server.db")).expect("store"),
+        ));
+        ws.seed("en").expect("seed");
+        let auth = Arc::new(AuthStore::open(&dir.path().join("auth.db")).expect("auth"));
+        let sam = ws.create_human("sam", "Sam Example").expect("member");
+        auth.add_user(&sam.id, "sam", "a long enough secret", false)
+            .expect("user");
+        let state = AppState::new(
+            ws,
+            auth,
+            Config {
+                web_dir: None,
+                public_url: None,
+            },
+        );
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let listener = runtime
+            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+            .expect("listen");
+        let url = format!("http://127.0.0.1:{}", listener.local_addr().expect("address").port());
+        runtime.spawn(async move { axum::serve(listener, router(state)).await });
+        let file = dir.path().join("profiles.json");
+        // SAFETY: the only test of this binary that reads the variable; nothing else runs with it.
+        unsafe { std::env::set_var("WAYPOINT_PROFILES", &file) };
+
+        let refused = add("team", &url, "sam", "not the password").expect_err("wrong password");
+        assert_eq!(refused.code, ErrorCode::Unauthorized);
+        add("team", &url, "sam", "a long enough secret").expect("added");
+        let me = rpc("team", "current_actor", &Value::Null).expect("current actor");
+        assert_eq!(me["handle"], "sam");
+        let saved = std::fs::read_to_string(&file).expect("profiles");
+        assert!(!saved.contains("a long enough secret"), "the password is never stored");
+        assert_eq!(list().expect("list").len(), 1);
+        remove("team").expect("removed");
+        assert_eq!(
+            rpc("team", "overview", &Value::Null).expect_err("gone").code,
+            ErrorCode::NotFound
+        );
+    }
+}

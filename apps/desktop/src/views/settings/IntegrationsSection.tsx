@@ -21,16 +21,19 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { errorMessage, useActorActivity } from '@/lib/queries';
+import { useSession } from '@/lib/session';
 import { shell } from '@/lib/shell';
 
 import { useAppInfo } from './app-info';
 import { CopyButton, SettingsSection, useRelativeTime } from './parts';
+import { ServerIntegrations } from './ServerIntegrations';
 
 export const MCP_COMMAND = 'claude mcp add waypoint -- waypoint mcp';
 export const MCP_JSON = JSON.stringify({ mcpServers: { waypoint: { command: 'waypoint', args: ['mcp'] } } }, null, 2);
 
 export function IntegrationsSection() {
   const { t } = useTranslation();
+  const session = useSession();
   const { data: info } = useAppInfo();
   const { data: activity } = useActorActivity();
   const since = useRelativeTime();
@@ -46,7 +49,11 @@ export function IntegrationsSection() {
   const agents = (activity ?? []).filter((entry) => entry.actor.kind === 'agent');
 
   return (
-    <SettingsSection id="integrations" title={t('settings.integrations.title')} hint={t('settings.integrations.worksClosed')}>
+    <SettingsSection id="integrations" title={t('settings.integrations.title')} hint={session.mode === 'web' ? undefined : t('settings.integrations.worksClosed')}>
+      {session.mode === 'web' ? (
+        <ServerIntegrations http={session.http} />
+      ) : (
+        <>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.claudeCode')}</span>
         <div className="flex items-center gap-2">
@@ -78,6 +85,8 @@ export function IntegrationsSection() {
           <p className="m-0 text-xs text-muted-foreground">{t('settings.integrations.cliMissing')}</p>
         )}
       </div>
+        </>
+      )}
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.recentClients')}</span>
         {agents.length === 0 ? (

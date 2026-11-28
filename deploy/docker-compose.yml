@@ -1,0 +1,38 @@
+# Waypoint server behind Caddy, which obtains and renews the TLS certificate.
+#
+#   WAYPOINT_DOMAIN=waypoint.example.com docker compose -f deploy/docker-compose.yml up -d
+#   docker compose -f deploy/docker-compose.yml exec waypoint waypoint-server user add <handle> --name "<name>" --admin
+
+services:
+  waypoint:
+    build:
+      context: ..
+    image: waypoint-server
+    restart: unless-stopped
+    environment:
+      WAYPOINT_PUBLIC_URL: https://${WAYPOINT_DOMAIN:?set WAYPOINT_DOMAIN}
+    volumes:
+      - waypoint-data:/data
+    # Only the proxy reaches the server: no port is published on the host.
+    expose:
+      - "8470"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - waypoint
+    environment:
+      WAYPOINT_DOMAIN: ${WAYPOINT_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  waypoint-data:
+  caddy-data:
+  caddy-config:

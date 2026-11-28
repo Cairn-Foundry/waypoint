@@ -266,6 +266,7 @@ export function createFakeClient(overrides: Partial<WaypointClient> = {}) {
     ],
     search: async () => tickets,
     actors: async () => [human, agent],
+    currentActor: async () => human,
     actorActivity: async () => [],
     subscribe: () => () => {},
   };

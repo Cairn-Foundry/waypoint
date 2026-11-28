@@ -6,6 +6,7 @@
 const en = {
   title: 'Global settings',
   subtitle: 'One configuration for every project: everything can be named, the structure cannot change.',
+  adminOnly: 'Only an administrator of this server changes the configuration. You can read it here.',
   navLabel: 'Settings sections',
   sections: {
     statuses: 'Statuses',
@@ -142,6 +143,24 @@ const en = {
     actions_other: '{{count}} actions',
     never: 'never',
     worksClosed: 'The MCP server opens the workspace itself: it works even when the application is closed.',
+    server: {
+      hint: 'An agent connects to this server with a personal access token: it then acts as you, and its changes show under your name.',
+      profile: 'With the waypoint command line',
+      direct: 'A client that speaks MCP over HTTP',
+      tokens: 'Personal access tokens',
+      noTokens: 'No token yet.',
+      tokenName: 'Name of the token',
+      tokenPlaceholder: 'Laptop agent',
+      create: 'Create a token',
+      created: 'Copy this token now: it is shown only once.',
+      createdAt: 'created {{when}}',
+      usedAt: 'used {{when}}',
+      neverUsed: 'never used',
+      revoke: 'Revoke',
+      revokeTitle: 'Revoke the token {{name}}',
+      revokeBody: 'Every client that uses it loses its access at once. This cannot be undone.',
+      revoked: 'Token revoked',
+    },
   },
   data: {
     export: 'Markdown export',
@@ -163,7 +182,7 @@ const en = {
     trash: 'Trash',
     trashHint: 'Deleted tickets wait there until the trash is emptied.',
     openTrash: 'Open the trash',
-    desktopOnly: 'Available in the desktop application.',
+    desktopOnly: 'Available on the local workspace of the desktop application.',
   },
   general: {
     appearance: 'Appearance',
@@ -182,6 +201,7 @@ const en = {
 const fr: typeof en = {
   title: 'Réglages globaux',
   subtitle: 'Une seule configuration pour tous les projets : on peut tout nommer, pas changer la structure.',
+  adminOnly: "Seul un administrateur de ce serveur modifie la configuration. Tu peux la consulter ici.",
   navLabel: 'Sections des réglages',
   sections: {
     statuses: 'États',
@@ -319,6 +339,24 @@ const fr: typeof en = {
     actions_other: '{{count}} actions',
     never: 'jamais',
     worksClosed: "Le serveur MCP ouvre l'espace lui-même : il fonctionne même quand l'application est fermée.",
+    server: {
+      hint: "Un agent se connecte à ce serveur avec un jeton d'accès personnel : il agit alors en ton nom, et ses changements apparaissent sous ton nom.",
+      profile: 'Avec la ligne de commande waypoint',
+      direct: 'Un client qui parle MCP en HTTP',
+      tokens: "Jetons d'accès personnels",
+      noTokens: 'Aucun jeton pour le moment.',
+      tokenName: 'Nom du jeton',
+      tokenPlaceholder: 'Agent du portable',
+      create: 'Créer un jeton',
+      created: "Copie ce jeton maintenant : il n'est affiché qu'une fois.",
+      createdAt: 'créé {{when}}',
+      usedAt: 'utilisé {{when}}',
+      neverUsed: 'jamais utilisé',
+      revoke: 'Révoquer',
+      revokeTitle: 'Révoquer le jeton {{name}}',
+      revokeBody: "Tout client qui l'utilise perd son accès immédiatement. C'est irréversible.",
+      revoked: 'Jeton révoqué',
+    },
   },
   data: {
     export: 'Export markdown',
@@ -340,7 +378,7 @@ const fr: typeof en = {
     trash: 'Corbeille',
     trashHint: "Les tickets supprimés y attendent jusqu'à ce qu'elle soit vidée.",
     openTrash: 'Ouvrir la corbeille',
-    desktopOnly: "Disponible dans l'application de bureau.",
+    desktopOnly: "Disponible sur l'espace local de l'application de bureau.",
   },
   general: {
     appearance: 'Apparence',

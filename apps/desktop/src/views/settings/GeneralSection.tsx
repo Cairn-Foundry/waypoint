@@ -11,7 +11,8 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { errorMessage, useAction, useActors } from '@/lib/queries';
+import { errorMessage, useAction, useCurrentActor } from '@/lib/queries';
+import { useSession } from '@/lib/session';
 import { isDesktop, shell } from '@/lib/shell';
 
 import { InlineName, SettingRow, SettingsSection } from './parts';
@@ -21,8 +22,8 @@ const LANGUAGES = ['system', 'en', 'fr'] as const;
 
 export function GeneralSection({ config }: { config: Configuration }) {
   const { t } = useTranslation();
-  const { data: actors } = useActors();
-  const human = actors?.find((actor) => actor.kind === 'human');
+  const { data: human } = useCurrentActor();
+  const session = useSession();
   const [shortcut, setShortcut] = useState(config.settings.capture_shortcut);
   useEffect(() => setShortcut(config.settings.capture_shortcut), [config.settings.capture_shortcut]);
 
@@ -72,6 +73,7 @@ export function GeneralSection({ config }: { config: Configuration }) {
           </SelectContent>
         </Select>
       </SettingRow>
+      {session.mode === 'desktop' && (
       <SettingRow title={t('settings.general.capture')} hint={t('settings.general.captureHint')}>
         <form
           className="flex items-center gap-2"
@@ -92,6 +94,7 @@ export function GeneralSection({ config }: { config: Configuration }) {
           </Button>
         </form>
       </SettingRow>
+      )}
       {human && (
         <SettingRow title={t('settings.general.displayName')} hint={t('settings.general.profile')}>
           <InlineName

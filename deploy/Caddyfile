@@ -1,0 +1,9 @@
+# TLS in front of the Waypoint server. Caddy obtains the certificate of the domain by itself.
+# With docker compose the upstream is `waypoint:8470`; on a bare machine, `127.0.0.1:8470`.
+
+{$WAYPOINT_DOMAIN} {
+	encode zstd gzip
+	# Browsers that came once over TLS never fall back to plain HTTP, where the cookie could leak.
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy waypoint:8470
+}

@@ -72,7 +72,25 @@ waypoint export [--project KEY] [--include-archived] <dir>
 waypoint backup                                  Write a backup of the workspace now
 waypoint doctor                                  Check the workspace and list its backups
 waypoint doctor --restore <backup-file> --yes    Replace the workspace with a backup
+waypoint mcp --profile <name>                    Serve MCP on stdio for a server profile
+waypoint profile add <name> <url> | list | remove <name>
 ```
+
+## Share it with a team
+
+`waypoint-server` serves one workspace to several people: the web version of the interface, the same
+operations over an authenticated HTTP API, live updates over a WebSocket, and MCP over HTTP with
+personal access tokens. It runs from one Docker image:
+
+```sh
+docker build -t waypoint-server .
+docker run -d --name waypoint -p 127.0.0.1:8470:8470 -v waypoint-data:/data waypoint-server
+docker exec -it waypoint waypoint-server user add sam --name "Sam Example" --admin
+```
+
+An agent connects through a profile of the local command line:
+`waypoint profile add team https://waypoint.example.com`, then `waypoint mcp --profile team`.
+HTTPS, members, backups and upgrades are in [docs/server.md](docs/server.md).
 
 ## Where the data lives
 

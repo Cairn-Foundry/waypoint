@@ -6,6 +6,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod remote;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -39,6 +41,8 @@ struct AppInfo {
     cli_path: Option<String>,
     backups: Vec<BackupInfo>,
     human_id: String,
+    /// `WAYPOINT_PROFILE`: the profile to open at start, as `waypoint mcp --profile` names one.
+    start_profile: Option<String>,
 }
 
 fn body(error: Error) -> ErrorBody {
@@ -62,6 +66,40 @@ async fn rpc(state: State<'_, Arc<AppState>>, method: String, params: Value) -> 
         .await
         .map_err(internal)?
         .map_err(body)
+}
+
+/// The rpc door of a remote profile: the shell holds the token, the page only names the profile.
+#[tauri::command]
+async fn remote_rpc(profile: String, method: String, params: Value) -> Result<Value, ErrorBody> {
+    tauri::async_runtime::spawn_blocking(move || remote::rpc(&profile, &method, &params))
+        .await
+        .map_err(internal)?
+}
+
+#[tauri::command]
+async fn list_profiles() -> Result<Vec<remote::ProfileInfo>, ErrorBody> {
+    tauri::async_runtime::spawn_blocking(remote::list)
+        .await
+        .map_err(internal)?
+}
+
+#[tauri::command]
+async fn add_profile(
+    name: String,
+    url: String,
+    handle: String,
+    password: String,
+) -> Result<remote::ProfileInfo, ErrorBody> {
+    tauri::async_runtime::spawn_blocking(move || remote::add(&name, &url, &handle, &password))
+        .await
+        .map_err(internal)?
+}
+
+#[tauri::command]
+async fn remove_profile(name: String) -> Result<(), ErrorBody> {
+    tauri::async_runtime::spawn_blocking(move || remote::remove(&name))
+        .await
+        .map_err(internal)?
 }
 
 /// Where the bundled `waypoint` binary sits, for the MCP command the settings show.
@@ -124,6 +162,7 @@ fn app_info(state: State<'_, Arc<AppState>>) -> AppInfo {
         cli_path: cli_path(),
         backups: backup::list(&backup::backup_dir(&state.db_path)),
         human_id: state.ctx.actor_id.clone(),
+        start_profile: std::env::var("WAYPOINT_PROFILE").ok().filter(|name| !name.is_empty()),
     }
 }
 
@@ -386,7 +425,11 @@ fn main() {
             sync_now,
             show_capture,
             hide_capture,
-            set_capture_shortcut
+            set_capture_shortcut,
+            remote_rpc,
+            list_profiles,
+            add_profile,
+            remove_profile
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|error| {

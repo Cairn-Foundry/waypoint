@@ -54,6 +54,16 @@ impl Server {
         }
     }
 
+    /// A server whose actor is already known, as the HTTP endpoint of `waypoint-server` knows it from
+    /// the token of the request: the name the client gives is then ignored.
+    pub fn for_actor(ws: Workspace, ctx: ActorCtx) -> Self {
+        Server {
+            ws,
+            actor_override: None,
+            ctx: Some(ctx),
+        }
+    }
+
     /// The actor of this session. A client never acts as the human, even if it borrows the human's name.
     fn actor(&mut self, client_name: Option<&str>) -> Result<ActorCtx> {
         if let Some(ctx) = &self.ctx {
