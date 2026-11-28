@@ -438,3 +438,33 @@ async fn the_event_stream_carries_a_write() {
     let events: Value = serde_json::from_str(message.to_text().expect("text")).expect("json");
     assert_eq!(events[0]["kind"], "ticket.created");
 }
+
+#[tokio::test]
+async fn only_an_administrator_changes_what_every_member_shares() {
+    let s = setup();
+    let alex = bearer_of(&s.app, "alex").await;
+    let sam = bearer_of(&s.app, "sam").await;
+    let settings = json!({ "stagnation_days": 30 });
+    let refused = rpc(&s.app, &alex, "update_settings", settings.clone()).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        rpc(&s.app, &alex, "empty_trash", json!({})).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let sam_id = s.state.ws.current_actor(&human(&s.state, "sam")).expect("sam").id;
+    let rename = json!({ "id": sam_id, "display_name": "Someone Else" });
+    assert_eq!(
+        rpc(&s.app, &alex, "rename_actor", rename).await.status,
+        StatusCode::FORBIDDEN
+    );
+    let work = rpc(&s.app, &alex, "capture", json!({ "title": "An idea of a member" })).await;
+    assert_eq!(
+        work.status,
+        StatusCode::OK,
+        "the work itself stays open to every member"
+    );
+    assert_eq!(
+        rpc(&s.app, &sam, "update_settings", settings).await.status,
+        StatusCode::OK
+    );
+}
