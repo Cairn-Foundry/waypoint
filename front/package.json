@@ -5,15 +5,19 @@
   "license": "AGPL-3.0-or-later",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "dev": "tauri dev",
-    "build": "tauri build",
-    "tauri": "tauri",
+    "dev": "cd ../crates/waypoint-desktop && tauri dev",
+    "build": "cd ../crates/waypoint-desktop && tauri build",
+    "tauri": "cd ../crates/waypoint-desktop && tauri",
     "web:dev": "vite",
     "web:build": "vite build",
-    "test": "vitest run",
-    "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json"
+    "test": "vitest run && pnpm -r test",
+    "lint": "eslint . && pnpm -r lint",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r typecheck"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

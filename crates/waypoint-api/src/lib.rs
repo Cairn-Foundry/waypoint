@@ -3,7 +3,7 @@
 
 //! The data transfer types every entry point shares: the desktop front, the MCP server and the CLI.
 //!
-//! The Rust here is the only description of the contract: the TypeScript of `packages/client` and
+//! The Rust here is the only description of the contract: the TypeScript of `front/client` and
 //! the JSON schemas of `crates/waypoint-mcp/contract` are generated from it.
 
 use std::collections::BTreeMap;

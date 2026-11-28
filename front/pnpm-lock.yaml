@@ -164,9 +164,7 @@ settings:
 
 importers:
 
-  .: {}
-
-  apps/desktop:
+  .:
     dependencies:
       '@codemirror/commands':
         specifier: ^6.11.2
@@ -218,7 +216,7 @@ importers:
         version: 2.7.3
       '@waypoint/client':
         specifier: workspace:*
-        version: link:../../packages/client
+        version: link:client
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -311,7 +309,7 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
 
-  packages/client:
+  client:
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1

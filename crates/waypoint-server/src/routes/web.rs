@@ -16,7 +16,7 @@ pub(crate) async fn missing_front() -> Html<&'static str> {
     Html(
         "<!doctype html><meta charset=\"utf-8\"><title>Waypoint</title>\
          <p>The web front is not built. Build it with <code>pnpm install &amp;&amp; pnpm --filter @waypoint/desktop web:build</code>, \
-         then start the server with <code>--web apps/desktop/dist</code>.</p>",
+         then start the server with <code>--web front/dist</code>.</p>",
     )
 }
 
