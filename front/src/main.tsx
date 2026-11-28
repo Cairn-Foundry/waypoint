@@ -11,8 +11,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { DesktopRoot } from '@/app/DesktopRoot';
+import { guardWebviewMenu } from '@/components/AppContextMenu';
 import { WebRoot } from '@/app/WebRoot';
 import { isDesktop } from '@/lib/shell';
+
+guardWebviewMenu();
 
 const root = document.getElementById('root');
 if (root) {

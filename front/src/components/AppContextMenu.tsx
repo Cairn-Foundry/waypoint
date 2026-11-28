@@ -68,6 +68,25 @@ const isEmpty = (target: MenuTarget) => !target.field && !target.selection.trim(
 // Inspect entry with it.
 const canReachDevtools = (event: MouseEvent) => import.meta.env.DEV && event.shiftKey;
 
+/**
+ * Keeps the menu of the webview shut: wherever the app offers no menu of its own, nothing opens.
+ * Installed at page load, so the screens outside the router (sign-in) are covered too; returns its
+ * removal.
+ */
+export function guardWebviewMenu(): () => void {
+  const onContextMenu = (event: MouseEvent) => event.preventDefault();
+  // Capture phase: a devtools click never reaches React, so the menu of the app does not open over it.
+  const onCapture = (event: MouseEvent) => {
+    if (canReachDevtools(event)) event.stopImmediatePropagation();
+  };
+  window.addEventListener('contextmenu', onCapture, true);
+  document.addEventListener('contextmenu', onContextMenu);
+  return () => {
+    window.removeEventListener('contextmenu', onCapture, true);
+    document.removeEventListener('contextmenu', onContextMenu);
+  };
+}
+
 export function AppContextMenu({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
   const formatKeys = useFormatShortcut();
@@ -77,20 +96,7 @@ export function AppContextMenu({ children }: { children: React.ReactNode }) {
   // An edit runs once the menu has given the focus back to its field.
   const pending = useRef<((field: EditableField) => void) | null>(null);
 
-  useEffect(() => {
-    // Wherever the menu of the app has nothing to offer, the one of the webview stays shut too.
-    const onContextMenu = (event: MouseEvent) => event.preventDefault();
-    // Capture phase: a devtools click never reaches React, so the menu of the app does not open over it.
-    const onCapture = (event: MouseEvent) => {
-      if (canReachDevtools(event)) event.stopImmediatePropagation();
-    };
-    window.addEventListener('contextmenu', onCapture, true);
-    document.addEventListener('contextmenu', onContextMenu);
-    return () => {
-      window.removeEventListener('contextmenu', onCapture, true);
-      document.removeEventListener('contextmenu', onContextMenu);
-    };
-  }, []);
+  useEffect(() => guardWebviewMenu(), []);
 
   const field = target?.field ?? null;
   const canEdit = field !== null && !isReadOnly(field);
