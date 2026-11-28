@@ -1,10 +1,11 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Creates a project: a name, a short key for its tickets and, if it has one, a repository.
+// Creates a project: a name, a short key for its tickets and the repositories it has, if any.
 
 import { useNavigate } from '@tanstack/react-router';
-import type { NewProject } from '@waypoint/client';
+import type { NewProject, NewRepository } from '@waypoint/client';
+import { FolderOpen, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,7 +14,10 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { showError } from '@/lib/errors';
 import { useAction } from '@/lib/queries';
+import { useCapabilities } from '@/lib/session';
+import { dialogs } from '@/lib/shell';
 
 /** A key proposal from a name: the capitals of its first words, else its first letters. */
 export function suggestKey(name: string): string {
@@ -27,6 +31,33 @@ export function suggestKey(name: string): string {
   return key.length >= 2 ? key : (words[0] ?? '').toUpperCase().slice(0, 4);
 }
 
+/** One repository row of the dialog, as typed. */
+export interface RepositoryDraft {
+  /** Keeps a row and its fields together when an earlier row is removed. */
+  id: string;
+  name: string;
+  remoteUrl: string;
+  localPath: string;
+}
+
+export const emptyRepository = (): RepositoryDraft => ({ id: crypto.randomUUID(), name: '', remoteUrl: '', localPath: '' });
+
+/** The repositories to create: every row with a name, trimmed; a blank local path is left out. */
+export function repositoriesOf(drafts: RepositoryDraft[]): NewRepository[] {
+  return drafts
+    .filter((draft) => draft.name.trim())
+    .map((draft) => {
+      const repository: NewRepository = { name: draft.name.trim(), remote_url: draft.remoteUrl.trim() };
+      if (draft.localPath.trim()) repository.local_path = draft.localPath.trim();
+      return repository;
+    });
+}
+
+/** The last segment of a folder path, on any system: a name for a repository picked by its folder. */
+export function folderName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? '';
+}
+
 export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -34,9 +65,8 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
   const [key, setKey] = useState('');
   const [isKeyEdited, setKeyEdited] = useState(false);
   const [description, setDescription] = useState('');
-  const [repoName, setRepoName] = useState('');
-  const [remoteUrl, setRemoteUrl] = useState('');
-  const [localPath, setLocalPath] = useState('');
+  const [repositories, setRepositories] = useState<RepositoryDraft[]>([emptyRepository()]);
+  const { canUseLocalWorkspace } = useCapabilities();
 
   const create = useAction((client, input: NewProject) => client.createProject(input), {
     onSuccess: (project) => {
@@ -45,9 +75,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
       setKey('');
       setKeyEdited(false);
       setDescription('');
-      setRepoName('');
-      setRemoteUrl('');
-      setLocalPath('');
+      setRepositories([emptyRepository()]);
       void navigate({ to: '/projects/$key/$tab', params: { key: project.key, tab: 'board' } });
     },
   });
@@ -59,12 +87,23 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
     if (!isValid) return;
     const input: NewProject = { key: finalKey, name: name.trim() };
     if (description.trim()) input.description = description.trim();
-    if (repoName.trim()) {
-      const repository: NonNullable<NewProject['repositories']>[number] = { name: repoName.trim(), remote_url: remoteUrl.trim() };
-      if (localPath.trim()) repository.local_path = localPath.trim();
-      input.repositories = [repository];
-    }
+    const chosen = repositoriesOf(repositories);
+    if (chosen.length > 0) input.repositories = chosen;
     void create.run(input);
+  };
+
+  const changeRepository = (index: number, change: Partial<RepositoryDraft>) =>
+    setRepositories((rows) => rows.map((row, at) => (at === index ? { ...row, ...change } : row)));
+
+  const browse = async (index: number) => {
+    try {
+      const path = await dialogs.pickDirectory();
+      if (!path) return;
+      const row = repositories[index];
+      changeRepository(index, row && !row.name.trim() ? { localPath: path, name: folderName(path) } : { localPath: path });
+    } catch (error) {
+      showError(error);
+    }
   };
 
   return (
@@ -112,13 +151,73 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
             <Label htmlFor="project-description">{t('newProject.description')}</Label>
             <Textarea id="project-description" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
-          <fieldset className="flex flex-col gap-2 rounded-lg border p-3">
-            <legend className="px-1 text-xs font-medium text-muted-foreground">{t('newProject.repository')}</legend>
-            <div className="grid grid-cols-2 gap-2">
-              <Input aria-label={t('newProject.repositoryName')} placeholder={t('newProject.repositoryName')} value={repoName} onChange={(e) => setRepoName(e.target.value)} />
-              <Input aria-label={t('newProject.remoteUrl')} placeholder="https://git.example.com/team/app.git" value={remoteUrl} onChange={(e) => setRemoteUrl(e.target.value)} />
+          <fieldset className="flex flex-col gap-3 rounded-lg border p-3">
+            <legend className="px-1 text-xs font-medium text-muted-foreground">{t('newProject.repositories')}</legend>
+            <div className="flex flex-col divide-y divide-line">
+              {repositories.map((repository, index) => {
+                const number = index + 1;
+                return (
+                  <div key={repository.id} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0">
+                    <div className="flex items-center gap-2">
+                      <Input
+                        aria-label={t('newProject.repositoryName', { number })}
+                        placeholder={t('newProject.namePlaceholder')}
+                        value={repository.name}
+                        onChange={(e) => changeRepository(index, { name: e.target.value })}
+                      />
+                      <Input
+                        aria-label={t('newProject.remoteUrl', { number })}
+                        placeholder="https://git.example.com/team/app.git"
+                        value={repository.remoteUrl}
+                        onChange={(e) => changeRepository(index, { remoteUrl: e.target.value })}
+                      />
+                      {repositories.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0"
+                          aria-label={t('newProject.removeRepository', { number })}
+                          onClick={() => setRepositories((rows) => rows.filter((_, at) => at !== index))}
+                        >
+                          <X />
+                        </Button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        aria-label={t('newProject.localPath', { number })}
+                        placeholder={t('newProject.localPathPlaceholder')}
+                        value={repository.localPath}
+                        onChange={(e) => changeRepository(index, { localPath: e.target.value })}
+                      />
+                      {canUseLocalWorkspace && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="shrink-0"
+                          aria-label={t('newProject.browseLabel', { number })}
+                          onClick={() => void browse(index)}
+                        >
+                          <FolderOpen />
+                          {t('newProject.browse')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-            <Input aria-label={t('newProject.localPath')} placeholder={t('newProject.localPath')} value={localPath} onChange={(e) => setLocalPath(e.target.value)} />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              onClick={() => setRepositories((rows) => [...rows, emptyRepository()])}
+            >
+              <Plus />
+              {t('newProject.addRepository')}
+            </Button>
           </fieldset>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
