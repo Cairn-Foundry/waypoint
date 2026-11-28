@@ -179,6 +179,12 @@
     margin: 0;
     font-size: 14px;
   }
+  /* The capture window is sized to its card: the page takes the colour of the card, never a frame. */
+  html.capture-window,
+  html.capture-window body {
+    background: var(--card);
+    overflow: hidden;
+  }
 }
 
 /* The generated menus, selects and lists put cursor-default on their items; outside any layer, this

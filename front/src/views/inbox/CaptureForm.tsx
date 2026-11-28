@@ -5,6 +5,7 @@
 // Used by the floating capture window and by the capture dialog of the application.
 
 import type { Ticket } from '@waypoint/client';
+import { cn } from 'cn';
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -28,8 +29,14 @@ export interface CaptureFormHandle {
 
 export const CaptureForm = forwardRef<
   CaptureFormHandle,
-  { onSaved: (ticket: Ticket) => void; onClose: () => void; autoFocus?: boolean }
->(function CaptureForm({ onSaved, onClose, autoFocus = true }, ref) {
+  {
+    onSaved: (ticket: Ticket) => void;
+    onClose: () => void;
+    autoFocus?: boolean;
+    /** The card is the whole capture window: it fills it, and the system draws the shadow. */
+    isWindow?: boolean;
+  }
+>(function CaptureForm({ onSaved, onClose, autoFocus = true, isWindow = false }, ref) {
   const { t } = useTranslation();
   const { data: projects } = useProjects();
   const { data: config } = useConfiguration();
@@ -74,9 +81,14 @@ export const CaptureForm = forwardRef<
   };
 
   return (
-    <div className="overflow-hidden rounded-[14px] border bg-card shadow-[0_18px_50px_rgba(0,0,0,0.18)]">
+    <div
+      className={cn(
+        'overflow-hidden border bg-card',
+        isWindow ? 'flex h-full flex-col' : 'rounded-[14px] shadow-[0_18px_50px_rgba(0,0,0,0.18)]',
+      )}
+    >
       <form
-        className="flex items-center gap-3 px-5 py-[18px]"
+        className={cn('flex items-center gap-3 px-5 py-[18px]', isWindow && 'flex-1')}
         onSubmit={(event) => {
           event.preventDefault();
           submit();

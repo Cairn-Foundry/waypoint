@@ -16,7 +16,8 @@ export function CaptureView() {
   const form = useRef<CaptureFormHandle>(null);
 
   useEffect(() => {
-    document.body.style.background = 'transparent';
+    // The page is the card and nothing else: no margin of the application colour around it.
+    document.documentElement.classList.add('capture-window');
     if (!isDesktop()) return;
     let stop: (() => void) | undefined;
     let isGone = false;
@@ -35,8 +36,9 @@ export function CaptureView() {
   };
 
   return (
-    <div className="p-1">
+    <div className="h-full">
       <CaptureForm
+        isWindow
         onSaved={(ticket) => {
           if (isDesktop()) hide();
           else toast.success(t('inbox.capture.saved', { key: ticket.key }));

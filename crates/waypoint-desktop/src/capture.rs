@@ -26,14 +26,22 @@ pub fn shortcut_plugin() -> TauriPlugin<Wry> {
         .build()
 }
 
+/// The size of the capture card, its natural height included: the window is the card, edge to edge.
+const CAPTURE_SIZE: (f64, f64) = (600.0, 140.0);
+
 /// Builds the hidden capture window, which hides again as soon as it loses the focus, and registers
 /// the shortcut of the settings.
 pub fn setup(app: &AppHandle, state: &AppState) -> tauri::Result<()> {
+    // The window is exactly the card, and the system draws its shadow. A transparent window around a
+    // floating card would need the private API of macOS (`macOSPrivateApi`), which a store build
+    // refuses and an update of the system may break, and a compositor on Linux: an opaque window has
+    // neither cost, and Windows 11 rounds its corners.
     let capture = WebviewWindowBuilder::new(app, CAPTURE_LABEL, WebviewUrl::App("index.html#/capture".into()))
         .title("Waypoint capture")
-        .inner_size(600.0, 168.0)
+        .inner_size(CAPTURE_SIZE.0, CAPTURE_SIZE.1)
         .resizable(false)
         .decorations(false)
+        .shadow(true)
         .always_on_top(true)
         .skip_taskbar(true)
         .visible(false)
