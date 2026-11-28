@@ -41,6 +41,8 @@ struct AppInfo {
     cli_path: Option<String>,
     backups: Vec<BackupInfo>,
     human_id: String,
+    /// `WAYPOINT_PROFILE`: the profile to open at start, as `waypoint mcp --profile` names one.
+    start_profile: Option<String>,
 }
 
 fn body(error: Error) -> ErrorBody {
@@ -160,6 +162,7 @@ fn app_info(state: State<'_, Arc<AppState>>) -> AppInfo {
         cli_path: cli_path(),
         backups: backup::list(&backup::backup_dir(&state.db_path)),
         human_id: state.ctx.actor_id.clone(),
+        start_profile: std::env::var("WAYPOINT_PROFILE").ok().filter(|name| !name.is_empty()),
     }
 }
 

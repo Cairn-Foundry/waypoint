@@ -12,6 +12,7 @@ export interface AppInfo {
   cli_path: string | null;
   backups: BackupInfo[];
   human_id: string;
+  start_profile: string | null;
 }
 
 export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;

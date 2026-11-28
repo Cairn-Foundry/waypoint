@@ -89,6 +89,10 @@ application signs in once and keeps the session, never the password. Profiles li
 `profiles.json` next to the local workspace (readable by its owner only), shared with the command
 line; the session stays in the shell and the page never sees it.
 
+`WAYPOINT_PROFILE=<name>` opens the application on that profile at start, the way
+`waypoint mcp --profile <name>` serves it to an agent. A profile added with `waypoint profile add`
+holds a personal access token, which the application cannot use: add it from the application.
+
 A personal access token opens `/mcp` only: the rest of the API (`/api/rpc`, the tokens themselves)
 needs a signed-in session, so a leaked agent token can neither delete nor change the configuration.
 Every member works on every project, milestone and ticket. Only an administrator (`--admin`)

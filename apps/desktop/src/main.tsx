@@ -16,7 +16,7 @@ import { Preferences } from '@/components/Preferences';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ClientContext, defaultClient } from '@/lib/client';
 import { SessionContext, type Session } from '@/lib/session';
-import { activeProfile, isDesktop, profiles } from '@/lib/shell';
+import { activeProfile, isDesktop, profiles, shell } from '@/lib/shell';
 import { router } from '@/router';
 import { LoginView } from '@/views/LoginView';
 
@@ -86,9 +86,13 @@ function WebRoot() {
   return <App client={client} session={session} />;
 }
 
-/** In the shell: the local workspace, or the remote profile chosen last if it still exists. */
+/**
+ * In the shell: the profile named by `WAYPOINT_PROFILE`, else the one chosen last, if it still
+ * exists; else the local workspace.
+ */
 async function desktopStart(): Promise<{ client: WaypointClient; session: Session }> {
-  const name = activeProfile();
+  const info = await shell.appInfo().catch(() => null);
+  const name = info?.start_profile ?? activeProfile();
   if (name) {
     const profile = (await profiles.list().catch(() => [])).find((p) => p.name === name);
     if (profile) {
