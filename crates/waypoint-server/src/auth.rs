@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use argon2::Argon2;
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -114,9 +115,8 @@ pub fn constant_time_eq(a: &str, b: &str) -> bool {
 }
 
 pub fn hash_password(password: &str) -> Result<String> {
-    let salt = SaltString::encode_b64(&random_bytes::<16>()).map_err(|e| AuthError(e.to_string()))?;
     Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password_with_salt(password.as_bytes(), &random_bytes::<16>())
         .map(|hash| hash.to_string())
         .map_err(|e| AuthError(e.to_string()))
 }
@@ -505,6 +505,19 @@ mod tests {
         auth.disable("sam").expect("disable");
         assert!(auth.resolve(&session).expect("resolve").is_none());
         assert!(auth.verify("sam", "another long secret").expect("verify").is_none());
+    }
+
+    /// A member created before an upgrade of the hashing crate signs in after it: this hash was
+    /// written by argon2 0.5 for an invented password.
+    #[test]
+    fn a_password_hashed_by_an_earlier_version_still_verifies() {
+        let stored =
+            "$argon2id$v=19$m=19456,t=2,p=1$ZGVtby1zYWx0LTE2Ynl0ZQ$dOHdYKF39akdZtHVAFTOYyHwVXuA4fcZuJRoRacAJZU";
+        assert!(verify_password("demo-password-123", stored));
+        assert!(!verify_password("not-the-password", stored));
+        let fresh = hash_password("demo-password-123").expect("hash");
+        assert!(fresh.starts_with("$argon2id$"), "{fresh}");
+        assert!(verify_password("demo-password-123", &fresh));
     }
 
     #[test]
