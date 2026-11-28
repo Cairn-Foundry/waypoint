@@ -10,12 +10,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const frontDir = dirname(dirname(fileURLToPath(import.meta.url)));
-const rootDir = join(frontDir, "..", "..");
+const cratesDir = join(frontDir, "..", "crates");
 // `tauri build --debug` still runs the build command: the CLI then follows the shell and stays a debug one.
 const isRelease = process.argv.includes('--release') && process.env.TAURI_ENV_DEBUG !== 'true';
 
 function run(command, args) {
-  execFileSync(command, args, { cwd: rootDir, stdio: 'inherit', shell: process.platform === 'win32' });
+  execFileSync(command, args, { cwd: cratesDir, stdio: 'inherit', shell: process.platform === 'win32' });
 }
 
 function hostTriple() {
@@ -33,8 +33,8 @@ const extension = triple.includes('windows') ? '.exe' : '';
 
 run('cargo', ['build', '-p', 'waypoint-cli', '--target', triple, ...(isRelease ? ['--release'] : [])]);
 
-const built = join(rootDir, 'target', triple, isRelease ? 'release' : 'debug', `waypoint${extension}`);
-const sidecar = join(frontDir, 'src-tauri', 'binaries', `waypoint-${triple}${extension}`);
+const built = join(cratesDir, 'target', triple, isRelease ? 'release' : 'debug', `waypoint${extension}`);
+const sidecar = join(cratesDir, 'waypoint-desktop', 'binaries', `waypoint-${triple}${extension}`);
 mkdirSync(dirname(sidecar), { recursive: true });
 // Copied aside then renamed: a CLI still running from the previous copy keeps its own file.
 const staging = `${sidecar}.tmp`;

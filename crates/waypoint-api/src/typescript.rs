@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Writes the TypeScript twin of the contract, `packages/client/src/contract.ts`, and checks it is up to date.
+//! Writes the TypeScript twin of the contract, `front/client/src/contract.ts`, and checks it is up to date.
 
 use std::path::PathBuf;
 
@@ -107,7 +107,7 @@ fn contract() -> String {
 
 #[test]
 fn the_typescript_contract_is_up_to_date() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/client/src/contract.ts");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../front/client/src/contract.ts");
     let expected = contract();
     if std::env::var_os("WAYPOINT_UPDATE_CONTRACT").is_some() {
         std::fs::write(&path, &expected).expect("write the contract");
@@ -116,6 +116,6 @@ fn the_typescript_contract_is_up_to_date() {
     let actual = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
     assert!(
         actual == expected,
-        "packages/client/src/contract.ts is stale: run `WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-api`"
+        "front/client/src/contract.ts is stale: run `WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-api`"
     );
 }

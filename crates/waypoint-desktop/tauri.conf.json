@@ -5,14 +5,14 @@
   "build": {
     "beforeDevCommand": {
       "script": "node scripts/prepare-sidecar.mjs && pnpm web:dev",
-      "cwd": ".."
+      "cwd": "../../front"
     },
     "beforeBuildCommand": {
       "script": "pnpm web:build && node scripts/prepare-sidecar.mjs --release",
-      "cwd": ".."
+      "cwd": "../../front"
     },
     "devUrl": "http://localhost:5183",
-    "frontendDist": "../dist"
+    "frontendDist": "../../front/dist"
   },
   "app": {
     "windows": [
