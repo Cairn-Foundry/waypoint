@@ -158,6 +158,24 @@ impl SqliteStore {
         Ok(problems.into_iter().filter(|p| p != "ok").collect())
     }
 
+    /// Every table, index, view and trigger of the file, by type, name and SQL: what a restore compares
+    /// with the schema this version writes. SQLite's own tables (`sqlite_sequence`, statistics) are left out.
+    pub fn schema_objects(&self) -> Result<std::collections::BTreeSet<(String, String, String)>> {
+        let connection = self
+            .writer
+            .lock()
+            .map_err(|_| Error::Storage("poisoned connection".into()))?;
+        let mut statement = connection
+            .prepare(
+                "SELECT type, name, ifnull(sql, '') FROM sqlite_master WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'",
+            )
+            .map_err(storage)?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .map_err(storage)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(storage)
+    }
+
     pub fn schema_version(&self) -> Result<usize> {
         let connection = self
             .writer

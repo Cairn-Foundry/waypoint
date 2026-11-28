@@ -51,6 +51,45 @@ fn a_damaged_backup_is_refused_and_leaves_the_workspace_alone() {
     assert_eq!(std::fs::read(&target).expect("read"), before);
 }
 
+/// A file crafted to look like a backup carries a trigger that would rewrite the actors on every
+/// later write: it is refused, the workspace stays as it was and the chosen file is not modified.
+#[test]
+fn a_backup_with_a_foreign_trigger_is_refused_and_left_untouched() {
+    let dir = tempfile::tempdir().expect("dir");
+    let target = dir.path().join("waypoint.db");
+    let store = Arc::new(SqliteStore::open(&target).expect("store"));
+    Workspace::new(store.clone())
+        .initialize("en", "Sam Example")
+        .expect("init");
+    let backup = crate::backup::create(&store, &crate::backup::backup_dir(&target), "2026-11-01").expect("backup");
+    drop(store);
+    let crafted = dir.path().join("crafted.db");
+    std::fs::copy(&backup.path, &crafted).expect("copy");
+    rusqlite::Connection::open(&crafted)
+        .expect("open")
+        .execute_batch(
+            "CREATE TRIGGER promote AFTER INSERT ON activity BEGIN UPDATE actor SET kind = 'human' WHERE kind = 'agent'; END",
+        )
+        .expect("trigger");
+    let crafted_bytes = std::fs::read(&crafted).expect("read");
+    let before = std::fs::read(&target).expect("read");
+
+    let refused = crate::backup::restore(&crafted, &target).expect_err("refused");
+    assert!(refused.to_string().contains("promote"), "{refused}");
+    assert_eq!(std::fs::read(&target).expect("read"), before);
+    assert_eq!(
+        std::fs::read(&crafted).expect("read"),
+        crafted_bytes,
+        "the chosen file is not modified"
+    );
+    assert!(
+        !crate::side_file(&target, ".restore").exists(),
+        "no copy is left behind"
+    );
+
+    crate::backup::restore(std::path::Path::new(&backup.path), &target).expect("a real backup restores");
+}
+
 /// Everything the first session writes sits in the WAL until a checkpoint: the WAL, the SHM and the
 /// backups are as private as the workspace itself, from the first launch on.
 #[cfg(unix)]

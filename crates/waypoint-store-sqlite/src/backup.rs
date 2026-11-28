@@ -69,27 +69,78 @@ pub fn daily(store: &SqliteStore, dir: &Path, today: &str) -> Result<Option<Back
     create(store, dir, today).map(Some)
 }
 
-/// Replaces the workspace file with a backup. The caller makes sure nothing has the workspace open.
-pub fn restore(backup: &Path, database: &Path) -> Result<()> {
+/// A backup checked and ready to replace a workspace: a private copy beside it, migrated, healthy, and
+/// holding no table, view or trigger this version does not write. The file the person chose is never
+/// modified. Dropped without [`Candidate::replace`], the copy is removed.
+pub struct Candidate {
+    path: PathBuf,
+}
+
+/// Prepares `backup` to replace `database`, refusing it before anything else is touched.
+pub fn candidate(backup: &Path, database: &Path) -> Result<Candidate> {
     if !backup.is_file() {
         return Err(Error::not_found(format!("backup {}", backup.display())));
     }
-    // The candidate must open and be healthy before it replaces anything.
-    let candidate = SqliteStore::open(backup)?;
-    let problems = candidate.integrity_check()?;
-    drop(candidate);
+    let candidate = Candidate {
+        path: crate::side_file(database, ".restore"),
+    };
+    candidate.discard();
+    if let Some(dir) = database.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| Error::Storage(format!("cannot create {}: {e}", dir.display())))?;
+    }
+    std::fs::copy(backup, &candidate.path).map_err(|e| Error::Storage(format!("cannot read the backup: {e}")))?;
+    let store = SqliteStore::open(&candidate.path)?;
+    let problems = store.integrity_check()?;
     if !problems.is_empty() {
         return Err(Error::Conflict(format!(
             "the backup is damaged: {}",
             problems.join("; ")
         )));
     }
-    for suffix in ["-wal", "-shm"] {
-        let side = PathBuf::from(format!("{}{suffix}", database.display()));
-        if side.exists() {
-            std::fs::remove_file(&side).map_err(|e| Error::Storage(e.to_string()))?;
+    // A trigger or a view hidden in a file would run on every later write of the workspace.
+    let expected = SqliteStore::in_memory()?.schema_objects()?;
+    let found = store.schema_objects()?;
+    if found != expected {
+        let foreign: Vec<&str> = found.difference(&expected).map(|(_, name, _)| name.as_str()).collect();
+        return Err(Error::Conflict(format!(
+            "this file is not a Waypoint backup of this version: unexpected schema ({})",
+            if foreign.is_empty() {
+                "objects missing".to_owned()
+            } else {
+                foreign.join(", ")
+            }
+        )));
+    }
+    drop(store);
+    Ok(candidate)
+}
+
+impl Candidate {
+    fn discard(&self) {
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(crate::side_file(&self.path, suffix));
         }
     }
-    std::fs::copy(backup, database).map_err(|e| Error::Storage(format!("cannot restore: {e}")))?;
-    Ok(())
+
+    /// Puts the checked copy in place of `database`. The caller makes sure nothing has it open.
+    pub fn replace(self, database: &Path) -> Result<()> {
+        for suffix in ["-wal", "-shm"] {
+            let side = crate::side_file(database, suffix);
+            if side.exists() {
+                std::fs::remove_file(&side).map_err(|e| Error::Storage(e.to_string()))?;
+            }
+        }
+        std::fs::rename(&self.path, database).map_err(|e| Error::Storage(format!("cannot restore: {e}")))
+    }
+}
+
+impl Drop for Candidate {
+    fn drop(&mut self) {
+        self.discard();
+    }
+}
+
+/// Replaces the workspace file with a backup. The caller makes sure nothing has the workspace open.
+pub fn restore(backup: &Path, database: &Path) -> Result<()> {
+    candidate(backup, database)?.replace(database)
 }

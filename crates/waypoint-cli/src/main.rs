@@ -170,6 +170,8 @@ fn doctor(args: &[String]) -> Result<(), Failure> {
 }
 
 fn restore(path: &Path, backups: &Path, file: &Path) -> Result<(), Failure> {
+    // Checked first: a refused file must not write a copy that pushes a good backup out of the rotation.
+    let candidate = backup::candidate(file, path).map_err(fail)?;
     if path.exists() {
         // The current state is kept aside first, so a wrong restore can be undone.
         let store = SqliteStore::open(path).map_err(fail)?;
@@ -177,7 +179,7 @@ fn restore(path: &Path, backups: &Path, file: &Path) -> Result<(), Failure> {
         drop(store);
         println!("current workspace saved to {}", kept.path);
     }
-    backup::restore(file, path).map_err(fail)?;
+    candidate.replace(path).map_err(fail)?;
     println!("workspace restored from {}", file.display());
     Ok(())
 }
