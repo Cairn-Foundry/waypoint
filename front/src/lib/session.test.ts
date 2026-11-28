@@ -12,7 +12,9 @@ describe('capabilitiesOf', () => {
       canUseLocalWorkspace: false,
       canSwitchProfile: true,
       isConfigReadOnly: false,
+      webAddress: 'https://waypoint.example.com/',
     });
+    expect(capabilitiesOf({ mode: 'desktop' }).webAddress).toBeNull();
   });
 
   it('signs a web member out and keeps the configuration for admins', () => {
@@ -23,6 +25,7 @@ describe('capabilitiesOf', () => {
       canSwitchProfile: false,
       isConfigReadOnly: true,
       signOut,
+      webAddress: `${location.origin}${location.pathname}`,
     });
     expect(capabilitiesOf({ ...web, isAdmin: true }).isConfigReadOnly).toBe(false);
   });

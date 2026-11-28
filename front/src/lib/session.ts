@@ -28,6 +28,8 @@ export interface Capabilities {
   isConfigReadOnly: boolean;
   /** Ends the session of the web version; null where there is no sign-in. */
   signOut: (() => Promise<void>) | null;
+  /** Where the web front of this workspace answers, for a link a teammate can open; null on the local workspace. */
+  webAddress: string | null;
 }
 
 export function capabilitiesOf(session: Session): Capabilities {
@@ -36,6 +38,12 @@ export function capabilitiesOf(session: Session): Capabilities {
     canSwitchProfile: session.mode !== 'web',
     isConfigReadOnly: session.mode === 'web' && !session.isAdmin,
     signOut: session.mode === 'web' ? session.signOut : null,
+    webAddress:
+      session.mode === 'web'
+        ? `${globalThis.location.origin}${globalThis.location.pathname}`
+        : session.mode === 'remote'
+          ? `${session.url.replace(/\/+$/, '')}/`
+          : null,
   };
 }
 

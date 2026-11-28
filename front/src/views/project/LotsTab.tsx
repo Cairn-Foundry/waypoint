@@ -204,6 +204,7 @@ function MilestoneItem({
                 <button
                   key={ticket.key}
                   type="button"
+                  data-ticket-key={ticket.key}
                   title={ticket.title}
                   onClick={() => open(ticket.key)}
                   className="flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] hover:bg-muted"

@@ -32,7 +32,7 @@ export function InProgress({ tickets, projects }: { tickets: TicketSummary[]; pr
         <ul className="m-0 flex list-none flex-col divide-y divide-line overflow-hidden rounded-[10px] border bg-card p-0">
           {tickets.map((ticket) => (
             <li key={ticket.id}>
-              <button type="button" onClick={() => open(ticket.key)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/50">
+              <button type="button" data-ticket-key={ticket.key} onClick={() => open(ticket.key)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-muted/50">
                 <ProjectSquare color={colors.get(ticket.project_id ?? '') ?? '#71717A'} size={8} />
                 <span className="w-20 shrink-0 font-mono text-[11px] text-muted-foreground">{ticket.key}</span>
                 <span className="min-w-0 flex-1 truncate text-[13px]">{ticket.title}</span>

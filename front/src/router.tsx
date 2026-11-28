@@ -14,6 +14,7 @@ import {
   useLocation,
 } from '@tanstack/react-router';
 
+import { AppContextMenu } from '@/components/AppContextMenu';
 import { Layout } from '@/components/Layout';
 import { CaptureView } from '@/views/CaptureView';
 import { HomeView } from '@/views/HomeView';
@@ -30,8 +31,7 @@ export interface RootSearch {
 
 function Root() {
   const location = useLocation();
-  if (location.pathname === '/capture') return <Outlet />;
-  return <Layout />;
+  return <AppContextMenu>{location.pathname === '/capture' ? <Outlet /> : <Layout />}</AppContextMenu>;
 }
 
 const rootRoute = createRootRoute({

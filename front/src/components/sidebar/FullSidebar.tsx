@@ -116,6 +116,7 @@ export function FullSidebar({ data, toggleButton, onSearch, onNewProject, childr
             key={project.id}
             to="/projects/$key/$tab"
             params={{ key: project.key, tab: 'board' }}
+            data-context-project={project.key}
             className={cn(item, 'h-8', data.isProjectActive(project.key) && activeItem)}
           >
             <ProjectSquare color={project.color} />
@@ -141,6 +142,7 @@ export function FullSidebar({ data, toggleButton, onSearch, onNewProject, childr
                   key={project.id}
                   to="/projects/$key/$tab"
                   params={{ key: project.key, tab: 'board' }}
+                  data-context-project={project.key}
                   className={cn(item, 'h-8 text-muted-foreground')}
                 >
                   <ProjectSquare color={project.color} />

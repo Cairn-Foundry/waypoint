@@ -155,6 +155,7 @@ export function InboxView() {
                       key={ticket.id}
                       type="button"
                       role="listitem"
+                      data-ticket-key={ticket.key}
                       aria-current={isCurrent || undefined}
                       onClick={() => setCursor(ticket.key)}
                       onDoubleClick={() => open(ticket.key)}

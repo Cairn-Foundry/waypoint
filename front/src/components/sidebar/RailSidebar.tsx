@@ -64,6 +64,7 @@ export function RailSidebar({ data, toggleButton, onSearch, onNewProject, childr
             key={project.id}
             to="/projects/$key/$tab"
             params={{ key: project.key, tab: 'board' }}
+            data-context-project={project.key}
             aria-label={`${project.name} (${project.key})`}
             title={`${project.name} (${project.key})`}
             className={cn(railItem, data.isProjectActive(project.key) && activeItem)}
