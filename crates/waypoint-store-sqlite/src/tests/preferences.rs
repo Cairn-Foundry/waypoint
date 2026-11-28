@@ -173,3 +173,16 @@ fn unknown_values_and_agents_are_refused() {
     assert_eq!(code(refused), ErrorCode::Forbidden);
     assert_eq!(ws.my_preferences(&sam).expect("sam"), prefs("system", "en"));
 }
+
+/// A configuration file written before the move still imports; its theme and language change nobody.
+#[test]
+fn an_old_configuration_file_with_a_theme_still_imports() {
+    let (ws, sam) = workspace();
+    let mut file = serde_json::to_value(ws.export_config().expect("export")).expect("json");
+    file["settings"]["theme"] = json!("dark");
+    file["settings"]["language"] = json!("fr");
+    file["settings"]["stale_ticket_days"] = json!(3);
+    rpc::dispatch(&ws, &sam, "import_config", file).expect("import");
+    assert_eq!(ws.configuration().expect("configuration").settings.stale_ticket_days, 3);
+    assert_eq!(ws.my_preferences(&sam).expect("sam"), prefs("system", "en"));
+}
