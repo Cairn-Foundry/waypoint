@@ -1,0 +1,116 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Signing in and out, the person behind a session, and the health check.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::http::header::{self, HeaderMap, HeaderValue};
+use axum::response::{IntoResponse, Response};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use waypoint_api::{ErrorBody, ErrorCode};
+
+use crate::auth::{Credential, User};
+use crate::error::{ApiError, ApiResult, blocking};
+use crate::extract::{Authed, ClientIp};
+use crate::{AppState, SESSION_COOKIE};
+
+#[derive(Deserialize)]
+pub(crate) struct Login {
+    handle: String,
+    password: String,
+}
+
+/// The request reached the server over TLS: a public `https://` address, or a proxy that says so.
+pub(crate) fn is_https(state: &AppState, headers: &HeaderMap) -> bool {
+    state.config.is_secure()
+        || headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|proto| {
+                proto
+                    .split(',')
+                    .next()
+                    .is_some_and(|first| first.trim().eq_ignore_ascii_case("https"))
+            })
+}
+
+fn session_cookie(secure: bool, value: &str, max_age: i64) -> HeaderValue {
+    let secure = if secure { "; Secure" } else { "" };
+    let cookie = format!("{SESSION_COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}");
+    HeaderValue::from_str(&cookie).unwrap_or_else(|_| HeaderValue::from_static(""))
+}
+
+fn actor_json(state: &AppState, user: &User) -> Value {
+    let actor = state
+        .ws
+        .actors()
+        .ok()
+        .and_then(|actors| actors.into_iter().find(|a| a.id == user.actor_id));
+    json!({ "actor": actor, "handle": user.handle, "is_admin": user.is_admin })
+}
+
+pub(crate) async fn health() -> Json<Value> {
+    Json(json!({ "status": "ok", "version": env!("CARGO_PKG_VERSION") }))
+}
+
+pub(crate) async fn login(
+    State(state): State<Arc<AppState>>,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Json(input): Json<Login>,
+) -> ApiResult<Response> {
+    let handle = input.handle.trim().to_lowercase();
+    // Keyed on the handle, never on the address alone: behind the TLS proxy every person shares one
+    // address, and a lock on it would shut every member out.
+    let keys = vec![format!("handle:{handle}"), format!("pair:{ip}:{handle}")];
+    if let Some(wait) = state.limiter.locked_for(&keys) {
+        return Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            [(header::RETRY_AFTER, wait.to_string())],
+            Json(ErrorBody::new(
+                ErrorCode::Unauthorized,
+                format!("too many failed attempts, retry in {wait} s"),
+            )),
+        )
+            .into_response());
+    }
+    let auth = state.auth.clone();
+    let user = blocking(move || auth.verify(&handle, &input.password)).await??;
+    let Some(user) = user else {
+        state.limiter.fail(&keys);
+        return Err(ApiError::new(ErrorCode::Unauthorized, "wrong handle or password"));
+    };
+    state.limiter.succeed(&keys);
+    let auth = state.auth.clone();
+    let actor_id = user.actor_id.clone();
+    let token = blocking(move || auth.create_session(&actor_id)).await??;
+    let mut body = actor_json(&state, &user);
+    body["token"] = json!(token);
+    let cookie = session_cookie(is_https(&state, &headers), &token, 30 * 24 * 3600);
+    Ok(([(header::SET_COOKIE, cookie)], Json(body)).into_response())
+}
+
+pub(crate) async fn logout(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    authed: Authed,
+) -> ApiResult<Response> {
+    if authed.credential == Credential::Session {
+        let auth = state.auth.clone();
+        blocking(move || auth.delete_session(&authed.secret)).await??;
+    }
+    Ok((
+        [(header::SET_COOKIE, session_cookie(is_https(&state, &headers), "", 0))],
+        StatusCode::NO_CONTENT,
+    )
+        .into_response())
+}
+
+pub(crate) async fn me(State(state): State<Arc<AppState>>, authed: Authed) -> Json<Value> {
+    Json(actor_json(&state, &authed.user))
+}
