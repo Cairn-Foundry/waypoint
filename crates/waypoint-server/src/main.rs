@@ -303,14 +303,21 @@ fn user(args: &[String]) -> Result<(), Failure> {
 fn health(args: &[String]) -> Result<(), Failure> {
     use std::io::Read;
     let args = parse(args, &["--bind"], &[])?;
-    let bind = args.value("--bind").or_else(|| env("WAYPOINT_BIND")).unwrap_or_else(|| "127.0.0.1:8470".into());
-    let mut address: SocketAddr = bind.parse().map_err(|_| usage(format!("--bind: not an address: {bind}")))?;
+    let bind = args
+        .value("--bind")
+        .or_else(|| env("WAYPOINT_BIND"))
+        .unwrap_or_else(|| "127.0.0.1:8470".into());
+    let mut address: SocketAddr = bind
+        .parse()
+        .map_err(|_| usage(format!("--bind: not an address: {bind}")))?;
     if address.ip().is_unspecified() {
         address.set_ip(std::net::Ipv4Addr::LOCALHOST.into());
     }
     let mut stream = std::net::TcpStream::connect_timeout(&address, Duration::from_secs(3)).map_err(fail)?;
     stream.set_read_timeout(Some(Duration::from_secs(3))).map_err(fail)?;
-    stream.write_all(b"GET /api/health HTTP/1.0\r\nHost: localhost\r\n\r\n").map_err(fail)?;
+    stream
+        .write_all(b"GET /api/health HTTP/1.0\r\nHost: localhost\r\n\r\n")
+        .map_err(fail)?;
     let mut answer = String::new();
     stream.read_to_string(&mut answer).map_err(fail)?;
     if answer.starts_with("HTTP/1.0 200") || answer.starts_with("HTTP/1.1 200") {
