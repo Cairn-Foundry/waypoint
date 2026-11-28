@@ -34,15 +34,18 @@ the root or from a package).
 | --- | --- |
 | `crates/waypoint-api/src/lib.rs` | The data transfer types: the only description of the contract |
 | `crates/waypoint-core/src/rules/` | Pure rules: keys, Definition of Ready, blocking, cycles, stagnation, field values, fractional positions |
-| `crates/waypoint-core/src/service/` | One module per aggregate: config, projects, milestones, tickets, actors, views (read models) |
+| `crates/waypoint-core/src/service/` | One module per aggregate: config, projects, milestones, tickets, actors, views (read models); the large ones are folders split by concern |
 | `crates/waypoint-core/src/store.rs` | The rows and the `Store` / `Tx` traits a backend implements |
-| `crates/waypoint-core/src/rpc.rs` | Method name and JSON params to a core call: the door of the shell (and of the v2 server) |
+| `crates/waypoint-core/src/rpc.rs` | The table of operations: method name, access (member or admin) and JSON params to a core call |
 | `crates/waypoint-store-sqlite/src/schema.rs` | The schema, as an ordered list of migrations |
-| `crates/waypoint-store-sqlite/src/tests.rs` | The rules run against a real SQLite workspace, concurrent claims included |
-| `crates/waypoint-mcp/` | The MCP server: tools, prompts, JSON-RPC over stdio |
-| `crates/waypoint-server/src/lib.rs` | The HTTP routes, the authentication extractor, CSRF and security headers |
+| `crates/waypoint-store-sqlite/src/tests/` | The rules run against a real SQLite workspace, one file per topic, concurrent claims included |
+| `crates/waypoint-mcp/` | The MCP server: tools (`tools/mod.rs` declares them, `tools/run.rs` runs them), prompts, JSON-RPC over stdio |
+| `crates/waypoint-server/src/lib.rs` | The router (every route in one place), the state and the configuration |
+| `crates/waypoint-server/src/extract.rs` | The credential of a request, the CSRF and same-origin checks of the cookie |
+| `crates/waypoint-server/src/routes/` | The handlers: session, tokens, the rpc and MCP doors, events, web front and headers |
 | `crates/waypoint-server/src/auth.rs` | `auth.db`: password hashes, sessions, personal access tokens |
 | `crates/waypoint-cli/src/remote.rs` | Server profiles and the stdio-to-HTTP MCP bridge |
+| `apps/desktop/src-tauri/src/` | The shell: `state`, `workspace` (rpc and file commands), `capture`, `watch`, `remote`, `cli` |
 | `packages/client/src/http.ts` | The HTTP transport of `WaypointClient`, for a server |
 | `deploy/`, `Dockerfile` | The server image, compose with TLS, a hardened systemd unit |
 | `contracts/mcp/` | The generated MCP contract (do not edit by hand) |
@@ -103,6 +106,27 @@ The Rust is the only description of what the core sends and accepts.
 
 - After a change to an MCP tool: `WAYPOINT_UPDATE_CONTRACT=1 cargo test -p waypoint-mcp --test contract`,
   and follow the versioning rules of [`contracts/mcp/README.md`](contracts/mcp/README.md).
+
+## Adding an operation
+
+One operation of the core, from the rule to the screen:
+
+1. **Types**, if the input or the answer is new: in `crates/waypoint-api`, then regenerate the
+   TypeScript contract (see above).
+2. **The rule**: a method on `Workspace` in the matching module of `crates/waypoint-core/src/service/`.
+   A mutation runs in `self.write(|tx| ...)`, writes its activity with `self.log(tx, ctx, ...)` in that
+   same transaction, and calls `require_human` when only a person may do it.
+3. **The door**: one line in the `operations!` table of `crates/waypoint-core/src/rpc.rs`, with its
+   access (`Member`, or `Admin` for what every member shares: configuration, names, trash), its method
+   name and how its params map onto the call. Params that are not an api type get a small
+   `#[derive(Deserialize)]` struct at the top of that file. The desktop `rpc` command and the server
+   route `/api/rpc/{method}` (with its admin check) read the table: nothing to add there.
+4. **The test**: in the matching file of `crates/waypoint-store-sqlite/src/tests/`, against a real
+   workspace; the refusals too.
+5. **The client**: one typed method in `packages/client/src/index.ts`, calling the same method name.
+6. **For agents**, only if a model should do it (never a deletion or a configuration change): an
+   input struct and a `tool!` entry in `crates/waypoint-mcp/src/tools/mod.rs`, its handler of the same
+   name in `tools/run.rs`, then regenerate the MCP contract and follow its versioning rules.
 
 ## Invariants to keep
 
