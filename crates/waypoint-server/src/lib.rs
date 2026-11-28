@@ -293,8 +293,22 @@ struct Login {
     password: String,
 }
 
-fn session_cookie(state: &AppState, value: &str, max_age: i64) -> HeaderValue {
-    let secure = if state.config.is_secure() { "; Secure" } else { "" };
+/// The request reached the server over TLS: a public `https://` address, or a proxy that says so.
+fn is_https(state: &AppState, headers: &HeaderMap) -> bool {
+    state.config.is_secure()
+        || headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|proto| {
+                proto
+                    .split(',')
+                    .next()
+                    .is_some_and(|first| first.trim().eq_ignore_ascii_case("https"))
+            })
+}
+
+fn session_cookie(secure: bool, value: &str, max_age: i64) -> HeaderValue {
+    let secure = if secure { "; Secure" } else { "" };
     let cookie = format!("{SESSION_COOKIE}={value}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}");
     HeaderValue::from_str(&cookie).unwrap_or_else(|_| HeaderValue::from_static(""))
 }
@@ -315,6 +329,7 @@ async fn health() -> Json<Value> {
 async fn login(
     State(state): State<Arc<AppState>>,
     ClientIp(ip): ClientIp,
+    headers: HeaderMap,
     Json(input): Json<Login>,
 ) -> ApiResult<Response> {
     let handle = input.handle.trim().to_lowercase();
@@ -344,17 +359,17 @@ async fn login(
     let token = blocking(move || auth.create_session(&actor_id)).await??;
     let mut body = actor_json(&state, &user);
     body["token"] = json!(token);
-    let cookie = session_cookie(&state, &token, 30 * 24 * 3600);
+    let cookie = session_cookie(is_https(&state, &headers), &token, 30 * 24 * 3600);
     Ok(([(header::SET_COOKIE, cookie)], Json(body)).into_response())
 }
 
-async fn logout(State(state): State<Arc<AppState>>, authed: Authed) -> ApiResult<Response> {
+async fn logout(State(state): State<Arc<AppState>>, headers: HeaderMap, authed: Authed) -> ApiResult<Response> {
     if authed.credential == Credential::Session {
         let auth = state.auth.clone();
         blocking(move || auth.delete_session(&authed.secret)).await??;
     }
     Ok((
-        [(header::SET_COOKIE, session_cookie(&state, "", 0))],
+        [(header::SET_COOKIE, session_cookie(is_https(&state, &headers), "", 0))],
         StatusCode::NO_CONTENT,
     )
         .into_response())

@@ -237,6 +237,54 @@ async fn writes_are_attributed_to_the_signed_in_member() {
 }
 
 #[tokio::test]
+async fn the_cookie_is_secure_behind_a_tls_proxy_without_a_public_url() {
+    // A server with no public_url, as the systemd unit ships it, still sits behind a TLS proxy that
+    // terminates HTTPS and forwards `X-Forwarded-Proto: https`. The session cookie must be Secure.
+    let dir = tempfile::tempdir().expect("dir");
+    let ws = Workspace::new(Arc::new(
+        SqliteStore::open(&dir.path().join("waypoint.db")).expect("store"),
+    ));
+    ws.seed("en").expect("seed");
+    let auth = Arc::new(AuthStore::open(&dir.path().join("auth.db")).expect("auth"));
+    let actor = ws.create_human("sam", "Sam Example").expect("member");
+    auth.add_user(&actor.id, "sam", PASSWORD, true).expect("user");
+    let state = AppState::new(
+        ws,
+        auth,
+        Config {
+            web_dir: None,
+            public_url: None,
+        },
+    );
+    let app = router(state);
+
+    let behind_tls = post("/api/auth/login")
+        .header("x-forwarded-proto", "https")
+        .body(json_body(json!({ "handle": "sam", "password": PASSWORD })))
+        .expect("request");
+    let cookie = send(&app, behind_tls).await.headers[header::SET_COOKIE]
+        .to_str()
+        .expect("cookie")
+        .to_owned();
+    assert!(
+        cookie.contains("Secure"),
+        "forwarded https must mark the cookie Secure: {cookie}"
+    );
+
+    let plain = post("/api/auth/login")
+        .body(json_body(json!({ "handle": "sam", "password": PASSWORD })))
+        .expect("request");
+    let cookie = send(&app, plain).await.headers[header::SET_COOKIE]
+        .to_str()
+        .expect("cookie")
+        .to_owned();
+    assert!(
+        !cookie.contains("Secure"),
+        "plain http keeps the cookie without Secure: {cookie}"
+    );
+}
+
+#[tokio::test]
 async fn a_cookie_needs_the_csrf_header_and_our_origin() {
     let s = setup();
     let cookie = login(&s.app, "sam").await.headers[header::SET_COOKIE]
