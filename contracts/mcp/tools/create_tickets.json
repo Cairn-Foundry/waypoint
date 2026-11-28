@@ -1,0 +1,223 @@
+{
+  "name": "create_tickets",
+  "title": "Create tickets",
+  "description": "Creates several tickets in one transaction, in the draft status unless a status is given. Each ticket takes title, description (the type template when absent), type, priority, milestone and repository by name, acceptance_criteria and subtasks as lists of text, labels by name (unknown names become project labels), custom_fields by key, and depends_on with existing keys or #n references to the n-th ticket of the same call, so a whole project is broken down in one call. Answers with each key and the Definition of Ready rules still missing.",
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "project": {
+        "type": "string",
+        "description": "Project key."
+      },
+      "tickets": {
+        "type": "array",
+        "items": {
+          "description": "One ticket of a `create_tickets` batch.",
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "type": {
+              "description": "Name or id of a ticket type; the project default when absent.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "status": {
+              "description": "Name or id of a status; the default draft status when absent.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "priority": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "urgent",
+                null
+              ],
+              "default": null
+            },
+            "milestone": {
+              "description": "Name or id of a milestone of the project.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "repository": {
+              "description": "Name or id of a repository of the project.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "acceptance_criteria": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null
+            },
+            "subtasks": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null
+            },
+            "labels": {
+              "description": "Label names; unknown names create project labels.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null
+            },
+            "custom_fields": {
+              "description": "Values by custom field key.",
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true,
+              "default": null
+            },
+            "depends_on": {
+              "description": "Existing keys (`SNOW-9`) or references local to the batch (`#1` is the first ticket).",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null
+            },
+            "assignees": {
+              "description": "Handles of actors to assign.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null
+            }
+          },
+          "required": [
+            "title"
+          ]
+        },
+        "description": "Created in one transaction: all or none. `depends_on` takes existing keys or `#n`, the n-th ticket of this list."
+      }
+    },
+    "required": [
+      "project",
+      "tickets"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tickets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "category": {
+              "description": "The six fixed categories every status belongs to. The logic reads the category, never a name.",
+              "type": "string",
+              "enum": [
+                "triage",
+                "draft",
+                "ready",
+                "in_progress",
+                "done",
+                "cancelled"
+              ]
+            },
+            "depends_on": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "is_dor_met": {
+              "type": "boolean"
+            },
+            "missing_rules": {
+              "description": "The DoR rules still missing before the ticket can be ready.",
+              "type": "array",
+              "items": {
+                "description": "The rules of the Definition of Ready, in the order they are shown.",
+                "type": "string",
+                "enum": [
+                  "project",
+                  "description",
+                  "acceptance_criterion",
+                  "repository",
+                  "milestone",
+                  "required_fields"
+                ]
+              }
+            }
+          },
+          "required": [
+            "key",
+            "title",
+            "status",
+            "category",
+            "depends_on",
+            "is_dor_met",
+            "missing_rules"
+          ]
+        }
+      }
+    },
+    "required": [
+      "tickets"
+    ]
+  }
+}

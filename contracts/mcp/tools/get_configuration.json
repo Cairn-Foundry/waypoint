@@ -1,0 +1,333 @@
+{
+  "name": "get_configuration",
+  "title": "Configuration",
+  "description": "The global configuration every project shares: statuses and their fixed categories (triage, draft, ready, in_progress, done, cancelled), ticket types with their description templates, custom fields (key, type, options, which are required by the Definition of Ready), labels, and the active Definition of Ready rules. Read it before creating or moving tickets.",
+  "readOnly": true,
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "statuses": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "category": {
+              "description": "The six fixed categories every status belongs to. The logic reads the category, never a name.",
+              "type": "string",
+              "enum": [
+                "triage",
+                "draft",
+                "ready",
+                "in_progress",
+                "done",
+                "cancelled"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "color": {
+              "type": "string"
+            },
+            "position": {
+              "type": "string"
+            },
+            "is_default": {
+              "type": "boolean"
+            },
+            "archived_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "category",
+            "name",
+            "color",
+            "position",
+            "is_default"
+          ]
+        }
+      },
+      "types": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "icon": {
+              "type": "string"
+            },
+            "color": {
+              "type": "string"
+            },
+            "template": {
+              "type": "string"
+            },
+            "position": {
+              "type": "string"
+            },
+            "archived_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "icon",
+            "color",
+            "template",
+            "position"
+          ]
+        }
+      },
+      "custom_fields": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "field_type": {
+              "type": "string",
+              "enum": [
+                "text",
+                "long_text",
+                "number",
+                "date",
+                "select",
+                "multi_select",
+                "checkbox",
+                "url",
+                "actor"
+              ]
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "color": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "color"
+                ]
+              }
+            },
+            "type_ids": {
+              "description": "Empty means every type.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "required_for_ready": {
+              "type": "boolean"
+            },
+            "show_on_card": {
+              "type": "boolean"
+            },
+            "position": {
+              "type": "string"
+            },
+            "archived_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "key",
+            "name",
+            "field_type",
+            "options",
+            "type_ids",
+            "required_for_ready",
+            "show_on_card",
+            "position"
+          ]
+        }
+      },
+      "labels": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project_id": {
+              "description": "`None` for a label every project shares.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "color": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "color"
+          ]
+        }
+      },
+      "settings": {
+        "type": "object",
+        "properties": {
+          "dor": {
+            "type": "object",
+            "properties": {
+              "description": {
+                "type": "boolean"
+              },
+              "acceptance_criterion": {
+                "type": "boolean"
+              },
+              "repository": {
+                "type": "boolean"
+              },
+              "milestone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "description",
+              "acceptance_criterion",
+              "repository",
+              "milestone"
+            ]
+          },
+          "stale_ticket_days": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "stale_project_days": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "capture_shortcut": {
+            "type": "string"
+          },
+          "theme": {
+            "type": "string",
+            "description": "`system`, `light` or `dark`."
+          },
+          "language": {
+            "type": "string",
+            "description": "`system`, `en` or `fr`."
+          }
+        },
+        "required": [
+          "dor",
+          "stale_ticket_days",
+          "stale_project_days",
+          "capture_shortcut",
+          "theme",
+          "language"
+        ]
+      },
+      "limits": {
+        "type": "object",
+        "properties": {
+          "statuses_per_category": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "ticket_types": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "active_custom_fields": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "fields_on_card": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "statuses_per_category",
+          "ticket_types",
+          "active_custom_fields",
+          "fields_on_card"
+        ],
+        "description": "Guards that keep the tool readable, constants of the core."
+      },
+      "active_dor_rules": {
+        "type": "array",
+        "items": {
+          "description": "The rules of the Definition of Ready, in the order they are shown.",
+          "type": "string",
+          "enum": [
+            "project",
+            "description",
+            "acceptance_criterion",
+            "repository",
+            "milestone",
+            "required_fields"
+          ]
+        },
+        "description": "The DoR rules that apply now, in order."
+      }
+    },
+    "required": [
+      "statuses",
+      "types",
+      "custom_fields",
+      "labels",
+      "settings",
+      "limits",
+      "active_dor_rules"
+    ]
+  }
+}

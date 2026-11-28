@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "enum": [
+        "not_found",
+        "validation_failed",
+        "dor_not_met",
+        "not_ready",
+        "blocked",
+        "already_claimed",
+        "conflict",
+        "unauthorized",
+        "forbidden",
+        "internal"
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ]
+      },
+      "description": "For `validation_failed`: the fields at fault."
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "description": "The rules of the Definition of Ready, in the order they are shown.",
+        "type": "string",
+        "enum": [
+          "project",
+          "description",
+          "acceptance_criterion",
+          "repository",
+          "milestone",
+          "required_fields"
+        ]
+      },
+      "description": "For `dor_not_met`: the rules the ticket does not meet."
+    }
+  },
+  "required": [
+    "code",
+    "message"
+  ],
+  "description": "What an entry point sends back when a call fails."
+}

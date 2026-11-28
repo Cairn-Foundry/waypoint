@@ -1,0 +1,31 @@
+[
+  {
+    "name": "breakdown_project",
+    "title": "Break a project down",
+    "description": "Turn an idea into milestones, then into tickets that meet the Definition of Ready.",
+    "arguments": [
+      {
+        "name": "project",
+        "description": "Key of the project to plan, or of the project to create (2 to 6 capital letters).",
+        "required": true
+      },
+      {
+        "name": "idea",
+        "description": "The idea, the goal or the brief, in a few sentences or more.",
+        "required": true
+      }
+    ]
+  },
+  {
+    "name": "refine_ticket",
+    "title": "Refine a ticket",
+    "description": "Complete a draft ticket until it meets the Definition of Ready.",
+    "arguments": [
+      {
+        "name": "key",
+        "description": "Key of the ticket to refine, for example DEMO-12.",
+        "required": true
+      }
+    ]
+  }
+]

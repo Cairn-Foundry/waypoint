@@ -1,0 +1,180 @@
+{
+  "name": "create_project",
+  "title": "Create project",
+  "description": "Creates a project. The key (2 to 6 capital letters) prefixes its ticket keys. Repositories are optional; when a project has some, a ticket needs a target repository to be ready.",
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "key": {
+        "type": "string",
+        "description": "2 to 6 capital letters, used in ticket keys."
+      },
+      "name": {
+        "type": "string"
+      },
+      "description": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Markdown."
+      },
+      "repositories": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "remote_url": {
+              "type": "string"
+            },
+            "local_path": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "default_branch": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "name",
+            "remote_url"
+          ]
+        }
+      }
+    },
+    "required": [
+      "key",
+      "name"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "key": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "repositories": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "project_id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "remote_url": {
+              "type": "string"
+            },
+            "local_path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "default_branch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "project_id",
+            "name",
+            "remote_url",
+            "default_branch"
+          ]
+        }
+      },
+      "counts": {
+        "type": "object",
+        "properties": {
+          "triage": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "draft": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "ready": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "in_progress": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "done": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "cancelled": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "triage",
+          "draft",
+          "ready",
+          "in_progress",
+          "done",
+          "cancelled"
+        ],
+        "description": "Tickets per category, deleted ones left out."
+      },
+      "last_activity_at": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "is_stale": {
+        "type": "boolean"
+      },
+      "is_archived": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "key",
+      "name",
+      "description",
+      "repositories",
+      "counts",
+      "is_stale",
+      "is_archived"
+    ]
+  }
+}

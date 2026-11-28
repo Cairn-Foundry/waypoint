@@ -1,0 +1,417 @@
+{
+  "name": "get_ticket",
+  "title": "Get ticket",
+  "description": "Everything about one ticket by key: description, acceptance criteria and subtasks (with the ids set_checklist_item needs), Definition of Ready rule by rule, dependencies, links, custom fields, recent comments, and the target repository with its remote URL and local path.",
+  "readOnly": true,
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "key": {
+        "type": "string",
+        "description": "Ticket key, for example `DEMO-12`."
+      }
+    },
+    "required": [
+      "key"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "key": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "project": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "type": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string"
+      },
+      "category": {
+        "type": "string",
+        "enum": [
+          "triage",
+          "draft",
+          "ready",
+          "in_progress",
+          "done",
+          "cancelled"
+        ],
+        "description": "The six fixed categories every status belongs to. The logic reads the category, never a name."
+      },
+      "priority": {
+        "type": "string",
+        "enum": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "urgent"
+        ]
+      },
+      "milestone": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "repository": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "remote_url": {
+            "type": "string"
+          },
+          "local_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "default_branch": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "remote_url",
+          "default_branch"
+        ],
+        "description": "The target repository, with its remote and, when known, its local checkout."
+      },
+      "assignees": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "labels": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "is_blocked": {
+        "type": "boolean",
+        "description": "True when blocked by hand or by a dependency that is neither done nor cancelled."
+      },
+      "blocked_manual": {
+        "type": "boolean"
+      },
+      "blocked_reason": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "depends_on": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "category": {
+              "description": "The six fixed categories every status belongs to. The logic reads the category, never a name.",
+              "type": "string",
+              "enum": [
+                "triage",
+                "draft",
+                "ready",
+                "in_progress",
+                "done",
+                "cancelled"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "title",
+            "category"
+          ]
+        }
+      },
+      "blocks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "category": {
+              "description": "The six fixed categories every status belongs to. The logic reads the category, never a name.",
+              "type": "string",
+              "enum": [
+                "triage",
+                "draft",
+                "ready",
+                "in_progress",
+                "done",
+                "cancelled"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "title",
+            "category"
+          ]
+        }
+      },
+      "acceptance_criteria": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Pass it to `set_checklist_item`.",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "checked": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "text",
+            "checked"
+          ]
+        }
+      },
+      "subtasks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Pass it to `set_checklist_item`.",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "checked": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "text",
+            "checked"
+          ]
+        }
+      },
+      "links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "merge_request",
+                "document",
+                "other"
+              ]
+            },
+            "url": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "url",
+            "title"
+          ]
+        }
+      },
+      "custom_fields": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Values by field key: option names for selects, actor handles for actor fields."
+      },
+      "dor": {
+        "type": "object",
+        "properties": {
+          "is_met": {
+            "type": "boolean"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "rule": {
+                  "description": "The rules of the Definition of Ready, in the order they are shown.",
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "description",
+                    "acceptance_criterion",
+                    "repository",
+                    "milestone",
+                    "required_fields"
+                  ]
+                },
+                "is_met": {
+                  "type": "boolean"
+                },
+                "missing_fields": {
+                  "description": "For `required_fields`: the keys still empty.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "rule",
+                "is_met",
+                "missing_fields"
+              ]
+            }
+          }
+        },
+        "required": [
+          "is_met",
+          "checks"
+        ],
+        "description": "The Definition of Ready, rule by rule."
+      },
+      "comments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "author": {
+              "type": "string"
+            },
+            "author_kind": {
+              "type": "string",
+              "enum": [
+                "human",
+                "agent"
+              ]
+            },
+            "body": {
+              "type": "string"
+            },
+            "created_at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "author",
+            "author_kind",
+            "body",
+            "created_at"
+          ]
+        },
+        "description": "The most recent comments, oldest first."
+      },
+      "comment_count": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "created_by": {
+        "type": "string"
+      },
+      "created_at": {
+        "type": "string"
+      },
+      "updated_at": {
+        "type": "string"
+      },
+      "started_at": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "completed_at": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "aliases": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Former keys that still lead to this ticket."
+      }
+    },
+    "required": [
+      "key",
+      "title",
+      "description",
+      "type",
+      "status",
+      "category",
+      "priority",
+      "assignees",
+      "labels",
+      "is_blocked",
+      "blocked_manual",
+      "depends_on",
+      "blocks",
+      "acceptance_criteria",
+      "subtasks",
+      "links",
+      "custom_fields",
+      "dor",
+      "comments",
+      "comment_count",
+      "created_by",
+      "created_at",
+      "updated_at",
+      "aliases"
+    ]
+  }
+}

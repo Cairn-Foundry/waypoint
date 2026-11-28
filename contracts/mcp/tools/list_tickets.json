@@ -1,0 +1,255 @@
+{
+  "name": "list_tickets",
+  "title": "List tickets",
+  "description": "Ticket summaries matching every filter given, in board order, paginated (pass next_cursor back for the next page). Use category=ready and blocked=false to find work that can be taken now.",
+  "readOnly": true,
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "project": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Project key."
+      },
+      "category": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "triage",
+          "draft",
+          "ready",
+          "in_progress",
+          "done",
+          "cancelled",
+          null
+        ],
+        "description": "Status category: triage, draft, ready, in_progress, done or cancelled."
+      },
+      "status": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Status name, for example `In review`."
+      },
+      "milestone": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Milestone name (with `project`) or id."
+      },
+      "label": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Label name."
+      },
+      "assignee": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Handle of an assigned actor."
+      },
+      "repository": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Repository name."
+      },
+      "type": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Ticket type name, for example `Bug`."
+      },
+      "priority": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "urgent",
+          null
+        ]
+      },
+      "blocked": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "description": "Only blocked (true) or only unblocked (false) tickets."
+      },
+      "query": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Full-text search in titles and descriptions."
+      },
+      "limit": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "format": "uint32",
+        "minimum": 0,
+        "description": "Page size, 50 by default, 200 at most."
+      },
+      "cursor": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The `next_cursor` of the previous page."
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tickets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "project": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "category": {
+              "description": "The six fixed categories every status belongs to. The logic reads the category, never a name.",
+              "type": "string",
+              "enum": [
+                "triage",
+                "draft",
+                "ready",
+                "in_progress",
+                "done",
+                "cancelled"
+              ]
+            },
+            "priority": {
+              "type": "string",
+              "enum": [
+                "none",
+                "low",
+                "medium",
+                "high",
+                "urgent"
+              ]
+            },
+            "milestone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "assignees": {
+              "description": "Handles of the assigned actors.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "is_blocked": {
+              "type": "boolean"
+            },
+            "is_dor_met": {
+              "description": "False when the ticket does not meet the Definition of Ready (only meaningful for ready tickets).",
+              "type": "boolean"
+            },
+            "criteria_done": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "criteria_total": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "subtasks_done": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "subtasks_total": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "updated_at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "title",
+            "type",
+            "status",
+            "category",
+            "priority",
+            "assignees",
+            "labels",
+            "is_blocked",
+            "is_dor_met",
+            "criteria_done",
+            "criteria_total",
+            "subtasks_done",
+            "subtasks_total",
+            "updated_at"
+          ]
+        }
+      },
+      "next_cursor": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "total": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      }
+    },
+    "required": [
+      "tickets",
+      "total"
+    ]
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "name": "create_milestone",
+  "title": "Create milestone",
+  "description": "Creates a milestone (a deliverable increment with a goal and optional dates) in a project.",
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "project": {
+        "type": "string",
+        "description": "Project key."
+      },
+      "name": {
+        "type": "string"
+      },
+      "goal": {
+        "type": "string",
+        "description": "What the milestone delivers, in markdown."
+      },
+      "start_date": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "YYYY-MM-DD."
+      },
+      "target_date": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "YYYY-MM-DD."
+      }
+    },
+    "required": [
+      "project",
+      "name",
+      "goal"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "project": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "goal": {
+        "type": "string"
+      },
+      "start_date": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "target_date": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "state": {
+        "type": "string",
+        "enum": [
+          "planned",
+          "active",
+          "done",
+          "cancelled"
+        ]
+      },
+      "progress": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "done",
+          "total"
+        ]
+      },
+      "is_late": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id",
+      "project",
+      "name",
+      "goal",
+      "state",
+      "progress",
+      "is_late"
+    ]
+  }
+}

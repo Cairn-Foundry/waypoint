@@ -1,0 +1,375 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Contract tests of every tool, through the JSON-RPC handler. Every name and value here is invented.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use waypoint_core::Workspace;
+use waypoint_mcp::Server;
+use waypoint_store_sqlite::SqliteStore;
+
+struct Session {
+    server: Server,
+    ws: Workspace,
+    next: u64,
+}
+
+impl Session {
+    fn new(client: &str) -> Self {
+        let ws = Workspace::new(Arc::new(SqliteStore::in_memory().expect("store")));
+        ws.initialize("en", "Sam Example").expect("init");
+        let mut session = Session {
+            server: Server::new(ws.clone(), None),
+            ws,
+            next: 0,
+        };
+        let init = session.rpc("initialize", json!({ "protocolVersion": "2025-06-18", "clientInfo": { "name": client, "version": "1" }, "capabilities": {} }));
+        assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+        assert!(
+            session
+                .server
+                .handle(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+                .is_none()
+        );
+        session
+    }
+
+    fn rpc(&mut self, method: &str, params: Value) -> Value {
+        self.next += 1;
+        self.server
+            .handle(json!({ "jsonrpc": "2.0", "id": self.next, "method": method, "params": params }))
+            .expect("answer")
+    }
+
+    /// Calls a tool and returns its structured content, asserting it succeeded.
+    fn ok(&mut self, name: &str, arguments: Value) -> Value {
+        let answer = self.rpc("tools/call", json!({ "name": name, "arguments": arguments }));
+        let result = &answer["result"];
+        assert_eq!(result["isError"], false, "{name} failed: {answer}");
+        assert!(result["content"][0]["text"].as_str().is_some_and(|t| !t.is_empty()));
+        result["structuredContent"].clone()
+    }
+
+    /// Calls a tool expected to fail and returns its error body.
+    fn err(&mut self, name: &str, arguments: Value) -> Value {
+        let answer = self.rpc("tools/call", json!({ "name": name, "arguments": arguments }));
+        assert_eq!(answer["result"]["isError"], true, "{name} should fail: {answer}");
+        answer["result"]["structuredContent"].clone()
+    }
+}
+
+fn demo(session: &mut Session) {
+    session.ok(
+        "create_project",
+        json!({ "key": "DEMO", "name": "Demo Kitchen", "repositories": [{ "name": "demo-game", "remote_url": "https://git.example.com/demo/game.git", "local_path": "/tmp/demo-game" }] }),
+    );
+}
+
+#[test]
+fn negotiates_the_protocol_and_lists_tools_and_prompts() {
+    let mut session = Session::new("demo-client");
+    let older = session.rpc(
+        "initialize",
+        json!({ "protocolVersion": "2024-11-05", "clientInfo": { "name": "demo-client" } }),
+    );
+    assert_eq!(older["result"]["protocolVersion"], "2024-11-05");
+    let unknown = session.rpc("initialize", json!({ "protocolVersion": "1999-01-01" }));
+    assert_eq!(unknown["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(session.rpc("ping", json!({}))["result"], json!({}));
+    let tools = session.rpc("tools/list", json!({}));
+    let names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .map(|t| t["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "get_overview",
+            "get_configuration",
+            "list_projects",
+            "get_project",
+            "list_tickets",
+            "get_ticket",
+            "capture",
+            "create_project",
+            "create_milestone",
+            "create_tickets",
+            "update_ticket",
+            "set_status",
+            "claim_ticket",
+            "release_ticket",
+            "add_comment",
+            "set_checklist_item",
+            "add_link"
+        ]
+    );
+    assert!(
+        !names.iter().any(|n| n.contains("delete")),
+        "nothing is deleted through MCP"
+    );
+    for tool in tools["result"]["tools"].as_array().expect("tools") {
+        assert_eq!(tool["inputSchema"]["type"], "object", "{}", tool["name"]);
+        assert!(tool["description"].as_str().expect("description").len() > 40);
+    }
+    let prompts = session.rpc("prompts/list", json!({}));
+    assert_eq!(prompts["result"]["prompts"].as_array().expect("prompts").len(), 2);
+    let prompt = session.rpc(
+        "prompts/get",
+        json!({ "name": "breakdown_project", "arguments": { "project": "DEMO", "idea": "A cooking game" } }),
+    );
+    let text = prompt["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .expect("text");
+    assert!(text.contains("get_configuration") && text.contains("create_tickets") && text.contains("#n"));
+    let missing = session.rpc("prompts/get", json!({ "name": "refine_ticket", "arguments": {} }));
+    assert_eq!(missing["error"]["code"], -32602);
+    assert_eq!(session.rpc("nope", json!({}))["error"]["code"], -32601);
+    assert_eq!(
+        session.rpc("tools/call", json!({ "name": "delete_ticket", "arguments": {} }))["error"]["code"],
+        -32602
+    );
+}
+
+#[test]
+fn breaks_a_project_down_in_one_call() {
+    let mut session = Session::new("claude-code");
+    demo(&mut session);
+    for (name, goal) in [("First cut", "Serve one table"), ("Second cut", "Serve a full room")] {
+        let milestone = session.ok(
+            "create_milestone",
+            json!({ "project": "DEMO", "name": name, "goal": goal }),
+        );
+        assert_eq!(milestone["project"], "DEMO");
+    }
+    let tickets: Vec<Value> = (1..=10)
+        .map(|n| {
+            let milestone = if n <= 5 { "First cut" } else { "Second cut" };
+            let depends: Vec<String> = if n > 1 { vec![format!("#{}", n - 1)] } else { vec![] };
+            json!({
+                "title": format!("Step {n}"),
+                "description": "Context and expected behavior.",
+                "milestone": milestone,
+                "acceptance_criteria": [format!("Step {n} works")],
+                "depends_on": depends,
+            })
+        })
+        .collect();
+    let created = session.ok("create_tickets", json!({ "project": "DEMO", "tickets": tickets }));
+    let created = created["tickets"].as_array().expect("tickets");
+    assert_eq!(created.len(), 10);
+    assert_eq!(created[0]["key"], "DEMO-1");
+    assert_eq!(created[9]["depends_on"], json!(["DEMO-9"]));
+    assert!(created.iter().all(|t| t["category"] == "draft"));
+    let project = session.ok("get_project", json!({ "key": "DEMO" }));
+    assert_eq!(project["milestones"].as_array().expect("milestones").len(), 2);
+    assert_eq!(project["project"]["counts"]["draft"], 10);
+    let blocked = session.ok("list_tickets", json!({ "project": "DEMO", "blocked": true }));
+    assert_eq!(blocked["total"], 9);
+    let page = session.ok("list_tickets", json!({ "project": "DEMO", "limit": 4 }));
+    assert_eq!(page["tickets"].as_array().expect("page").len(), 4);
+    let next = session.ok(
+        "list_tickets",
+        json!({ "project": "DEMO", "limit": 4, "cursor": page["next_cursor"] }),
+    );
+    assert_eq!(next["tickets"][0]["key"], "DEMO-5");
+}
+
+#[test]
+fn the_dor_refusal_names_the_missing_rule() {
+    let mut session = Session::new("claude-code");
+    demo(&mut session);
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "No criteria", "description": "Context." }] }),
+    );
+    let error = session.err("set_status", json!({ "key": "DEMO-1", "status": "ready" }));
+    assert_eq!(error["code"], "dor_not_met");
+    assert_eq!(error["rules"], json!(["acceptance_criterion"]));
+    let ticket = session.ok(
+        "update_ticket",
+        json!({ "key": "DEMO-1", "add_acceptance_criteria": ["Shows the queue"] }),
+    );
+    assert_eq!(ticket["acceptance_criteria"][0]["text"], "Shows the queue");
+    assert_eq!(ticket["dor"]["is_met"], true);
+    let ready = session.ok("set_status", json!({ "key": "DEMO-1", "status": "Ready" }));
+    assert_eq!(ready["category"], "ready");
+}
+
+#[test]
+fn an_agent_reads_takes_comments_checks_links_and_moves_a_ticket() {
+    let mut session = Session::new("claude-code");
+    demo(&mut session);
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [
+            { "title": "Order queue", "description": "Context.", "acceptance_criteria": ["Orders in order"], "status": "ready", "labels": ["gameplay"] },
+            { "title": "Save game", "description": "Context.", "acceptance_criteria": ["Saved"], "status": "ready", "depends_on": ["#1"] },
+            { "title": "Draft idea" }
+        ] }),
+    );
+    let overview = session.ok("get_overview", json!({}));
+    assert_eq!(
+        overview["ready"].as_array().expect("ready").len(),
+        1,
+        "the blocked one is not offered"
+    );
+    let ticket = session.ok("get_ticket", json!({ "key": "DEMO-1" }));
+    assert_eq!(ticket["repository"]["local_path"], "/tmp/demo-game");
+    assert_eq!(ticket["labels"], json!(["gameplay"]));
+    assert_eq!(
+        session.err("claim_ticket", json!({ "key": "DEMO-2" }))["code"],
+        "blocked"
+    );
+    assert_eq!(
+        session.err("claim_ticket", json!({ "key": "DEMO-3" }))["code"],
+        "not_ready"
+    );
+    let claimed = session.ok("claim_ticket", json!({ "key": "DEMO-1" }));
+    assert_eq!(claimed["category"], "in_progress");
+    assert_eq!(claimed["assignees"], json!(["claude-code"]));
+    assert_eq!(
+        session.err("claim_ticket", json!({ "key": "DEMO-1" }))["code"],
+        "already_claimed"
+    );
+    let item = claimed["acceptance_criteria"][0]["id"].as_str().expect("id").to_owned();
+    let checked = session.ok(
+        "set_checklist_item",
+        json!({ "key": "DEMO-1", "item_id": item, "checked": true }),
+    );
+    assert_eq!(checked["acceptance_criteria"][0]["checked"], true);
+    let commented = session.ok("add_comment", json!({ "key": "DEMO-1", "body": "Queue model done." }));
+    assert_eq!(commented["comments"][0]["author"], "claude-code");
+    assert_eq!(commented["comments"][0]["author_kind"], "agent");
+    let linked = session.ok("add_link", json!({ "key": "DEMO-1", "url": "https://git.example.com/demo/game/merge_requests/1", "kind": "merge_request", "title": "MR 1" }));
+    assert_eq!(linked["links"][0]["kind"], "merge_request");
+    assert_eq!(
+        session.err(
+            "add_link",
+            json!({ "key": "DEMO-1", "url": "javascript:alert(1)", "kind": "other" })
+        )["code"],
+        "validation_failed"
+    );
+    let review = session.ok("set_status", json!({ "key": "DEMO-1", "status": "In review" }));
+    assert_eq!(review["status"], "In review");
+    let done = session.ok("set_status", json!({ "key": "DEMO-1", "status": "done" }));
+    assert_eq!(done["category"], "done");
+    assert_eq!(
+        session.ok("get_ticket", json!({ "key": "DEMO-2" }))["is_blocked"],
+        false
+    );
+    session.ok("claim_ticket", json!({ "key": "DEMO-2" }));
+    let released = session.ok(
+        "release_ticket",
+        json!({ "key": "DEMO-2", "reason": "Needs a design first" }),
+    );
+    assert_eq!(released["category"], "ready");
+    assert_eq!(released["assignees"], json!([]));
+    let cancel = session.err("set_status", json!({ "key": "DEMO-3", "status": "cancelled" }));
+    assert_eq!(cancel["code"], "validation_failed");
+    session.ok(
+        "set_status",
+        json!({ "key": "DEMO-3", "status": "cancelled", "reason": "Out of scope" }),
+    );
+}
+
+#[test]
+fn captures_and_reads_the_configuration_and_projects() {
+    let mut session = Session::new("demo-script");
+    demo(&mut session);
+    let captured = session.ok("capture", json!({ "title": "Night mode #DEMO" }));
+    assert_eq!(captured["key"], "DEMO-1");
+    assert_eq!(captured["category"], "triage");
+    let loose = session.ok("capture", json!({ "title": "Loose idea", "note": "seen somewhere" }));
+    assert_eq!(loose["key"], "INBOX-1");
+    let config = session.ok("get_configuration", json!({}));
+    assert_eq!(
+        config["active_dor_rules"],
+        json!([
+            "project",
+            "description",
+            "acceptance_criterion",
+            "repository",
+            "required_fields"
+        ])
+    );
+    let projects = session.ok("list_projects", json!({}));
+    assert_eq!(projects["projects"][0]["key"], "DEMO");
+    assert_eq!(
+        session.err("get_project", json!({ "key": "NOPE" }))["code"],
+        "not_found"
+    );
+    assert_eq!(
+        session.err("get_ticket", json!({ "key": "DEMO-99" }))["code"],
+        "not_found"
+    );
+}
+
+#[test]
+fn reports_field_errors_and_readable_custom_fields() {
+    let mut session = Session::new("claude-code");
+    demo(&mut session);
+    let me = session.ws.human_ctx().expect("human");
+    session
+        .ws
+        .create_custom_field(
+            &me,
+            serde_json::from_value(json!({ "key": "effort", "name": "Effort", "field_type": "select", "options": [{ "name": "S" }, { "name": "M" }] })).expect("field"),
+        )
+        .expect("field");
+    let bad = session.err(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "" }, { "title": "Fine" }] }),
+    );
+    assert_eq!(bad["code"], "validation_failed");
+    assert_eq!(bad["fields"][0]["field"], "tickets[0].title");
+    let unknown = session.err(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Sized", "custom_fields": { "effort": "XL" } }] }),
+    );
+    assert_eq!(unknown["code"], "validation_failed");
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Sized", "custom_fields": { "effort": "m" } }] }),
+    );
+    let ticket = session.ok("get_ticket", json!({ "key": "DEMO-1" }));
+    assert_eq!(ticket["custom_fields"]["effort"], "M", "option names, not ids");
+    assert_eq!(
+        session.err("get_ticket", json!({ "key": "DEMO-1", "extra": true }))["code"],
+        "validation_failed"
+    );
+}
+
+#[test]
+fn a_client_cannot_act_as_the_human() {
+    let mut session = Session::new("Sam Example");
+    demo(&mut session);
+    let created = session.ok("capture", json!({ "title": "Borrowed name" }));
+    let ticket = session
+        .ws
+        .get_ticket(created["key"].as_str().expect("key"))
+        .expect("ticket");
+    assert_eq!(ticket.created_by.kind, waypoint_api::ActorKind::Agent);
+    assert_eq!(ticket.created_by.handle, "sam-example-agent");
+}
+
+#[test]
+fn serves_lines_and_survives_garbage() {
+    let ws = Workspace::new(Arc::new(SqliteStore::in_memory().expect("store")));
+    ws.initialize("en", "Sam Example").expect("init");
+    let mut server = Server::new(ws, Some("demo-agent".into()));
+    let input = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\nnot json\n\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n";
+    let mut output = Vec::new();
+    waypoint_mcp::serve(&mut server, &input[..], &mut output).expect("serve");
+    let lines: Vec<Value> = String::from_utf8(output)
+        .expect("utf8")
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("json"))
+        .collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["id"], 1);
+    assert_eq!(lines[1]["error"]["code"], -32700);
+}
