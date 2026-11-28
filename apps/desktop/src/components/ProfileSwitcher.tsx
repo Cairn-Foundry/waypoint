@@ -133,7 +133,7 @@ function ProfilesDialog({
           <DialogTitle>{t('profiles.title')}</DialogTitle>
           <DialogDescription>{t('profiles.hint')}</DialogDescription>
         </DialogHeader>
-        {list && list.length === 0 ? (
+        {!list || list.length === 0 ? (
           <p className="m-0 text-[13px] text-muted-foreground">{t('profiles.none')}</p>
         ) : (
           <ul className="m-0 flex list-none flex-col divide-y rounded-[10px] border p-0">
