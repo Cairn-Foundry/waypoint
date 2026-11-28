@@ -21,7 +21,7 @@ export function ProjectHeader({ detail, tab }: { detail: ProjectDetail; tab: Pro
   return (
     <header className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-center gap-3">
-        <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg text-sm font-semibold text-white" style={{ background: project.color }}>
+        <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg text-sm font-semibold text-white ring-1 ring-foreground/15 ring-inset" style={{ background: project.color }}>
           {project.name.slice(0, 1).toUpperCase()}
         </span>
         <h1 className="m-0 text-[22px] font-semibold tracking-tight">{project.name}</h1>

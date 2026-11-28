@@ -58,12 +58,14 @@ function TitleEditor({ ticket, isLarge }: { ticket: Ticket; isLarge: boolean }) 
   const save = useAction((client, title: string) => client.updateTicket(ticket.key, { title }));
   const className = isLarge ? 'text-2xl font-semibold tracking-tight' : 'text-[19px] leading-snug font-semibold tracking-tight';
   if (draft === null) {
+    // The full page is the ticket itself: its title is the h1; in the side panel it ranks under the view.
+    const Heading = isLarge ? 'h1' : 'h2';
     return (
-      <h2 className={cn('m-0', className)}>
+      <Heading className={cn('m-0', className)}>
         <button type="button" title={t('ticket.editTitle')} className="w-full rounded-md text-left hover:bg-muted/60" onClick={() => setDraft(ticket.title)}>
           {ticket.title}
         </button>
-      </h2>
+      </Heading>
     );
   }
   const commit = () => {
@@ -130,7 +132,7 @@ function Description({ ticket }: { ticket: Ticket }) {
           <MarkdownField value={draft} onChange={setDraft} onSubmit={() => void save.run(draft)} label={t('ticket.description')} autoFocus />
           <div className="flex gap-1.5">
             <Button size="sm" onClick={() => void save.run(draft)} disabled={save.isPending}>
-              {t('common.actions.save')} <span className="font-mono text-[11px] opacity-70">⌘↵</span>
+              {t('common.actions.save')} <span className="font-mono text-[11px]">⌘↵</span>
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
               {t('common.actions.cancel')}
@@ -245,13 +247,15 @@ export function TicketDetail({
 
   const tiles = (
     <div className="grid grid-cols-2 gap-2">
-      <div className="flex flex-col gap-2 rounded-[10px] border p-3">
-        <span className="text-[11px] text-muted-foreground">{t('ticket.priority')}</span>
+      <div className="flex h-[104px] flex-col gap-2 rounded-[10px] border p-3">
+        <span className="truncate text-[11px] text-muted-foreground">{t('ticket.priority')}</span>
         <PriorityBars priority={ticket.priority} size="lg" />
         <span className="text-[13px] font-semibold">{t(`common.priorities.${ticket.priority}`)}</span>
       </div>
-      <div className="flex flex-col gap-2 rounded-[10px] border p-3">
-        <span className="text-[11px] text-muted-foreground">{t('ticket.criteria')}</span>
+      <div className="flex h-[104px] flex-col gap-2 rounded-[10px] border p-3">
+        <span className="truncate text-[11px] text-muted-foreground" title={t('ticket.criteria')}>
+          {t('ticket.criteria')}
+        </span>
         <svg width="24" height="24" viewBox="0 0 24 24" role="img" aria-label={`${criteriaDone} / ${criteria.length}`}>
           <circle cx="12" cy="12" r="9" fill="none" stroke="var(--border)" strokeWidth="4" />
           <circle

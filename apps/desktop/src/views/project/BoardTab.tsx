@@ -6,6 +6,7 @@
 
 import {
   DndContext,
+  type Announcements,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
@@ -128,7 +129,7 @@ function FoldedColumn({ status, count, onExpand }: { status: Status; count: numb
       ref={setNodeRef}
       type="button"
       onClick={onExpand}
-      aria-label={t('project.board.expand', { name: status.name })}
+      aria-label={t('project.board.expandFolded', { name: status.name, count })}
       title={t('project.board.collapsed', { name: status.name, count })}
       className={cn('flex w-10 shrink-0 flex-col items-center gap-2 self-stretch rounded-xl bg-column py-3', isOver && 'ring-2 ring-ready/40')}
     >
@@ -192,6 +193,28 @@ export function BoardTab({
   }
   const { cursor, pickerElement } = useTicketCursor(visible);
 
+  // Spoken by screen readers during a drag: ticket keys and column names, never internal ids.
+  const columnName = (over: { data: { current?: unknown } } | null) => {
+    const statusId = (over?.data.current as { statusId?: string } | undefined)?.statusId;
+    return statuses.find((status) => status.id === statusId)?.name ?? null;
+  };
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => t('project.board.dnd.picked', { key: String(active.id) }),
+    onDragOver: ({ active, over }) => {
+      const column = columnName(over);
+      return column
+        ? t('project.board.dnd.over', { key: String(active.id), column })
+        : t('project.board.dnd.overNothing', { key: String(active.id) });
+    },
+    onDragEnd: ({ active, over }) => {
+      const column = columnName(over);
+      return column
+        ? t('project.board.dnd.dropped', { key: String(active.id), column })
+        : t('project.board.dnd.droppedNothing', { key: String(active.id) });
+    },
+    onDragCancel: ({ active }) => t('project.board.dnd.cancelled', { key: String(active.id) }),
+  };
+
   const onAdd = (status: Status) => openNewTicket({ project: detail.project.key, status: status.id });
 
   const onDragStart = (event: DragStartEvent) => setDragging(all.find((ticket) => ticket.key === event.active.id) ?? null);
@@ -229,7 +252,7 @@ export function BoardTab({
   return (
     <div className="flex flex-col gap-4" data-ticket-cursor="">
       <ProjectToolbar detail={detail} filters={filters} onFilters={onFilters}>
-        <label className="flex items-center gap-2 text-xs text-subtle">
+        <label className="flex min-h-6 items-center gap-2 text-xs text-subtle">
           <Switch checked={hasLanes} onCheckedChange={setLanes} aria-label={t('project.toolbar.swimlanes')} />
           {t('project.toolbar.swimlanes')}
         </label>
@@ -237,12 +260,19 @@ export function BoardTab({
       {tickets && all.length === 0 && filters.text === '' ? (
         <EmptyState
           title={t('project.board.empty', { name: detail.project.name })}
-          action={<Button onClick={() => openNewTicket({ project: detail.project.key })}>{t('common.actions.newTicket')} <span className="font-mono text-[11px] opacity-70">C</span></Button>}
+          action={<Button onClick={() => openNewTicket({ project: detail.project.key })}>{t('common.actions.newTicket')} <span className="font-mono text-[11px]">C</span></Button>}
         >
           {t('project.board.emptyBody')}
         </EmptyState>
       ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onDragCancel={() => setDragging(null)}
+          accessibility={{ announcements, screenReaderInstructions: { draggable: t('project.board.dnd.instructions') } }}
+        >
           <div className="flex flex-col gap-5">
             {lanes.map((lane) => (
               <div key={lane.id} className="flex flex-col gap-2">

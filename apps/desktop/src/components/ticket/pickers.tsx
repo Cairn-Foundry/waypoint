@@ -69,6 +69,13 @@ export function TicketPicker({
   const close = () => {
     setSearch('');
     onClose();
+    // Opened from the keyboard, the picker had no opener to give the focus back to: the dialog would
+    // leave it on the page body. The ticket it changed takes it instead, so J / K and Tab carry on.
+    const key = ticket.key;
+    window.requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>(`[data-ticket-key="${key}"] button, button[data-ticket-key="${key}"]`)?.focus();
+    });
   };
   const pick = (run: () => unknown) => {
     void run();

@@ -22,20 +22,20 @@ export function TicketPageView() {
 
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-8 py-6">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] text-muted-foreground">
+      <nav aria-label={t('ticket.breadcrumb')} className="flex items-center gap-2 text-[13px] text-muted-foreground">
         {project ? (
-          <Link to="/projects/$key/$tab" params={{ key: project.project.key, tab: 'board' }} className="hover:text-foreground">
+          <Link to="/projects/$key/$tab" params={{ key: project.project.key, tab: 'board' }} className="inline-flex min-h-6 items-center hover:text-foreground">
             {project.project.name}
           </Link>
         ) : (
-          <Link to="/inbox" className="hover:text-foreground">
+          <Link to="/inbox" className="inline-flex min-h-6 items-center hover:text-foreground">
             {t('common.nav.inbox')}
           </Link>
         )}
         {milestone && project && (
           <>
             <span aria-hidden="true">/</span>
-            <Link to="/projects/$key/$tab" params={{ key: project.project.key, tab: 'lots' }} className="hover:text-foreground">
+            <Link to="/projects/$key/$tab" params={{ key: project.project.key, tab: 'lots' }} className="inline-flex min-h-6 items-center hover:text-foreground">
               {milestone.name}
             </Link>
           </>

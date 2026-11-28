@@ -190,7 +190,7 @@ export function Properties({ ticket, onPick }: { ticket: Ticket; onPick: (kind: 
             <button
               type="button"
               aria-label={t('ticket.unassign', { name: actor.display_name })}
-              className="grid size-4 place-items-center rounded-full hover:bg-muted"
+              className="-my-1 grid size-6 place-items-center rounded-full hover:bg-muted"
               onClick={() => void update.run({ remove_assignees: [actor.handle] })}
             >
               <X size={10} aria-hidden="true" />
@@ -199,7 +199,7 @@ export function Properties({ ticket, onPick }: { ticket: Ticket; onPick: (kind: 
         ))}
         <button
           type="button"
-          className="rounded-full border border-dashed px-2.5 py-0.5 text-xs text-subtle hover:bg-muted"
+          className="inline-flex min-h-6 items-center rounded-full border border-dashed px-2.5 text-xs text-subtle hover:bg-muted"
           onClick={() => onPick('assignees')}
         >
           + {t('ticket.assign')}

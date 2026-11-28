@@ -93,7 +93,12 @@ export function StatusDot({ color, className }: { color: string; className?: str
 
 export function ProjectSquare({ color, size = 10 }: { color: string; size?: number }) {
   return (
-    <span aria-hidden="true" className="inline-block shrink-0 rounded-[3px]" style={{ width: size, height: size, background: color }} />
+    // The faint ring keeps a color close to the background (a near-black project in dark mode) visible.
+    <span
+      aria-hidden="true"
+      className="inline-block shrink-0 rounded-[3px] ring-1 ring-foreground/15 ring-inset"
+      style={{ width: size, height: size, background: color }}
+    />
   );
 }
 

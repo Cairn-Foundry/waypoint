@@ -172,9 +172,12 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
         />
         <div className="flex items-center justify-end gap-2">
           <span className="text-[11px] text-muted-foreground">Markdown</span>
-          <Button type="submit" size="sm" disabled={!draft.trim() || send.isPending}>
-            {t('ticket.send')} <span className="font-mono text-[11px] opacity-70">⌘↵</span>
-          </Button>
+          {/* A disabled button gets no pointer events: the wrapper carries the reason. */}
+          <span title={draft.trim() ? undefined : t('ticket.sendEmpty')}>
+            <Button type="submit" size="sm" disabled={!draft.trim() || send.isPending}>
+              {t('ticket.send')} <span className="font-mono text-[11px]">⌘↵</span>
+            </Button>
+          </span>
         </div>
       </form>
     </section>

@@ -26,7 +26,7 @@ describe('BoardTab', () => {
     expect(within(ready).getByText('Order queue for the tables')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'In review' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Done' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Unfold Done' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Unfold Done, \d+ tickets$/ })).toBeTruthy();
   });
 
   it('moves the cursor with J and opens the picker of the ticket under it with P', async () => {

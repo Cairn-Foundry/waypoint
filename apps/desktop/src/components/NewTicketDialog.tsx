@@ -280,7 +280,7 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
           {t('common.actions.cancel')}
         </Button>
         <Button type="submit" disabled={!canCreate}>
-          {t('ticket.new.create')} <span className="font-mono text-[11px] opacity-70">⌘↵</span>
+          {t('ticket.new.create')} <span className="font-mono text-[11px]">⌘↵</span>
         </Button>
       </div>
     </form>
