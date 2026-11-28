@@ -1,0 +1,128 @@
+# Waypoint
+
+**Plan your projects in milestones and tickets, then hand them to any agent through MCP.**
+
+Waypoint, by Cairn Foundry, is a local desktop application for framing work: projects, milestones
+(lots), tickets with acceptance criteria, a Definition of Ready, dependencies, and one overview of
+every project. It is opinionated on purpose: one global configuration, six fixed status categories,
+no per-project schemes, so the overview always means the same thing.
+
+Everything Waypoint holds is reachable through an MCP server (`waypoint mcp`) that works even when the
+application is closed. An agent can read a ticket, take it atomically, comment, check its criteria and
+move it, with nothing else to help it. Waypoint itself embeds no AI: the help to break an idea down
+comes from your own MCP client, through the `breakdown_project` and `refine_ticket` prompts.
+
+- **Local first.** One SQLite file per workspace, readable, yours. No account, no network.
+- **Keyboard first.** A command palette (`Cmd K`), single-key shortcuts, a side panel instead of
+  heavy pages.
+- **Ready means ready.** A ticket only enters a ready status when it meets the Definition of Ready;
+  taking it (`claim_ticket`) is one atomic statement, so two agents never take the same ticket.
+- **Your data stays readable.** Deterministic markdown export, daily backups, a portable
+  `waypoint.config.json`.
+
+## Install
+
+Download the bundle of your system from the [releases](https://github.com/Cairn-Foundry/waypoint/releases):
+a `.dmg` for macOS (Apple silicon or Intel), an `.AppImage` or `.deb` for Linux, an installer for
+Windows.
+
+The builds are not signed yet. On macOS, the first launch needs a right click on the application,
+then **Open**; on Windows, SmartScreen asks for **More info**, then **Run anyway**.
+
+The application ships the `waypoint` command line next to itself. Its path is shown in
+**Settings > Integrations**; link it into your `PATH` to use it from a terminal:
+
+```sh
+# macOS
+ln -s /Applications/Waypoint.app/Contents/MacOS/waypoint /usr/local/bin/waypoint
+```
+
+## Connect an agent
+
+With Claude Code:
+
+```sh
+claude mcp add waypoint -- waypoint mcp
+```
+
+Any other MCP client takes the generic configuration:
+
+```json
+{ "mcpServers": { "waypoint": { "command": "waypoint", "args": ["mcp"] } } }
+```
+
+Each client is recorded as an actor under its own name (`clientInfo.name`, or `--actor <handle>`),
+and every change it makes is attributed to it in the activity of the ticket.
+
+| Tools | |
+| --- | --- |
+| Read | `get_overview`, `get_configuration`, `list_projects`, `get_project`, `list_tickets`, `get_ticket` |
+| Write | `capture`, `create_project`, `create_milestone`, `create_tickets`, `update_ticket`, `set_status`, `claim_ticket`, `release_ticket`, `add_comment`, `set_checklist_item`, `add_link` |
+| Prompts | `breakdown_project` (an idea into milestones and tickets), `refine_ticket` (a draft until it meets the DoR) |
+
+Nothing is deleted through MCP: only a person deletes, from the application. The schemas of every
+tool are published in [`contracts/mcp`](contracts/mcp) and follow semantic versioning.
+
+## Command line
+
+```text
+waypoint mcp [--actor <handle>]                  Serve MCP on stdio (works with the app closed)
+waypoint export [--project KEY] [--include-archived] <dir>
+                                                 Write a markdown export into <dir>/waypoint-export
+waypoint backup                                  Write a backup of the workspace now
+waypoint doctor                                  Check the workspace and list its backups
+waypoint doctor --restore <backup-file> --yes    Replace the workspace with a backup
+```
+
+## Where the data lives
+
+| System | Workspace |
+| --- | --- |
+| macOS | `~/Library/Application Support/com.bonneton-dev.cairn-foundry.waypoint/waypoint.db` |
+| Linux | `$XDG_DATA_HOME/com.bonneton-dev.cairn-foundry.waypoint/waypoint.db` (`~/.local/share/...`) |
+| Windows | `%APPDATA%\com.bonneton-dev.cairn-foundry.waypoint\waypoint.db` |
+
+`WAYPOINT_DB` points the application and the command line at another file. A backup is written
+every day (`VACUUM INTO`) into `backups/` next to the workspace; the seven most recent are kept.
+
+## How it works
+
+| Concept | |
+| --- | --- |
+| Project | A key of 2 to 6 capitals (`DEMO`), zero or more repositories, its own labels |
+| Milestone | A deliverable increment: a goal, optional dates, a progress |
+| Ticket | `DEMO-12`: a type, a status, a priority, a description in markdown, acceptance criteria, subtasks, dependencies, links, custom fields, assignees |
+| Status | Renamable, in one of six fixed categories: triage, draft, ready, in progress, done, cancelled |
+| Definition of Ready | The rules a ticket meets before ready: a project, a description, an acceptance criterion, a target repository, and the optional ones you turn on |
+| Blocked | A flag, not a status: set by hand, or while a dependency is not closed |
+
+The configuration is global and never per project: you can add a "Testing" status in progress, a
+custom field, a type with its description template, and every project gets it.
+
+## Build from source
+
+Requirements: stable Rust 1.90 or newer, Node 22.13 or newer with pnpm 12, and on Linux the
+libraries Tauri builds against (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev
+libssl-dev pkg-config`).
+
+```sh
+git clone https://github.com/Cairn-Foundry/waypoint.git && cd waypoint
+pnpm install
+pnpm dev                 # the application, with the front hot-reloaded
+pnpm build               # the installable bundle of your system
+cargo run -p waypoint-cli -- mcp
+```
+
+Keep your real workspace out of experiments: `WAYPOINT_DB=/tmp/waypoint-try.db pnpm dev`.
+
+The layout of the repository, the commands and the conventions are in [AGENTS.md](AGENTS.md); the
+decisions taken along the way are in [`docs/adr`](docs/adr).
+
+## License
+
+Waypoint is distributed under the GNU Affero General Public License v3.0, or any later version
+(AGPL-3.0-or-later): see [LICENSE](LICENSE). The license covers the code, not the name or the logo:
+see [TRADEMARK.md](TRADEMARK.md). Contributions are welcome under the terms of
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+Waypoint, by Cairn Foundry.
