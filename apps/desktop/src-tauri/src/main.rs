@@ -71,3 +71,33 @@ fn main() {
             std::process::exit(1);
         });
 }
+
+#[cfg(test)]
+mod tests {
+    /// The opener opens a link only within its scope: unscoped, it opens none; too wide, a page
+    /// could hand the system any `file:` or custom scheme. Exactly http, https and mailto.
+    #[test]
+    fn links_open_only_for_http_https_and_mailto() {
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).expect("capability");
+        let permissions = capability["permissions"].as_array().expect("permissions");
+        let opener: Vec<&serde_json::Value> = permissions
+            .iter()
+            .filter(|p| {
+                p.as_str()
+                    .or_else(|| p["identifier"].as_str())
+                    .is_some_and(|id| id.starts_with("opener:"))
+            })
+            .collect();
+        assert_eq!(opener.len(), 1, "one opener permission: {opener:?}");
+        assert_eq!(opener[0]["identifier"], "opener:allow-open-url");
+        let mut urls: Vec<&str> = opener[0]["allow"]
+            .as_array()
+            .expect("a scoped permission")
+            .iter()
+            .filter_map(|entry| entry["url"].as_str())
+            .collect();
+        urls.sort_unstable();
+        assert_eq!(urls, ["http://*", "https://*", "mailto:*"]);
+    }
+}
