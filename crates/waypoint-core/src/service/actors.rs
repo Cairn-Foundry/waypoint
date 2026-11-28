@@ -28,6 +28,33 @@ impl Workspace {
             .ok_or_else(|| Error::Conflict("the workspace is not initialized".into()))
     }
 
+    /// Records a new human member, for the entry points that manage people themselves (the server).
+    /// The handle is final: lower case letters, digits and dashes, unused by any actor.
+    pub fn create_human(&self, handle: &str, display_name: &str) -> Result<Actor> {
+        let handle = handle.trim();
+        if handle.is_empty() || handle.len() > 40 || handle_from(handle) != handle {
+            return Err(Error::invalid(
+                "handle",
+                "lower case letters, digits and dashes, 40 at most",
+            ));
+        }
+        let display_name = super::clean_text("display_name", display_name, NAME_MAX, true)?;
+        self.write(|tx| {
+            if tx.actors()?.iter().any(|actor| actor.handle == handle) {
+                return Err(Error::invalid("handle", format!("the handle {handle} is taken")));
+            }
+            let actor = Actor {
+                id: new_id(),
+                kind: ActorKind::Human,
+                handle: handle.to_owned(),
+                display_name: display_name.clone(),
+                created_at: self.now(),
+            };
+            tx.insert_actor(&actor)?;
+            Ok(actor)
+        })
+    }
+
     /// The agent actor of an MCP client, by its name; created the first time the name is seen.
     pub fn ensure_agent(&self, name: &str) -> Result<ActorCtx> {
         let mut handle = handle_from(name);

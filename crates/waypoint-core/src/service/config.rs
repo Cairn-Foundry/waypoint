@@ -159,26 +159,15 @@ fn last_position<'a>(positions: impl Iterator<Item = &'a str>) -> Option<String>
 impl Workspace {
     /// Seeds a new workspace (statuses, types, settings, the local human) and leaves an existing one alone.
     /// Returns the human actor.
+    /// Seeds the configuration of a new workspace (statuses, types, settings) and leaves an existing one
+    /// alone. A server seeds the configuration without any local human: its members come later.
+    pub fn seed(&self, language: &str) -> Result<()> {
+        self.write(|tx| seed_configuration(tx, language))
+    }
+
     pub fn initialize(&self, language: &str, human_name: &str) -> Result<Actor> {
         self.write(|tx| {
-            if tx.statuses()?.is_empty() {
-                let (statuses, types) = seed::defaults(language);
-                for status in &statuses {
-                    tx.upsert_status(status)?;
-                }
-                for kind in &types {
-                    tx.upsert_ticket_type(kind)?;
-                }
-                let settings = Settings {
-                    language: if language.starts_with("fr") {
-                        "fr".into()
-                    } else {
-                        "en".into()
-                    },
-                    ..Settings::default()
-                };
-                write_settings(tx, &settings)?;
-            }
+            seed_configuration(tx, language)?;
             if let Some(human) = tx.actors()?.into_iter().find(|actor| actor.kind == ActorKind::Human) {
                 return Ok(human);
             }
@@ -1068,6 +1057,28 @@ impl Workspace {
         })?;
         self.configuration()
     }
+}
+
+fn seed_configuration(tx: &mut dyn Tx, language: &str) -> Result<()> {
+    if tx.statuses()?.is_empty() {
+        let (statuses, types) = seed::defaults(language);
+        for status in &statuses {
+            tx.upsert_status(status)?;
+        }
+        for kind in &types {
+            tx.upsert_ticket_type(kind)?;
+        }
+        let settings = Settings {
+            language: if language.starts_with("fr") {
+                "fr".into()
+            } else {
+                "en".into()
+            },
+            ..Settings::default()
+        };
+        write_settings(tx, &settings)?;
+    }
+    Ok(())
 }
 
 fn new_options(options: Vec<waypoint_api::NewSelectOption>) -> Result<Vec<SelectOption>> {

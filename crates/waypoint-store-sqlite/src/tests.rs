@@ -1051,3 +1051,23 @@ fn a_damaged_backup_is_refused_and_leaves_the_workspace_alone() {
     assert!(crate::backup::restore(&dir.path().join("missing.db"), &target).is_err());
     assert_eq!(std::fs::read(&target).expect("read"), before);
 }
+
+#[test]
+fn a_server_seeds_without_human_and_adds_members() {
+    let ws = Workspace::new(Arc::new(SqliteStore::in_memory().expect("store")));
+    ws.seed("en").expect("seed");
+    assert!(ws.actors().expect("actors").is_empty());
+    assert_eq!(ws.configuration().expect("config").types.len(), 3);
+    let sam = ws.create_human("sam", "Sam Example").expect("member");
+    assert_eq!(sam.kind, waypoint_api::ActorKind::Human);
+    assert_eq!(
+        code(ws.create_human("sam", "Another").expect_err("taken")),
+        ErrorCode::ValidationFailed
+    );
+    assert_eq!(
+        code(ws.create_human("Not Valid", "Bad").expect_err("handle")),
+        ErrorCode::ValidationFailed
+    );
+    ws.ensure_agent("demo-agent").expect("agent");
+    assert!(ws.create_human("demo-agent", "Taken").is_err());
+}
