@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The workspace of the desktop application: the local one or a remote profile. Switching restarts
-// the page on the other client; the password goes to the shell once and the session stays there.
+// the page on the other client; the password goes to the shell once and the session stays there. A
+// profile added for an agent holds a token the server opens to MCP only: it is shown as such, with a
+// sign-in that replaces the token with a session.
 
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronsUpDown, Laptop, Server } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -24,13 +26,18 @@ import { Label } from '@/components/ui/label';
 import { showError } from '@/lib/errors';
 import { keys, useProfiles } from '@/lib/queries';
 import { useSession } from '@/lib/session';
-import { profiles, switchProfile } from '@/lib/shell';
+import { profiles, switchProfile, type ProfileInfo } from '@/lib/shell';
 
 export function ProfileSwitcher({ className }: { className?: string }) {
   const { t } = useTranslation();
   const session = useSession();
   const { data: list } = useProfiles();
   const [isManaging, setManaging] = useState(false);
+  const [signInTarget, setSignInTarget] = useState<ProfileInfo | null>(null);
+  const manage = (target: ProfileInfo | null) => {
+    setSignInTarget(target);
+    setManaging(true);
+  };
   const current = session.mode === 'remote' ? session.profile : null;
 
   return (
@@ -53,48 +60,80 @@ export function ProfileSwitcher({ className }: { className?: string }) {
             {current === null && <Check aria-hidden="true" />}
           </DropdownMenuItem>
           {(list ?? []).map((profile) => (
-            <DropdownMenuItem key={profile.name} onSelect={() => current !== profile.name && switchProfile(profile.name)}>
+            <DropdownMenuItem
+              key={profile.name}
+              onSelect={() => {
+                if (!profile.can_open) manage(profile);
+                else if (current !== profile.name) switchProfile(profile.name);
+              }}
+            >
               <Server aria-hidden="true" />
               <span className="flex min-w-0 flex-1 flex-col">
-                <span>{profile.name}</span>
+                <span>
+                  {profile.name}
+                  {!profile.can_open && <AgentOnlyBadge />}
+                </span>
                 <span className="truncate text-[11px] text-muted-foreground">{profile.url}</span>
               </span>
               {current === profile.name && <Check aria-hidden="true" />}
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setManaging(true)}>{t('profiles.manage')}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => manage(null)}>{t('profiles.manage')}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ProfilesDialog open={isManaging} onOpenChange={setManaging} current={current} />
+      {/* Keyed by its target, the form starts over filled for the profile to sign in. */}
+      <ProfilesDialog
+        key={signInTarget?.name ?? ''}
+        open={isManaging}
+        onOpenChange={setManaging}
+        current={current}
+        signInTarget={signInTarget}
+      />
     </>
   );
+}
+
+function AgentOnlyBadge() {
+  const { t } = useTranslation();
+  return <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">({t('profiles.agentOnly')})</span>;
 }
 
 function ProfilesDialog({
   open,
   onOpenChange,
   current,
+  signInTarget,
 }: {
   open: boolean;
   onOpenChange: (isOpen: boolean) => void;
   current: string | null;
+  /** A profile to sign in again: the form opens filled with its name and address. */
+  signInTarget: ProfileInfo | null;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { data: list } = useProfiles();
-  const [name, setName] = useState('');
-  const [url, setUrl] = useState('https://');
+  const [name, setName] = useState(signInTarget?.name ?? '');
+  const [url, setUrl] = useState(signInTarget?.url ?? 'https://');
+  const handleInput = useRef<HTMLInputElement>(null);
   const [handle, setHandle] = useState('');
   const [password, setPassword] = useState('');
   const [isAdding, setAdding] = useState(false);
+  const isSignInAgain = (list ?? []).some((profile) => profile.name === name.trim());
+
+  const signInAgain = (profile: ProfileInfo) => {
+    setName(profile.name);
+    setUrl(profile.url);
+    handleInput.current?.focus();
+  };
 
   const add = async (event: React.FormEvent) => {
     event.preventDefault();
     setAdding(true);
     try {
       const added = await profiles.add(name.trim(), url.trim(), handle.trim(), password);
-      toast.success(t('profiles.added', { name: added.name }));
+      toast.success(t(isSignInAgain ? 'profiles.signedIn' : 'profiles.added', { name: added.name }));
       setName('');
       setUrl('https://');
       setHandle('');
@@ -136,10 +175,16 @@ function ProfilesDialog({
                   <span className="font-medium">
                     {profile.name}
                     {profile.name === current && <span className="ml-1.5 text-xs font-normal text-muted-foreground">({t('profiles.active')})</span>}
+                    {!profile.can_open && <AgentOnlyBadge />}
                   </span>
                   <span className="truncate text-xs text-muted-foreground">{profile.url}</span>
+                  {!profile.can_open && <span className="text-xs text-muted-foreground">{t('profiles.agentOnlyHint')}</span>}
                 </span>
-                {profile.name !== current && (
+                {!profile.can_open ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => signInAgain(profile)}>
+                    {t('profiles.signIn')}
+                  </Button>
+                ) : profile.name !== current && (
                   <Button type="button" variant="outline" size="sm" onClick={() => switchProfile(profile.name)}>
                     {t('profiles.open')}
                   </Button>
@@ -173,6 +218,8 @@ function ProfilesDialog({
               <Label htmlFor="profile-handle">{t('login.handle')}</Label>
               <Input
                 id="profile-handle"
+                ref={handleInput}
+                autoFocus={signInTarget !== null}
                 value={handle}
                 autoComplete="username"
                 autoCapitalize="none"
@@ -192,7 +239,7 @@ function ProfilesDialog({
             </div>
           </div>
           <Button type="submit" disabled={isAdding || !name.trim() || !url.trim() || !handle.trim() || !password}>
-            {isAdding ? t('profiles.adding') : t('profiles.add')}
+            {isAdding ? t('profiles.adding') : isSignInAgain ? t('profiles.signIn') : t('profiles.add')}
           </Button>
         </form>
       </DialogContent>

@@ -1,11 +1,11 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The sign-in of the web version: a handle and a password against waypoint-server, which answers
-// with an HttpOnly session cookie. The token of the answer is not kept by the page.
+// The sign-in to a waypoint-server: the web version sends the handle and the password itself and gets
+// an HttpOnly session cookie; the desktop application hands them to the shell, which keeps the
+// session of a profile. Either way the page keeps no token.
 
 import { WaypointError } from '@waypoint/client';
-import { login, type HttpOptions } from '@waypoint/client/http';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,7 +15,18 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-export function LoginView({ http, onSignedIn }: { http: HttpOptions; onSignedIn: () => void }) {
+export interface LoginViewProps {
+  /** Signs in; a rejection is shown under the form. */
+  signIn: (handle: string, password: string) => Promise<unknown>;
+  onSignedIn: () => void;
+  /** The words above the form, the generic sign-in by default. */
+  title?: string;
+  hint?: string;
+  /** A way out under the form, such as going back to the local workspace. */
+  secondary?: { label: string; onClick: () => void };
+}
+
+export function LoginView({ signIn, onSignedIn, title, hint, secondary }: LoginViewProps) {
   const { t } = useTranslation();
   // Nobody is signed in yet: the page follows the system, and forgets the choice of whoever signed out.
   useAppearance('system', 'system');
@@ -29,7 +40,7 @@ export function LoginView({ http, onSignedIn }: { http: HttpOptions; onSignedIn:
     setSubmitting(true);
     setError(null);
     try {
-      await login(http, handle.trim(), password);
+      await signIn(handle.trim(), password);
       setPassword('');
       onSignedIn();
     } catch (failure) {
@@ -45,8 +56,8 @@ export function LoginView({ http, onSignedIn }: { http: HttpOptions; onSignedIn:
       <form onSubmit={submit} className="flex w-full max-w-[360px] flex-col gap-5 rounded-xl border bg-card p-7 shadow-sm">
         <div className="flex flex-col items-start gap-3">
           <Logo size={32} />
-          <h1 className="m-0 text-lg font-semibold">{t('login.title')}</h1>
-          <p className="m-0 text-[13px] text-muted-foreground">{t('login.hint')}</p>
+          <h1 className="m-0 text-lg font-semibold">{title ?? t('login.title')}</h1>
+          <p className="m-0 text-[13px] text-muted-foreground">{hint ?? t('login.hint')}</p>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="login-handle">{t('login.handle')}</Label>
@@ -84,6 +95,11 @@ export function LoginView({ http, onSignedIn }: { http: HttpOptions; onSignedIn:
         <Button type="submit" disabled={isSubmitting || !handle.trim() || !password}>
           {isSubmitting ? t('login.submitting') : t('login.submit')}
         </Button>
+        {secondary && (
+          <Button type="button" variant="ghost" onClick={secondary.onClick}>
+            {secondary.label}
+          </Button>
+        )}
       </form>
     </main>
   );

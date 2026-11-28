@@ -5,7 +5,7 @@
 // missing or revoked.
 
 import { createClient, WaypointError } from '@waypoint/client';
-import { httpTransport, logout, me, type HttpOptions } from '@waypoint/client/http';
+import { httpTransport, login, logout, me, type HttpOptions } from '@waypoint/client/http';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Session } from '@/lib/session';
@@ -61,6 +61,6 @@ function useWebSession() {
 export function WebRoot() {
   const { isChecking, session, client, check } = useWebSession();
   if (isChecking) return null;
-  if (!session) return <LoginView http={{ baseUrl: '' }} onSignedIn={() => void check()} />;
+  if (!session) return <LoginView signIn={(handle, password) => login({ baseUrl: '' }, handle, password)} onSignedIn={() => void check()} />;
   return <App client={client} session={session} />;
 }

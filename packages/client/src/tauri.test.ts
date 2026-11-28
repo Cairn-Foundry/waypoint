@@ -29,6 +29,17 @@ describe('remoteTransport', () => {
     expect((error as InstanceType<typeof WaypointError>).code).toBe('unauthorized');
   });
 
+  it('reports an ended session, and only that', async () => {
+    const onUnauthorized = vi.fn();
+    const transport = remoteTransport('team', { onUnauthorized });
+    invoke.mockRejectedValueOnce({ code: 'not_found', message: 'no ticket DEMO-9' });
+    await transport.call('get_ticket', { key: 'DEMO-9' }).catch(() => undefined);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    invoke.mockRejectedValueOnce({ code: 'unauthorized', message: 'this session or token is not valid' });
+    await transport.call('overview', {}).catch(() => undefined);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+  });
+
   it('polls the activity after the last id it saw and survives a failed tick', async () => {
     vi.useFakeTimers();
     const seen: number[][] = [];
@@ -37,7 +48,7 @@ describe('remoteTransport', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce([{ id: 11 }, { id: 12 }])
       .mockResolvedValue([]);
-    const stop = remoteTransport('team', 100).subscribe((events) => seen.push(events.map((e) => e.id)));
+    const stop = remoteTransport('team', { pollMs: 100 }).subscribe((events) => seen.push(events.map((e) => e.id)));
     await vi.advanceTimersByTimeAsync(350);
     stop();
     expect(seen).toEqual([[11, 12]]);

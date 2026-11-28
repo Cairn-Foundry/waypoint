@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde::Serialize;
 use serde_json::Value;
 use waypoint_api::{ErrorBody, ErrorCode};
-use waypoint_store_sqlite::profiles::{self, Profile, Profiles};
+use waypoint_store_sqlite::profiles::{self, Profile, ProfileKind, Profiles};
 
 use crate::error::blocking;
 
@@ -31,6 +31,19 @@ fn agent() -> &'static ureq::Agent {
 pub struct ProfileInfo {
     pub name: String,
     pub url: String,
+    /// False for a profile that holds only a personal access token (added by `waypoint profile add`
+    /// for an agent): the server opens /mcp to it, never the rpc door the application needs.
+    pub can_open: bool,
+}
+
+impl ProfileInfo {
+    fn of(name: String, profile: &Profile) -> Self {
+        ProfileInfo {
+            name,
+            url: profile.url.clone(),
+            can_open: profile.kind() == ProfileKind::Session,
+        }
+    }
 }
 
 fn load() -> Result<Profiles, ErrorBody> {
@@ -43,6 +56,13 @@ fn profile(name: &str) -> Result<Profile, ErrorBody> {
         .ok_or_else(|| ErrorBody::new(ErrorCode::NotFound, format!("no profile {name}")))?;
     // A profile saved before the address rules were tight never sends its token in clear.
     profiles::check_url(&profile.url).map_err(|message| ErrorBody::new(ErrorCode::ValidationFailed, message))?;
+    // Unauthorized rather than the 403 the server would give: the page then offers to sign in.
+    if profile.kind() == ProfileKind::AgentToken {
+        return Err(ErrorBody::new(
+            ErrorCode::Unauthorized,
+            format!("the profile {name} holds an agent token, which opens MCP only: sign in to open it"),
+        ));
+    }
     Ok(profile)
 }
 
@@ -82,7 +102,7 @@ fn unreachable(failure: ureq::Error) -> ErrorBody {
 pub fn list() -> Result<Vec<ProfileInfo>, ErrorBody> {
     Ok(load()?
         .into_iter()
-        .map(|(name, profile)| ProfileInfo { name, url: profile.url })
+        .map(|(name, profile)| ProfileInfo::of(name, &profile))
         .collect())
 }
 
@@ -107,19 +127,15 @@ pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<Profil
     let token = session["token"]
         .as_str()
         .ok_or_else(|| ErrorBody::new(ErrorCode::Internal, "the server answered without a session"))?;
-    let mut all = load()?;
-    all.insert(
-        name.to_owned(),
-        Profile {
-            url: url.clone(),
-            token: token.to_owned(),
-        },
-    );
-    profiles::save(&all).map_err(|message| ErrorBody::new(ErrorCode::Internal, message))?;
-    Ok(ProfileInfo {
-        name: name.to_owned(),
+    let profile = Profile {
         url,
-    })
+        token: token.to_owned(),
+    };
+    let info = ProfileInfo::of(name.to_owned(), &profile);
+    let mut all = load()?;
+    all.insert(name.to_owned(), profile);
+    profiles::save(&all).map_err(|message| ErrorBody::new(ErrorCode::Internal, message))?;
+    Ok(info)
 }
 
 pub fn remove(name: &str) -> Result<(), ErrorBody> {
@@ -191,8 +207,27 @@ mod tests {
         assert!(!is_valid_method(""));
     }
 
+    #[test]
+    fn only_a_session_profile_can_be_opened_and_the_page_never_sees_a_token() {
+        let session = Profile {
+            url: "https://waypoint.example.com".into(),
+            token: "wps_demo".into(),
+        };
+        let agent = Profile {
+            url: "https://waypoint.example.com".into(),
+            token: "wpt_demo".into(),
+        };
+        assert!(ProfileInfo::of("team".into(), &session).can_open);
+        let info = ProfileInfo::of("agents".into(), &agent);
+        assert!(!info.can_open);
+        let page = serde_json::to_string(&info).expect("json");
+        assert!(page.contains("\"can_open\":false") && !page.contains("wpt_"), "{page}");
+    }
+
     /// The whole path of a profile against a real server: sign in, call the core as the member,
-    /// keep the session in the file and never the password. Every name and value is invented.
+    /// keep the session in the file and never the password; an agent token profile is refused
+    /// before the network, and signing in again under its name makes it a session. Every name and
+    /// value is invented.
     #[test]
     fn a_profile_signs_in_once_and_calls_the_server_as_its_member() {
         use std::sync::Arc;
@@ -228,6 +263,20 @@ mod tests {
         // SAFETY: the only test of this binary that reads the variable; nothing else runs with it.
         unsafe { std::env::set_var("WAYPOINT_PROFILES", &file) };
 
+        profiles::save(&Profiles::from([(
+            "team".to_owned(),
+            Profile {
+                url: url.clone(),
+                token: "wpt_demo".into(),
+            },
+        )]))
+        .expect("agent profile");
+        assert!(!list().expect("list")[0].can_open);
+        assert_eq!(
+            rpc("team", "current_actor", &Value::Null).expect_err("agent only").code,
+            ErrorCode::Unauthorized
+        );
+
         let refused = add("team", &url, "sam", "not the password").expect_err("wrong password");
         assert_eq!(refused.code, ErrorCode::Unauthorized);
         add("team", &url, "sam", "a long enough secret").expect("added");
@@ -235,7 +284,12 @@ mod tests {
         assert_eq!(me["handle"], "sam");
         let saved = std::fs::read_to_string(&file).expect("profiles");
         assert!(!saved.contains("a long enough secret"), "the password is never stored");
-        assert_eq!(list().expect("list").len(), 1);
+        let listed = list().expect("list");
+        assert_eq!(listed.len(), 1);
+        assert!(
+            listed[0].can_open,
+            "signing in again turned the agent profile into a session"
+        );
         remove("team").expect("removed");
         assert_eq!(
             rpc("team", "overview", &Value::Null).expect_err("gone").code,

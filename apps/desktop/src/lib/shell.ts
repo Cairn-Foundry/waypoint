@@ -7,7 +7,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type { BackupInfo, ExportResult } from '@waypoint/client';
+import { toWaypointError, type BackupInfo, type ExportResult } from '@waypoint/client';
 
 import { readStored, writeStored } from '@/lib/storage';
 
@@ -63,13 +63,20 @@ export function openInBrowser(event: { preventDefault: () => void }, href: strin
 export interface ProfileInfo {
   name: string;
   url: string;
+  /** False when the profile holds only an agent token, which the server opens to MCP alone. */
+  can_open: boolean;
 }
 
 export const profiles = {
   list: () => invoke<ProfileInfo[]>('list_profiles'),
-  /** The shell signs in once and keeps the session; the password is never stored. */
+  /**
+   * The shell signs in once and keeps the session; the password is never stored. Adding under the
+   * name of an existing profile signs that one in again. A refusal keeps the code of the server.
+   */
   add: (name: string, url: string, handle: string, password: string) =>
-    invoke<ProfileInfo>('add_profile', { name, url, handle, password }),
+    invoke<ProfileInfo>('add_profile', { name, url, handle, password }).catch((error: unknown) => {
+      throw toWaypointError(error);
+    }),
   remove: (name: string) => invoke<void>('remove_profile', { name }),
 };
 
