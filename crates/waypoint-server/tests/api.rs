@@ -411,14 +411,34 @@ async fn two_members_claiming_at_once_only_one_wins() {
     assert_eq!(loser.body["code"], "already_claimed");
 }
 
+async fn serve(state: Arc<AppState>) -> std::net::SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("listen");
+    let address = listener.local_addr().expect("address");
+    let service = router(state).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    tokio::spawn(async move { axum::serve(listener, service).await });
+    address
+}
+
+fn events_request(
+    address: std::net::SocketAddr,
+    token: &str,
+) -> tokio_tungstenite::tungstenite::handshake::client::Request {
+    let mut request = tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(format!(
+        "ws://{address}/api/events"
+    ))
+    .expect("request");
+    request.headers_mut().insert(
+        header::AUTHORIZATION,
+        format!("Bearer {token}").parse().expect("header"),
+    );
+    request
+}
+
 #[tokio::test]
 async fn the_event_stream_carries_a_write() {
     let s = setup();
     let token = bearer_of(&s.app, "sam").await;
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("listen");
-    let address = listener.local_addr().expect("address");
-    let service = router(s.state.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
-    tokio::spawn(async move { axum::serve(listener, service).await });
+    let address = serve(s.state.clone()).await;
     let mut request = tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(format!(
         "ws://{address}/api/events"
     ))
@@ -437,6 +457,51 @@ async fn the_event_stream_carries_a_write() {
         .expect("ok");
     let events: Value = serde_json::from_str(message.to_text().expect("text")).expect("json");
     assert_eq!(events[0]["kind"], "ticket.created");
+}
+
+#[tokio::test]
+async fn the_event_stream_refuses_a_personal_access_token() {
+    let s = setup();
+    let session = bearer_of(&s.app, "alex").await;
+    let actor_id = human(&s.state, "alex").actor_id;
+    let (_, token) = s.state.auth.create_token(&actor_id, "demo-agent").expect("token");
+    let address = serve(s.state.clone()).await;
+    let refused = tokio_tungstenite::connect_async(events_request(address, &token)).await;
+    match refused {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        other => panic!("a token opened the stream: {other:?}"),
+    }
+    assert!(
+        tokio_tungstenite::connect_async(events_request(address, &session))
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn the_event_stream_closes_on_an_oversized_message() {
+    use futures_util::SinkExt;
+    use tokio_tungstenite::tungstenite::Message;
+    let s = setup();
+    let session = bearer_of(&s.app, "alex").await;
+    let address = serve(s.state.clone()).await;
+    let (mut socket, _) = tokio_tungstenite::connect_async(events_request(address, &session))
+        .await
+        .expect("connect");
+    // A peer that keeps writing after the server gave up may see the write itself fail.
+    let _ = socket.send(Message::Binary(vec![0u8; 1024 * 1024].into())).await;
+    let ended = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match socket.next().await {
+                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
+                Some(Ok(_)) => {}
+            }
+        }
+    })
+    .await;
+    assert!(ended.is_ok(), "the server kept a 1 MiB message from a client");
 }
 
 #[tokio::test]

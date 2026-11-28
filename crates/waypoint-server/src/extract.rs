@@ -114,7 +114,7 @@ impl FromRequestParts<Arc<AppState>> for Authed {
 
 impl Authed {
     /// A personal access token is what an agent holds: it opens /mcp, where nothing is deleted and the
-    /// configuration is read only. The rpc door and the tokens themselves need a signed-in session.
+    /// configuration is read only. The rpc door, the event stream and the tokens need a signed-in session.
     pub(crate) fn require_session(&self) -> ApiResult<()> {
         if matches!(self.credential, Credential::Token { .. }) {
             return Err(ApiError::new(

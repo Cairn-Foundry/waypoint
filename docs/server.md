@@ -99,11 +99,12 @@ line; the session stays in the shell and the page never sees it.
 `waypoint mcp --profile <name>` serves it to an agent. A profile added with `waypoint profile add`
 holds a personal access token, which the application cannot use: add it from the application.
 
-A personal access token opens `/mcp` only: the rest of the API (`/api/rpc`, the tokens themselves)
-needs a signed-in session, so a leaked agent token can neither delete nor change the configuration.
-Every member works on every project, milestone and ticket. Only an administrator (`--admin`)
-changes what all of them share: the statuses, types and custom fields, the settings, the names of
-the actors, and the emptying of the trash (the `Admin` lines of `crates/waypoint-core/src/rpc.rs`).
+A personal access token opens `/mcp` only: the rest of the API (`/api/rpc`, the event stream, the
+tokens themselves) needs a signed-in session, so a leaked agent token can neither delete nor change
+the configuration. Every member works on every project, milestone and ticket. Only an administrator
+(`--admin`) changes what all of them share: the statuses, types and custom fields, the settings, the
+names of the actors, and the emptying of the trash (the `Admin` lines of
+`crates/waypoint-core/src/rpc.rs`).
 
 The client acts as the member who owns the token: its changes show under that member in the
 activity. A client that speaks MCP over HTTP can use `https://waypoint.example.com/mcp` directly with

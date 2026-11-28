@@ -16,6 +16,9 @@ use crate::error::{ApiResult, blocking};
 use crate::extract::Authed;
 
 const EVENTS_EVERY: Duration = Duration::from_secs(1);
+/// The page never writes to the stream: anything larger than a control message closes it, rather
+/// than letting one connection buffer the 64 MiB a WebSocket message may otherwise hold.
+const MAX_INCOMING: usize = 4 * 1024;
 
 #[derive(Deserialize)]
 pub(crate) struct EventsQuery {
@@ -28,6 +31,7 @@ pub(crate) async fn events(
     Query(query): Query<EventsQuery>,
     upgrade: WebSocketUpgrade,
 ) -> ApiResult<Response> {
+    authed.require_session()?;
     let ws = state.ws.clone();
     let after = match query.after {
         Some(after) => after,
@@ -35,6 +39,8 @@ pub(crate) async fn events(
     };
     Ok(upgrade
         .protocols(["waypoint"])
+        .max_message_size(MAX_INCOMING)
+        .max_frame_size(MAX_INCOMING)
         .on_upgrade(move |socket| stream_events(state, authed, socket, after)))
 }
 
