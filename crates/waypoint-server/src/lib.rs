@@ -6,11 +6,14 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
+use axum::http::StatusCode;
 use axum::routing::{any, delete, get, post};
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::timeout::TimeoutLayer;
 use waypoint_core::Workspace;
 
 pub mod auth;
@@ -28,6 +31,10 @@ use routes::{doors, events, session, tokens, web};
 pub const SESSION_COOKIE: &str = "waypoint_session";
 pub const CSRF_HEADER: &str = "x-waypoint-request";
 const BODY_LIMIT: usize = 2 * 1024 * 1024;
+/// A request, its body included, is answered within this time: a client that sends its body a byte
+/// at a time, which the TLS proxy streams through, does not hold a connection for ever. The event
+/// stream is not bound by it: its upgrade answers at once.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct Config {
     /// The `vite build` output of the front; `None` serves a page that says how to build it.
@@ -89,6 +96,10 @@ pub fn router(state: Arc<AppState>) -> Router {
     };
     api.merge(front)
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            REQUEST_TIMEOUT,
+        ))
         .layer(axum::middleware::from_fn(web::security_headers))
         .with_state(state)
 }

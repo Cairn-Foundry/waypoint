@@ -420,6 +420,17 @@ async fn an_mcp_batch_is_bounded_and_flat() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_body_that_never_ends_times_out() {
+    let s = setup();
+    let never = futures_util::stream::pending::<Result<axum::body::Bytes, std::io::Error>>();
+    let request = post("/api/auth/login").body(Body::from_stream(never)).expect("request");
+    let answer = tokio::time::timeout(Duration::from_secs(120), send(&s.app, request))
+        .await
+        .expect("the server answered a stalled body");
+    assert_eq!(answer.status, StatusCode::REQUEST_TIMEOUT);
+}
+
 #[tokio::test]
 async fn two_members_claiming_at_once_only_one_wins() {
     let s = setup();
