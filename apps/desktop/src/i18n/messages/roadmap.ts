@@ -1,10 +1,82 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The texts of the roadmap area, in both languages.
+// The texts of the roadmap, in both languages.
 
-const en = {};
+const en = {
+  title: 'Roadmap',
+  subtitle: 'The milestones of every project - {{from}} to {{to}}',
+  zoom: 'Zoom',
+  zoomWeek: 'Week',
+  zoomMonth: 'Month',
+  zoomQuarter: 'Quarter',
+  timeline: 'Milestone timeline',
+  project: 'Project',
+  unplanned: 'Unplanned',
+  unplannedHint: 'Drag a milestone onto the timeline to give it dates.',
+  unplannedEmpty: 'Every milestone has dates.',
+  emptyTitle: 'No milestone yet',
+  emptyBody: 'Create milestones in a project, or ask your agent to break a project down with breakdown_project.',
+  noPlannedTitle: 'No planned milestone',
+  noPlannedBody: 'Drag a milestone from "Unplanned" onto the timeline to give it dates.',
+  barLabel: '{{name}}, {{project}}, from {{start}} to {{end}}, {{done}} of {{total}} tickets done',
+  barHelp: 'Arrows move it, Shift and arrows change its end, Enter opens it.',
+  late: 'late',
+  done: 'done',
+  weekShort: 'W{{n}}',
+  quarterShort: 'Q{{n}} {{year}}',
+  detail: {
+    goal: 'Goal',
+    noGoal: 'No goal written yet.',
+    dates: 'Dates',
+    start: 'Start',
+    target: 'Target',
+    progress: 'Progress',
+    progressValue: '{{done}} of {{total}} tickets done',
+    tickets: 'Tickets',
+    noTickets: 'This milestone has no ticket yet.',
+    clearDates: 'Remove the dates',
+    state: 'State',
+    states: { planned: 'Planned', active: 'Active', done: 'Done', cancelled: 'Cancelled' },
+  },
+};
 
-const fr: typeof en = {};
+const fr: typeof en = {
+  title: 'Roadmap',
+  subtitle: 'Les lots de tous les projets - {{from}} à {{to}}',
+  zoom: 'Zoom',
+  zoomWeek: 'Semaine',
+  zoomMonth: 'Mois',
+  zoomQuarter: 'Trimestre',
+  timeline: 'Frise des lots',
+  project: 'Projet',
+  unplanned: 'Non planifiés',
+  unplannedHint: 'Glisse un lot sur la frise pour lui donner des dates.',
+  unplannedEmpty: 'Tous les lots ont des dates.',
+  emptyTitle: "Aucun lot pour l'instant",
+  emptyBody: 'Crée des lots dans un projet, ou demande à ton agent de découper un projet avec breakdown_project.',
+  noPlannedTitle: 'Aucun lot planifié',
+  noPlannedBody: 'Glisse un lot depuis « Non planifiés » sur la frise pour lui donner des dates.',
+  barLabel: '{{name}}, {{project}}, du {{start}} au {{end}}, {{done}} tickets terminés sur {{total}}',
+  barHelp: 'Les flèches le déplacent, Maj et flèches changent sa fin, Entrée l\'ouvre.',
+  late: 'en retard',
+  done: 'terminé',
+  weekShort: 'S{{n}}',
+  quarterShort: 'T{{n}} {{year}}',
+  detail: {
+    goal: 'Objectif',
+    noGoal: "Pas encore d'objectif écrit.",
+    dates: 'Dates',
+    start: 'Début',
+    target: 'Échéance',
+    progress: 'Progression',
+    progressValue: '{{done}} tickets terminés sur {{total}}',
+    tickets: 'Tickets',
+    noTickets: "Ce lot n'a pas encore de ticket.",
+    clearDates: 'Retirer les dates',
+    state: 'État',
+    states: { planned: 'Planifié', active: 'Actif', done: 'Terminé', cancelled: 'Abandonné' },
+  },
+};
 
 export default { en, fr };
