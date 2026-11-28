@@ -239,4 +239,11 @@ WHERE actor.kind = 'human';
 UPDATE setting SET value = json_remove(value, '$.theme', '$.language')
 WHERE key = 'settings' AND json_valid(value);
 "#,
+    // 3: the first default capture shortcut collides with a shortcut of macOS. A workspace that still
+    // holds it moves to the new default; a shortcut the person chose stays.
+    r#"
+UPDATE setting SET value = json_set(value, '$.capture_shortcut', 'CommandOrControl+Shift+Up')
+WHERE key = 'settings' AND json_valid(value)
+  AND json_extract(value, '$.capture_shortcut') = 'CommandOrControl+Shift+Space';
+"#,
 ];

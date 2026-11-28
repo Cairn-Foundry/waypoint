@@ -186,3 +186,36 @@ fn an_old_configuration_file_with_a_theme_still_imports() {
     assert_eq!(ws.configuration().expect("configuration").settings.stale_ticket_days, 3);
     assert_eq!(ws.my_preferences(&sam).expect("sam"), prefs("system", "en"));
 }
+
+#[test]
+fn the_old_default_capture_shortcut_moves_to_the_new_one_and_a_chosen_one_stays() {
+    let dir = tempfile::tempdir().expect("dir");
+    let shortcut_after = |name: &str, shortcut: &str| {
+        let path = dir.path().join(name);
+        first_schema_file(
+            &path,
+            Some(json!({
+                "dor": { "description": true, "acceptance_criterion": true, "repository": true, "milestone": false },
+                "stale_ticket_days": 4,
+                "stale_project_days": 14,
+                "capture_shortcut": shortcut,
+            })),
+        );
+        let ws = Workspace::new(Arc::new(SqliteStore::open(&path).expect("migrated")));
+        let settings = ws.configuration().expect("configuration").settings;
+        assert_eq!(settings.stale_ticket_days, 4, "the other settings survive");
+        settings.capture_shortcut
+    };
+    assert_eq!(
+        shortcut_after("old.db", "CommandOrControl+Shift+Space"),
+        "CommandOrControl+Shift+Up"
+    );
+    assert_eq!(shortcut_after("chosen.db", "Alt+Shift+Space"), "Alt+Shift+Space");
+
+    let ws = Workspace::new(Arc::new(SqliteStore::in_memory().expect("store")));
+    ws.initialize("en", "Sam Example").expect("init");
+    assert_eq!(
+        ws.configuration().expect("configuration").settings.capture_shortcut,
+        "CommandOrControl+Shift+Up"
+    );
+}

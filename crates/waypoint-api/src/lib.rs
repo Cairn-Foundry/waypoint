@@ -1014,7 +1014,7 @@ impl Default for Settings {
             dor: DorSettings::default(),
             stale_ticket_days: 7,
             stale_project_days: 14,
-            capture_shortcut: "CommandOrControl+Shift+Space".into(),
+            capture_shortcut: "CommandOrControl+Shift+Up".into(),
         }
     }
 }
