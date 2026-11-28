@@ -1,11 +1,11 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The frame of the application: navigation, the active view, the ticket panel on the right, and the
-// global keyboard shortcuts (palette, new ticket, the G sequences, Escape).
+// The frame of the application: navigation, the active view, the ticket panel on the right, the
+// palette and the new ticket form its global shortcuts open.
 
-import { Outlet, useLocation, useNavigate } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Outlet } from '@tanstack/react-router';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CommandPalette } from '@/components/palette/CommandPalette';
@@ -13,24 +13,17 @@ import { NewTicketDialog } from '@/components/NewTicketDialog';
 import { Sidebar } from '@/components/sidebar/Sidebar';
 import { StatusGateProvider } from '@/components/StatusGate';
 import { TicketPanel } from '@/components/TicketPanel';
-import { useWindowKeydown } from '@/lib/hooks';
-import { isTyping } from '@/lib/keyboard';
-import { useActivitySync, useProjects } from '@/lib/queries';
+import { useGlobalShortcuts } from '@/components/use-global-shortcuts';
+import { useActivitySync } from '@/lib/queries';
 import { isDesktop, shell } from '@/lib/shell';
 import { UiContext, useOpenTicket, type NewTicketDefaults, type Ui } from '@/lib/ui';
 
 export function Layout() {
   useActivitySync();
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const location = useLocation();
   const { openKey, open } = useOpenTicket();
-  const { data: projects } = useProjects();
   const [isPaletteOpen, setPaletteOpen] = useState(false);
   const [newTicket, setNewTicket] = useState<NewTicketDefaults | null>(null);
-  const pendingG = useRef<number | null>(null);
-
-  const currentProject = location.pathname.match(/^\/projects\/([A-Z]+)\//)?.[1];
 
   const ui = useMemo<Ui>(
     () => ({
@@ -47,39 +40,9 @@ export function Layout() {
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
-  useWindowKeydown((event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault();
-      setPaletteOpen((isOpen) => !isOpen);
-      return;
-    }
-    if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (pendingG.current !== null) {
-      window.clearTimeout(pendingG.current);
-      pendingG.current = null;
-      const key = event.key.toLowerCase();
-      if (key === 'i') void navigate({ to: '/inbox' });
-      else if (key === 'o') void navigate({ to: '/' });
-      else if (key === 'r') void navigate({ to: '/roadmap' });
-      else if (key === 'p') {
-        const first = currentProject ?? projects?.[0]?.key;
-        if (first) void navigate({ to: '/projects/$key/$tab', params: { key: first, tab: 'board' } });
-      }
-      event.preventDefault();
-      return;
-    }
-    if (event.key === 'g') {
-      pendingG.current = window.setTimeout(() => (pendingG.current = null), 1200);
-      return;
-    }
-    if (event.key === 'c' && !document.querySelector('[role="dialog"]')) {
-      event.preventDefault();
-      setNewTicket(currentProject ? { project: currentProject } : {});
-      return;
-    }
-    if (event.key === 'Escape' && openKey && !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) {
-      open(null);
-    }
+  useGlobalShortcuts({
+    togglePalette: () => setPaletteOpen((isOpen) => !isOpen),
+    newTicket: (defaults) => setNewTicket(defaults),
   });
 
   return (
