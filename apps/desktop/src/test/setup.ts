@@ -2,3 +2,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import '@/i18n';
+
+import { cleanup } from '@testing-library/react';
+import { afterEach } from 'vitest';
+
+// Vitest runs without globals, so Testing Library cannot clean up by itself.
+afterEach(cleanup);
+
+// jsdom lacks what cmdk and Radix measure with.
+class NoResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+globalThis.ResizeObserver ??= NoResizeObserver as unknown as typeof ResizeObserver;
+Element.prototype.scrollIntoView ??= function scrollIntoView() {};
