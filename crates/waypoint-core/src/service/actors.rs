@@ -35,7 +35,10 @@ impl Workspace {
         self.write(|tx| {
             let actors = tx.actors()?;
             // A client named like the local human never borrows its rights: it gets its own agent actor.
-            if actors.iter().any(|actor| actor.handle == handle && actor.kind == ActorKind::Human) {
+            if actors
+                .iter()
+                .any(|actor| actor.handle == handle && actor.kind == ActorKind::Human)
+            {
                 handle = format!("{handle}-agent");
             }
             if let Some(actor) = actors.iter().find(|actor| actor.handle == handle) {

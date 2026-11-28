@@ -80,7 +80,10 @@ fn install_cli() -> Result<String, ErrorBody> {
     #[cfg(unix)]
     {
         let home = std::env::var_os("HOME").map(PathBuf::from);
-        let candidates = [Some(PathBuf::from("/usr/local/bin")), home.map(|h| h.join(".local/bin"))];
+        let candidates = [
+            Some(PathBuf::from("/usr/local/bin")),
+            home.map(|h| h.join(".local/bin")),
+        ];
         for dir in candidates.into_iter().flatten() {
             if std::fs::create_dir_all(&dir).is_err() {
                 continue;
@@ -88,7 +91,11 @@ fn install_cli() -> Result<String, ErrorBody> {
             let link = dir.join("waypoint");
             if link.symlink_metadata().is_ok() {
                 // Only a link we would have written is replaced; a real file there is someone else's.
-                if !link.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+                if !link
+                    .symlink_metadata()
+                    .map(|m| m.file_type().is_symlink())
+                    .unwrap_or(false)
+                {
                     continue;
                 }
                 if std::fs::remove_file(&link).is_err() {
@@ -99,7 +106,9 @@ fn install_cli() -> Result<String, ErrorBody> {
                 return Ok(link.to_string_lossy().into_owned());
             }
         }
-        Err(internal(format!("no writable folder of the PATH: link {source} yourself")))
+        Err(internal(format!(
+            "no writable folder of the PATH: link {source} yourself"
+        )))
     }
     #[cfg(not(unix))]
     {
@@ -193,7 +202,10 @@ fn sync_now(app: AppHandle, state: State<'_, Arc<AppState>>) {
 
 #[tauri::command]
 fn show_capture(app: AppHandle) {
-    let is_visible = app.get_webview_window(CAPTURE_LABEL).and_then(|w| w.is_visible().ok()).unwrap_or(false);
+    let is_visible = app
+        .get_webview_window(CAPTURE_LABEL)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
     if !is_visible {
         toggle_capture(&app);
     }
