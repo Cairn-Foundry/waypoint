@@ -10,12 +10,15 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Logo } from '@/components/Logo';
+import { useAppearance } from '@/components/Preferences';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 export function LoginView({ http, onSignedIn }: { http: HttpOptions; onSignedIn: () => void }) {
   const { t } = useTranslation();
+  // Nobody is signed in yet: the page follows the system, and forgets the choice of whoever signed out.
+  useAppearance('system', 'system');
   const [handle, setHandle] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
