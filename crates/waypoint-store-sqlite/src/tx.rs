@@ -455,6 +455,18 @@ impl Tx for SqliteTx<'_> {
         Ok(())
     }
 
+    fn is_key_aliased(&self, project_key: &str) -> Result<bool> {
+        // Project keys are capital letters only, so they carry no LIKE wildcard.
+        let pattern = format!("{project_key}-%");
+        self.conn
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM ticket_key_alias WHERE key LIKE ?1)",
+                [pattern],
+                |row| row.get(0),
+            )
+            .map_err(storage)
+    }
+
     fn insert_ticket(&mut self, t: &TicketRow) -> Result<()> {
         self.run(
             "INSERT INTO ticket (id, project_id, number, title, description, type_id, status_id, priority, milestone_id, repository_id,

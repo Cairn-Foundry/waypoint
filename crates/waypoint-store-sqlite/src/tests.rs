@@ -809,3 +809,245 @@ fn a_client_named_like_the_human_stays_an_agent() {
     assert_ne!(impostor.actor_id, me.actor_id);
     assert!(!impostor.is_human());
 }
+
+#[test]
+fn a_former_project_key_is_never_reused() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("Kept")]).expect("ticket");
+    let rename = |key: &str| ProjectPatch {
+        key: Some(key.into()),
+        ..serde_json::from_value(json!({})).expect("patch")
+    };
+    ws.update_project(&me, "DEMO", rename("SAMPLE")).expect("rename");
+    let taken = ws.create_project(
+        &me,
+        NewProject {
+            key: "DEMO".into(),
+            name: "Other".into(),
+            description: None,
+            color: None,
+            icon: None,
+            repositories: None,
+        },
+    );
+    assert_eq!(code(taken.expect_err("former key")), ErrorCode::ValidationFailed);
+    // The project that owned the key may take it back: its old keys still lead to the same tickets.
+    ws.update_project(&me, "SAMPLE", rename("DEMO")).expect("back");
+    assert_eq!(ws.get_ticket("SAMPLE-1").expect("alias").key, "DEMO-1");
+    assert_eq!(ws.get_ticket("DEMO-1").expect("number").title, "Kept");
+}
+
+#[test]
+fn a_ticket_moved_back_and_forth_keeps_every_key() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", true);
+    project(&ws, &me, "SAMPLE", false);
+    ws.create_milestone(
+        &me,
+        NewMilestone {
+            project: "DEMO".into(),
+            name: "First".into(),
+            goal: None,
+            start_date: None,
+            target_date: None,
+        },
+    )
+    .expect("milestone");
+    let mut first = ticket("Traveller");
+    first.milestone = Some("First".into());
+    ws.create_tickets(&me, "DEMO", vec![first]).expect("ticket");
+    let to = |key: &str| TicketPatch {
+        project: Some(key.into()),
+        ..empty_patch()
+    };
+    let moved = ws.update_ticket(&me, "DEMO-1", to("SAMPLE")).expect("move");
+    assert_eq!(moved.key, "SAMPLE-1");
+    assert!(
+        moved.milestone_id.is_none(),
+        "a milestone of another project is dropped"
+    );
+    assert!(moved.repository.is_none(), "a repository of another project is dropped");
+    let back = ws.update_ticket(&me, "SAMPLE-1", to("DEMO")).expect("back");
+    assert_eq!(back.key, "DEMO-2");
+    for key in ["DEMO-1", "SAMPLE-1", "DEMO-2"] {
+        assert_eq!(ws.get_ticket(key).expect(key).id, back.id, "{key}");
+    }
+}
+
+#[test]
+fn a_ticket_blocked_by_hand_cannot_be_claimed_and_says_why() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Waiting")])
+        .expect("ticket");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    let patch = TicketPatch {
+        blocked_manual: Some(true),
+        blocked_reason: Some(Some("Waits for the vendor".into())),
+        ..empty_patch()
+    };
+    assert!(ws.update_ticket(&me, "DEMO-1", patch).expect("block").is_blocked);
+    match ws.claim_ticket(&me, "DEMO-1").expect_err("blocked") {
+        Error::Blocked(message) => assert!(message.contains("Waits for the vendor"), "{message}"),
+        other => panic!("unexpected {other:?}"),
+    }
+    let overview = ws.overview().expect("overview");
+    assert!(overview.ready.is_empty(), "a blocked ticket is not in the ready queue");
+    assert!(overview.watch.iter().any(|w| w.kind == "blocked_ticket"));
+}
+
+#[test]
+fn closed_or_deleted_dependencies_no_longer_block() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let mut a = ready_ticket("Depends on two");
+    a.depends_on = Some(vec!["#2".into(), "#3".into()]);
+    ws.create_tickets(&me, "DEMO", vec![a, ticket("Dropped"), ticket("Deleted")])
+        .expect("tickets");
+    assert!(ws.get_ticket("DEMO-1").expect("t").is_blocked);
+    ws.set_status(&me, "DEMO-2", "Cancelled", false, Some("Not needed"))
+        .expect("cancel");
+    assert!(ws.get_ticket("DEMO-1").expect("t").is_blocked);
+    ws.delete_ticket(&me, "DEMO-3").expect("delete");
+    assert!(!ws.get_ticket("DEMO-1").expect("t").is_blocked);
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    ws.claim_ticket(&me, "DEMO-1").expect("claimable");
+}
+
+#[test]
+fn completion_and_start_times_keep_their_first_value() {
+    let (ws, me, now) = timed();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Timed")])
+        .expect("ticket");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    let started = ws.claim_ticket(&me, "DEMO-1").expect("claim").started_at;
+    *now.lock().expect("clock") += Duration::days(1);
+    let done = ws
+        .set_status(&me, "DEMO-1", "Done", false, None)
+        .expect("done")
+        .completed_at;
+    *now.lock().expect("clock") += Duration::days(1);
+    let cancelled = ws
+        .set_status(&me, "DEMO-1", "Cancelled", false, Some("Reverted"))
+        .expect("cancel");
+    assert_eq!(
+        cancelled.completed_at, done,
+        "closed to closed keeps the first completion"
+    );
+    let reopened = ws
+        .set_status(&me, "DEMO-1", "In progress", false, None)
+        .expect("reopen");
+    assert_eq!(reopened.started_at, started);
+    assert!(reopened.completed_at.is_none());
+}
+
+#[test]
+fn configuration_limits_hold_and_archived_entries_do_not_count() {
+    let (ws, me) = workspace();
+    for n in 0..7 {
+        ws.create_ticket_type(
+            &me,
+            waypoint_api::NewTicketType {
+                name: format!("Kind {n}"),
+                icon: None,
+                color: None,
+                template: None,
+            },
+        )
+        .expect("type");
+    }
+    assert!(
+        ws.create_ticket_type(
+            &me,
+            waypoint_api::NewTicketType {
+                name: "Eleventh".into(),
+                icon: None,
+                color: None,
+                template: None
+            }
+        )
+        .is_err()
+    );
+    let field = |n: usize, on_card: bool| NewCustomField {
+        key: format!("field_{n}"),
+        name: format!("Field {n}"),
+        field_type: FieldType::Text,
+        options: None,
+        type_ids: None,
+        required_for_ready: None,
+        show_on_card: Some(on_card),
+    };
+    let mut ids = Vec::new();
+    for n in 0..20 {
+        ids.push(ws.create_custom_field(&me, field(n, n < 4)).expect("field").id);
+    }
+    assert!(
+        ws.create_custom_field(&me, field(20, false)).is_err(),
+        "21 active fields"
+    );
+    assert!(ws.create_custom_field(&me, field(21, true)).is_err());
+    let archive = serde_json::from_value(json!({ "archived": true })).expect("patch");
+    ws.update_custom_field(&me, &ids[0], archive).expect("archive");
+    ws.create_custom_field(&me, field(22, true))
+        .expect("room for one, on the card too");
+    let restore = serde_json::from_value(json!({ "archived": false })).expect("patch");
+    assert!(
+        ws.update_custom_field(&me, &ids[0], restore).is_err(),
+        "back to 21 active"
+    );
+}
+
+#[test]
+fn an_archived_required_field_no_longer_blocks_the_dor() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let field = ws
+        .create_custom_field(
+            &me,
+            NewCustomField {
+                key: "audience".into(),
+                name: "Audience".into(),
+                field_type: FieldType::Text,
+                options: None,
+                type_ids: None,
+                required_for_ready: Some(true),
+                show_on_card: None,
+            },
+        )
+        .expect("field");
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("For whom")])
+        .expect("ticket");
+    assert_eq!(
+        code(
+            ws.set_status(&me, "DEMO-1", "Ready", false, None)
+                .expect_err("required")
+        ),
+        ErrorCode::DorNotMet
+    );
+    ws.update_custom_field(
+        &me,
+        &field.id,
+        serde_json::from_value(json!({ "archived": true })).expect("patch"),
+    )
+    .expect("archive");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None)
+        .expect("ready once archived");
+}
+
+#[test]
+fn a_damaged_backup_is_refused_and_leaves_the_workspace_alone() {
+    let dir = tempfile::tempdir().expect("dir");
+    let target = dir.path().join("waypoint.db");
+    {
+        let ws = Workspace::new(Arc::new(SqliteStore::open(&target).expect("store")));
+        ws.initialize("en", "Sam Example").expect("init");
+    }
+    let before = std::fs::read(&target).expect("read");
+    let broken = dir.path().join("waypoint-2026-11-01.db");
+    std::fs::write(&broken, b"not a database at all").expect("write");
+    assert!(crate::backup::restore(&broken, &target).is_err());
+    assert!(crate::backup::restore(&dir.path().join("missing.db"), &target).is_err());
+    assert_eq!(std::fs::read(&target).expect("read"), before);
+}

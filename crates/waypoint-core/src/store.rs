@@ -179,6 +179,8 @@ pub trait Tx {
     fn ticket_by_alias(&self, key: &str) -> Result<Option<TicketRow>>;
     fn aliases(&self, ticket_id: &str) -> Result<Vec<String>>;
     fn insert_alias(&mut self, key: &str, ticket_id: &str) -> Result<()>;
+    /// True when an old ticket key under this project key still resolves (`KEY-n` aliases).
+    fn is_key_aliased(&self, project_key: &str) -> Result<bool>;
     fn insert_ticket(&mut self, ticket: &TicketRow) -> Result<()>;
     fn update_ticket(&mut self, ticket: &TicketRow) -> Result<()>;
     /// Moves a ready, unblocked ticket to `status_id` in one conditional statement; false if it no longer qualifies.

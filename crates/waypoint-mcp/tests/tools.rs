@@ -85,6 +85,21 @@ fn negotiates_the_protocol_and_lists_tools_and_prompts() {
         .iter()
         .map(|t| t["name"].as_str().expect("name"))
         .collect();
+    // Only a person deletes or reshapes the configuration, from the application.
+    for name in &names {
+        for word in [
+            "delete",
+            "remove",
+            "trash",
+            "purge",
+            "empty",
+            "archive",
+            "status_create",
+            "field",
+        ] {
+            assert!(!name.contains(word), "the MCP must not expose `{name}`");
+        }
+    }
     assert_eq!(
         names,
         [
