@@ -4,13 +4,31 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
   - package-ecosystem: cargo
     directory: /crates
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      cargo:
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /front
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      npm:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint supports TypeScript below 6.1 only; remove once it accepts 7.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+  # The base images of the server image (Node, Rust, Debian).
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
