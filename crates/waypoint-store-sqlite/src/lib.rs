@@ -78,11 +78,18 @@ impl SqliteStore {
             std::fs::create_dir_all(parent)
                 .map_err(|e| Error::Storage(format!("cannot create {}: {e}", parent.display())))?;
         }
+        // SQLite gives the WAL and SHM files the mode of the database: a file private from its first
+        // byte keeps every page written later private too, the first session included.
+        create_private(path)?;
         let mut writer = Connection::open(path).map_err(storage)?;
         writer.execute_batch("PRAGMA journal_mode = WAL;").map_err(storage)?;
         configure(&writer)?;
         migrate(&mut writer)?;
-        restrict_permissions(path);
+        for file in [path.to_owned(), side_file(path, "-wal"), side_file(path, "-shm")] {
+            if file.exists() {
+                restrict_permissions(&file);
+            }
+        }
         let open_reader = || -> Result<Connection> {
             let connection = Connection::open_with_flags(
                 path,
@@ -128,6 +135,8 @@ impl SqliteStore {
             .writer
             .lock()
             .map_err(|_| Error::Storage("poisoned connection".into()))?;
+        // VACUUM INTO accepts an empty file: created private, the copy is never readable by others.
+        create_private(target)?;
         connection
             .execute("VACUUM INTO ?1", [target.to_string_lossy()])
             .map_err(storage)?;
@@ -157,6 +166,29 @@ impl SqliteStore {
         connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .map_err(storage)
+    }
+}
+
+/// `waypoint.db-wal` beside `waypoint.db`.
+pub(crate) fn side_file(database: &Path, suffix: &str) -> PathBuf {
+    let mut name = database.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// Creates `path` empty and readable by its owner only, unless it exists already.
+fn create_private(path: &Path) -> Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    match options.open(path) {
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(Error::Storage(format!("cannot create {}: {error}", path.display()))),
     }
 }
 

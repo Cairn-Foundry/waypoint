@@ -50,3 +50,26 @@ fn a_damaged_backup_is_refused_and_leaves_the_workspace_alone() {
     assert!(crate::backup::restore(&dir.path().join("missing.db"), &target).is_err());
     assert_eq!(std::fs::read(&target).expect("read"), before);
 }
+
+/// Everything the first session writes sits in the WAL until a checkpoint: the WAL, the SHM and the
+/// backups are as private as the workspace itself, from the first launch on.
+#[cfg(unix)]
+#[test]
+fn the_workspace_its_wal_and_its_backups_are_private_from_the_first_session() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &std::path::Path| std::fs::metadata(path).expect("meta").permissions().mode() & 0o777;
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    let store = Arc::new(SqliteStore::open(&path).expect("store"));
+    let ws = Workspace::new(store.clone());
+    ws.initialize("en", "Sam Example").expect("init");
+    for file in [
+        path.clone(),
+        crate::side_file(&path, "-wal"),
+        crate::side_file(&path, "-shm"),
+    ] {
+        assert_eq!(mode(&file), 0o600, "{}", file.display());
+    }
+    let backup = crate::backup::create(&store, &crate::backup::backup_dir(&path), "2026-11-28").expect("backup");
+    assert_eq!(mode(std::path::Path::new(&backup.path)), 0o600);
+}
