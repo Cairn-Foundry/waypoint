@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
-import { errorMessage } from '@/lib/queries';
+import { showError } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 import { shell } from '@/lib/shell';
 
@@ -28,7 +28,7 @@ export function DataSection() {
     try {
       await work();
     } catch (error) {
-      toast.error(errorMessage(error));
+      showError(error);
     }
   };
 

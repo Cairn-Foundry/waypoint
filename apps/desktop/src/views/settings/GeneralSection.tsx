@@ -11,7 +11,8 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { errorMessage, useAction, useCurrentActor } from '@/lib/queries';
+import { showError } from '@/lib/errors';
+import { useAction, useCurrentActor } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { isDesktop, shell } from '@/lib/shell';
 
@@ -39,7 +40,7 @@ export function GeneralSection({ config }: { config: Configuration }) {
       await save.run({ capture_shortcut: accelerator });
       toast.success(t('settings.general.captureSaved'));
     } catch (error) {
-      toast.error(errorMessage(error));
+      showError(error);
     }
   };
 

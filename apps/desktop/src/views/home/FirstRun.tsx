@@ -14,7 +14,7 @@ import { Kbd } from '@/components/bits';
 import { Logo } from '@/components/Logo';
 import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { Button } from '@/components/ui/button';
-import { errorMessage } from '@/lib/queries';
+import { showError } from '@/lib/errors';
 import { isDesktop, shell } from '@/lib/shell';
 import { useCaptureShortcut } from '@/views/inbox/CaptureDialog';
 
@@ -72,7 +72,7 @@ export function FirstRun() {
       void queryClient.invalidateQueries();
       toast.success(t('home.firstRun.imported'));
     } catch (error) {
-      toast.error(errorMessage(error));
+      showError(error);
     }
   };
 

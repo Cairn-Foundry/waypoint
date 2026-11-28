@@ -5,7 +5,6 @@
 // the page on the other client; the password goes to the shell once and the session stays there.
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { isErrorBody } from '@waypoint/client';
 import { Check, ChevronsUpDown, Laptop, Server } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { errorMessage } from '@/lib/queries';
+import { showError } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 import { profiles, switchProfile } from '@/lib/shell';
 
@@ -30,10 +29,6 @@ const profilesKey = ['profiles'] as const;
 
 function useProfiles() {
   return useQuery({ queryKey: profilesKey, queryFn: () => profiles.list() });
-}
-
-function failure(error: unknown) {
-  return isErrorBody(error) ? error.message : errorMessage(error);
 }
 
 export function ProfileSwitcher({ className }: { className?: string }) {
@@ -111,7 +106,7 @@ function ProfilesDialog({
       setPassword('');
       void queryClient.invalidateQueries({ queryKey: profilesKey });
     } catch (error) {
-      toast.error(failure(error));
+      showError(error);
     } finally {
       setAdding(false);
     }
@@ -124,7 +119,7 @@ function ProfilesDialog({
       if (profile === current) switchProfile(null);
       else void queryClient.invalidateQueries({ queryKey: profilesKey });
     } catch (error) {
-      toast.error(failure(error));
+      showError(error);
     }
   };
 

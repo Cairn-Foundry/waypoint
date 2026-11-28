@@ -1,0 +1,18 @@
+// Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// How a refused call reaches the person: the core and the shell already word their errors for them.
+
+import { isErrorBody } from '@waypoint/client';
+import { toast } from 'sonner';
+
+/** The message of a refusal: a WaypointError, a body rejected by a shell command, or anything thrown. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error || isErrorBody(error)) return error.message;
+  return String(error);
+}
+
+/** The toast every failed action shows. */
+export function showError(error: unknown) {
+  toast.error(errorMessage(error));
+}

@@ -10,11 +10,11 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
-import { WaypointError, type ActivityEvent, type TicketFilter, type WaypointClient } from '@waypoint/client';
+import type { ActivityEvent, TicketFilter, WaypointClient } from '@waypoint/client';
 import { useEffect } from 'react';
-import { toast } from 'sonner';
 
 import { useClient } from '@/lib/client';
+import { showError } from '@/lib/errors';
 
 export const keys = {
   overview: ['overview'] as const,
@@ -138,12 +138,6 @@ export function useActivitySync() {
   useEffect(() => client.subscribe((events) => invalidateFor(queryClient, events)), [client, queryClient]);
 }
 
-/** The message a refused call shows: the core already words it for a person. */
-export function errorMessage(error: unknown): string {
-  if (error instanceof WaypointError) return error.message;
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * A write of the core. On success every read is refreshed (the activity stream would do it a second
  * later; this keeps the screen instant). On failure a toast says why, unless `onError` handles it.
@@ -162,7 +156,7 @@ export function useAction<TArgs extends unknown[], TResult>(
     },
     onError: (error) => {
       if (options.onError?.(error) === true) return;
-      toast.error(errorMessage(error));
+      showError(error);
     },
   });
   return {

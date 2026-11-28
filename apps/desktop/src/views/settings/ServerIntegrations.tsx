@@ -23,7 +23,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { errorMessage } from '@/lib/queries';
+import { showError } from '@/lib/errors';
 
 import { CopyButton, useRelativeTime } from './parts';
 
@@ -63,7 +63,7 @@ export function ServerIntegrations({ http }: { http: HttpOptions }) {
       setName('');
       void queryClient.invalidateQueries({ queryKey: tokensKey });
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: showError,
   });
   const revoke = useMutation({
     mutationFn: (id: string) => revokeToken(http, id),
@@ -71,7 +71,7 @@ export function ServerIntegrations({ http }: { http: HttpOptions }) {
       toast.success(t('settings.integrations.server.revoked'));
       void queryClient.invalidateQueries({ queryKey: tokensKey });
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: showError,
   });
 
   return (

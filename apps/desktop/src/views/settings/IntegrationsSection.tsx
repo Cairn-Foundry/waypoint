@@ -3,7 +3,6 @@
 
 // How to plug an agent: the MCP command for Claude Code, the JSON for other clients, the clients seen.
 
-import { isErrorBody } from '@waypoint/client';
 import { Bot } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +19,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { errorMessage, useActorActivity } from '@/lib/queries';
+import { showError } from '@/lib/errors';
+import { useActorActivity } from '@/lib/queries';
 import { useSession } from '@/lib/session';
 import { shell } from '@/lib/shell';
 
@@ -43,7 +43,7 @@ export function IntegrationsSection() {
       const path = await shell.installCli();
       toast.success(t('settings.integrations.installed', { path }));
     } catch (error) {
-      toast.error(isErrorBody(error) ? error.message : errorMessage(error));
+      showError(error);
     }
   };
   const agents = (activity ?? []).filter((entry) => entry.actor.kind === 'agent');

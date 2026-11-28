@@ -9,7 +9,6 @@ import { WaypointError, type DorRule, type MoveTicket } from '@waypoint/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
 
 import {
   AlertDialog,
@@ -24,7 +23,8 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { statusOf } from '@/lib/config';
 import { useClient } from '@/lib/client';
-import { errorMessage, useConfiguration } from '@/lib/queries';
+import { showError } from '@/lib/errors';
+import { useConfiguration } from '@/lib/queries';
 
 export interface StatusRequest {
   key: string;
@@ -84,7 +84,7 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
         if (error instanceof WaypointError && error.code === 'dor_not_met') {
           setRefused({ request, rules: error.body.rules ?? [] });
         } else {
-          toast.error(errorMessage(error));
+          showError(error);
         }
         return false;
       }
