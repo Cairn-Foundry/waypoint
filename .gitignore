@@ -5,7 +5,7 @@ coverage/
 .DS_Store
 .playwright-mcp/
 target/
-apps/desktop/src-tauri/gen/
+crates/waypoint-desktop/gen/
 .cargo/
 .pnpm-store/
 .claude/worktrees/
@@ -13,4 +13,4 @@ apps/desktop/src-tauri/gen/
 *.db
 *.db-wal
 *.db-shm
-apps/desktop/src-tauri/binaries/
+crates/waypoint-desktop/binaries/

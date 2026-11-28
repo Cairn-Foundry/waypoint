@@ -1,24 +1,24 @@
 [workspace]
 resolver = "3"
 members = [
-  "crates/waypoint-api",
-  "crates/waypoint-core",
-  "crates/waypoint-store-sqlite",
-  "crates/waypoint-export",
-  "crates/waypoint-mcp",
-  "crates/waypoint-cli",
-  "crates/waypoint-server",
-  "apps/desktop/src-tauri",
+  "waypoint-api",
+  "waypoint-core",
+  "waypoint-store-sqlite",
+  "waypoint-export",
+  "waypoint-mcp",
+  "waypoint-cli",
+  "waypoint-server",
+  "waypoint-desktop",
 ]
 # The desktop shell needs the system webview libraries: it is built on request, not by default.
 default-members = [
-  "crates/waypoint-api",
-  "crates/waypoint-core",
-  "crates/waypoint-store-sqlite",
-  "crates/waypoint-export",
-  "crates/waypoint-mcp",
-  "crates/waypoint-cli",
-  "crates/waypoint-server",
+  "waypoint-api",
+  "waypoint-core",
+  "waypoint-store-sqlite",
+  "waypoint-export",
+  "waypoint-mcp",
+  "waypoint-cli",
+  "waypoint-server",
 ]
 
 [workspace.package]
@@ -37,11 +37,11 @@ unused_must_use = "deny"
 all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
-waypoint-api = { path = "crates/waypoint-api" }
-waypoint-core = { path = "crates/waypoint-core" }
-waypoint-store-sqlite = { path = "crates/waypoint-store-sqlite" }
-waypoint-export = { path = "crates/waypoint-export" }
-waypoint-mcp = { path = "crates/waypoint-mcp" }
+waypoint-api = { path = "waypoint-api" }
+waypoint-core = { path = "waypoint-core" }
+waypoint-store-sqlite = { path = "waypoint-store-sqlite" }
+waypoint-export = { path = "waypoint-export" }
+waypoint-mcp = { path = "waypoint-mcp" }
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

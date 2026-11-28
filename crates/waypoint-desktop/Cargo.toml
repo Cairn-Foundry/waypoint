@@ -37,6 +37,6 @@ ureq.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-waypoint-server = { path = "../../../crates/waypoint-server" }
+waypoint-server = { path = "../waypoint-server" }
 tokio = { version = "1", features = ["rt-multi-thread", "net"] }
 axum = "0.8"
