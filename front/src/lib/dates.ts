@@ -12,9 +12,12 @@ export function utcMidnight(iso: string): number {
   return Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1);
 }
 
-/** A calendar day, formatted without letting the time zone of the machine shift it. */
+/** A calendar day, formatted without letting the time zone of the machine shift it; empty for anything else. */
 export function formatDay(iso: string, language: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(utcMidnight(iso));
+  const time = utcMidnight(iso);
+  // An unparsable or impossible day (2026-02-31) would throw or roll over to another one.
+  if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== iso.slice(0, 10)) return '';
+  return new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(time);
 }
 
 /** "27 Nov 2026": a moment far enough in the past to be read as a date. */
@@ -41,7 +44,8 @@ export function parseDay(iso: string): Date | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match) return undefined;
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  return Number.isNaN(date.getTime()) ? undefined : date;
+  // Date rolls an impossible day over to the next month: 2026-02-31 is no day, not March 3.
+  return dayIso(date) === iso ? date : undefined;
 }
 
 /** A local calendar day as the `YYYY-MM-DD` the core stores, the format a date input sent. */
