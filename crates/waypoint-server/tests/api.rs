@@ -317,6 +317,13 @@ async fn a_cookie_needs_the_csrf_header_and_our_origin() {
         .body(Body::empty())
         .expect("request");
     assert_eq!(send(&s.app, foreign).await.status, StatusCode::FORBIDDEN);
+    // A browser names the origin of every write: a cookie write without one is not from our page.
+    let nameless = post("/api/rpc/overview")
+        .header(header::COOKIE, &cookie)
+        .header("x-waypoint-request", "1")
+        .body(Body::empty())
+        .expect("request");
+    assert_eq!(send(&s.app, nameless).await.status, StatusCode::FORBIDDEN);
     let ours = post("/api/rpc/overview")
         .header(header::COOKIE, &cookie)
         .header("x-waypoint-request", "1")
@@ -496,6 +503,45 @@ async fn the_event_stream_carries_a_write() {
         .expect("ok");
     let events: Value = serde_json::from_str(message.to_text().expect("text")).expect("json");
     assert_eq!(events[0]["kind"], "ticket.created");
+}
+
+#[tokio::test]
+async fn the_event_stream_opens_to_a_cookie_only_from_our_origin() {
+    let s = setup();
+    let cookie = login(&s.app, "sam").await.headers[header::SET_COOKIE]
+        .to_str()
+        .expect("cookie")
+        .split(';')
+        .next()
+        .expect("pair")
+        .to_owned();
+    let address = serve(s.state.clone()).await;
+    let request = |origin: Option<String>| {
+        let mut request = tokio_tungstenite::tungstenite::client::IntoClientRequest::into_client_request(format!(
+            "ws://{address}/api/events"
+        ))
+        .expect("request");
+        request
+            .headers_mut()
+            .insert(header::COOKIE, cookie.parse().expect("header"));
+        if let Some(origin) = origin {
+            request
+                .headers_mut()
+                .insert(header::ORIGIN, origin.parse().expect("header"));
+        }
+        request
+    };
+    match tokio_tungstenite::connect_async(request(None)).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        other => panic!("a cookie without an origin opened the stream: {other:?}"),
+    }
+    assert!(
+        tokio_tungstenite::connect_async(request(Some(format!("http://{address}"))))
+            .await
+            .is_ok()
+    );
 }
 
 #[tokio::test]

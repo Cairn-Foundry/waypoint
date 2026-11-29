@@ -48,9 +48,11 @@ fn protocol_bearer(headers: &HeaderMap) -> Option<String> {
 }
 
 /// The origin of a browser request is the server itself: its public address or the host it was asked for.
-fn is_same_origin(state: &AppState, headers: &HeaderMap) -> bool {
+/// A browser names it on every write and every socket, so there a missing one is refused; a plain read
+/// of the same origin may come without it.
+fn is_same_origin(state: &AppState, headers: &HeaderMap, is_required: bool) -> bool {
     let Some(origin) = headers.get(header::ORIGIN).and_then(|o| o.to_str().ok()) else {
-        return true;
+        return !is_required;
     };
     if let Some(public) = &state.config.public_url
         && origin.trim_end_matches('/') == public.trim_end_matches('/')
@@ -85,7 +87,8 @@ impl FromRequestParts<Arc<AppState>> for Authed {
         if is_cookie {
             let is_read = parts.method == Method::GET || parts.method == Method::HEAD;
             let has_header = parts.headers.get(CSRF_HEADER).is_some_and(|v| v == "1");
-            if (!is_read && !has_header) || !is_same_origin(state, &parts.headers) {
+            let is_upgrade = parts.headers.contains_key(header::UPGRADE);
+            if (!is_read && !has_header) || !is_same_origin(state, &parts.headers, !is_read || is_upgrade) {
                 return Err(ApiError::new(ErrorCode::Forbidden, "cross-site request refused"));
             }
         }
