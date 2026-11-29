@@ -73,6 +73,7 @@ fn main() {
             capture::hide_capture,
             capture::set_capture_shortcut,
             remote::remote_rpc,
+            remote::profile_member,
             remote::list_profiles,
             remote::add_profile,
             remote::remove_profile

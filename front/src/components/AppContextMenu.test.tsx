@@ -65,7 +65,7 @@ describe('AppContextMenu', () => {
   });
 
   it('copies the link of a ticket where the workspace has a web address', async () => {
-    await renderMenu({ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com' });
+    await renderMenu({ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com', isAdmin: true });
     fireEvent.contextMenu(screen.getByText('Order queue'));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy the link' }));
     expect(clipboard.writeText).toHaveBeenCalledWith('https://waypoint.example.com/#/tickets/DEMO-12');

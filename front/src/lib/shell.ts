@@ -78,6 +78,11 @@ export const profiles = {
       throw toWaypointError(error);
     }),
   remove: (name: string) => invoke<void>('remove_profile', { name }),
+  /** The member behind a profile, as the server knows them now: an admin right can change there. */
+  member: (name: string) =>
+    invoke<{ handle: string; is_admin: boolean }>('profile_member', { profile: name }).catch((error: unknown) => {
+      throw toWaypointError(error);
+    }),
 };
 
 const PROFILE_KEY = 'waypoint.profile';

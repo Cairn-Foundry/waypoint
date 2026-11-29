@@ -8,13 +8,19 @@ import { capabilitiesOf } from '@/lib/session';
 describe('capabilitiesOf', () => {
   it('gives the files of the machine to the local workspace only', () => {
     expect(capabilitiesOf({ mode: 'desktop' })).toMatchObject({ canUseLocalWorkspace: true, canSwitchProfile: true, signOut: null });
-    expect(capabilitiesOf({ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com' })).toMatchObject({
+    expect(capabilitiesOf({ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com', isAdmin: true })).toMatchObject({
       canUseLocalWorkspace: false,
       canSwitchProfile: true,
       isConfigReadOnly: false,
       webAddress: 'https://waypoint.example.com/',
     });
     expect(capabilitiesOf({ mode: 'desktop' }).webAddress).toBeNull();
+  });
+
+  it('keeps the configuration read only for a remote member who is not an admin', () => {
+    const remote = { mode: 'remote' as const, profile: 'team', url: 'https://waypoint.example.com' };
+    expect(capabilitiesOf({ ...remote, isAdmin: false }).isConfigReadOnly).toBe(true);
+    expect(capabilitiesOf({ ...remote, isAdmin: true }).isConfigReadOnly).toBe(false);
   });
 
   it('signs a web member out and keeps the configuration for admins', () => {

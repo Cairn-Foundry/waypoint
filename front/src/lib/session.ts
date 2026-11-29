@@ -10,7 +10,7 @@ import { createContext, useContext } from 'react';
 
 export type Session =
   | { mode: 'desktop' }
-  | { mode: 'remote'; profile: string; url: string }
+  | { mode: 'remote'; profile: string; url: string; isAdmin: boolean }
   | { mode: 'web'; handle: string; isAdmin: boolean; http: HttpOptions; signOut: () => Promise<void> };
 
 export const SessionContext = createContext<Session>({ mode: 'desktop' });
@@ -36,7 +36,7 @@ export function capabilitiesOf(session: Session): Capabilities {
   return {
     canUseLocalWorkspace: session.mode === 'desktop',
     canSwitchProfile: session.mode !== 'web',
-    isConfigReadOnly: session.mode === 'web' && !session.isAdmin,
+    isConfigReadOnly: session.mode !== 'desktop' && !session.isAdmin,
     signOut: session.mode === 'web' ? session.signOut : null,
     webAddress:
       session.mode === 'web'

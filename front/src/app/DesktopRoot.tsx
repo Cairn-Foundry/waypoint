@@ -4,7 +4,7 @@
 // The start in the desktop shell: the local workspace, or a remote profile carried by the shell. A
 // profile the server no longer opens (an agent token, an ended session) asks for a sign-in instead.
 
-import { createClient } from '@waypoint/client';
+import { createClient, WaypointError } from '@waypoint/client';
 import { remoteTransport } from '@waypoint/client/tauri';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,12 +33,22 @@ async function desktopStart(onUnauthorized: (profile: ProfileInfo) => void): Pro
     const profile = (await profiles.list().catch(() => [])).find((p) => p.name === name);
     if (profile && !profile.can_open) return { step: 'sign-in', profile, reason: 'agent-only' };
     if (profile) {
+      // An unreachable server leaves the screens editable: it refuses what the member may not do.
+      const member = await profiles.member(profile.name).catch((error: WaypointError) => error);
+      if (member instanceof WaypointError && member.body.code === 'unauthorized') {
+        return { step: 'sign-in', profile, reason: 'expired' };
+      }
       const transport = remoteTransport(profile.name, { onUnauthorized: () => onUnauthorized(profile) });
       return {
         step: 'open',
         start: {
           client: createClient(transport),
-          session: { mode: 'remote', profile: profile.name, url: profile.url },
+          session: {
+            mode: 'remote',
+            profile: profile.name,
+            url: profile.url,
+            isAdmin: member instanceof WaypointError || member.is_admin,
+          },
         },
       };
     }

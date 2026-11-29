@@ -175,6 +175,23 @@ pub fn rpc(name: &str, method: &str, params: &Value) -> Result<Value, ErrorBody>
     answer(response)
 }
 
+/// The member behind a profile as the server knows them now: handle, actor and admin right, which the
+/// server keeps and may change at any time.
+pub fn me(name: &str) -> Result<Value, ErrorBody> {
+    let profile = profile(name)?;
+    let response = agent()
+        .get(format!("{}/api/auth/me", profile.url))
+        .header("Authorization", format!("Bearer {}", profile.token))
+        .call()
+        .map_err(unreachable)?;
+    answer(response)
+}
+
+#[tauri::command]
+pub async fn profile_member(profile: String) -> Result<Value, ErrorBody> {
+    blocking(move || me(&profile)).await
+}
+
 /// The rpc door of a remote profile: the shell holds the token, the page only names the profile.
 #[tauri::command]
 pub async fn remote_rpc(profile: String, method: String, params: Value) -> Result<Value, ErrorBody> {
@@ -319,6 +336,9 @@ mod tests {
         add("team", &url, "sam", "a long enough secret").expect("added");
         let me = rpc("team", "current_actor", &Value::Null).expect("current actor");
         assert_eq!(me["handle"], "sam");
+        let member = super::me("team").expect("member");
+        assert_eq!(member["handle"], "sam");
+        assert_eq!(member["is_admin"], false);
         let saved = std::fs::read_to_string(&file).expect("profiles");
         assert!(!saved.contains("a long enough secret"), "the password is never stored");
         let listed = list().expect("list");

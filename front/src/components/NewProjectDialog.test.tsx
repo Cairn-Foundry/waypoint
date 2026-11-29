@@ -103,7 +103,7 @@ describe('NewProjectDialog', () => {
   });
 
   it('keeps the text field alone away from the local workspace', async () => {
-    renderDialog({ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com' });
+    renderDialog({ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com', isAdmin: true });
     expect(await screen.findByLabelText('Local path of repository 1')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Choose the local folder/ })).toBeNull();
   });

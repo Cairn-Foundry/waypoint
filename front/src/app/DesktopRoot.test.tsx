@@ -3,6 +3,7 @@
 
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { WaypointError } from '@waypoint/client';
 import type { RemoteOptions } from '@waypoint/client/tauri';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +14,7 @@ const shell = vi.hoisted(() => ({
   appInfo: vi.fn(),
   list: vi.fn<() => Promise<ProfileInfo[]>>(),
   add: vi.fn(),
+  member: vi.fn(),
   switchProfile: vi.fn(),
   transports: [] as RemoteOptions[],
 }));
@@ -20,7 +22,7 @@ const shell = vi.hoisted(() => ({
 vi.mock('@/lib/shell', async (original) => ({
   ...(await original<typeof ShellModule>()),
   shell: { appInfo: shell.appInfo },
-  profiles: { list: shell.list, add: shell.add, remove: vi.fn() },
+  profiles: { list: shell.list, add: shell.add, remove: vi.fn(), member: shell.member },
   activeProfile: () => null,
   switchProfile: shell.switchProfile,
 }));
@@ -61,6 +63,7 @@ describe('DesktopRoot', () => {
     shell.appInfo.mockResolvedValue({ start_profile: 'team' });
     shell.list.mockResolvedValue([{ ...TEAM, can_open: true }]);
     shell.add.mockResolvedValue({ ...TEAM, can_open: true });
+    shell.member.mockResolvedValue({ handle: 'sam', is_admin: false });
     const user = userEvent.setup();
     render(<DesktopRoot />);
     expect(await screen.findByText('workspace remote')).toBeTruthy();
@@ -73,6 +76,15 @@ describe('DesktopRoot', () => {
 
     await waitFor(() => expect(shell.switchProfile).toHaveBeenCalledWith('team'));
     expect(shell.add).toHaveBeenCalledWith('team', 'https://waypoint.example.com', 'sam', 'demo-password');
+  });
+
+  it('asks to sign in when the session of the start profile has already ended', async () => {
+    shell.appInfo.mockResolvedValue({ start_profile: 'team' });
+    shell.list.mockResolvedValue([{ ...TEAM, can_open: true }]);
+    shell.member.mockRejectedValue(new WaypointError({ code: 'unauthorized', message: 'this session or token is not valid' }));
+    render(<DesktopRoot />);
+    expect(await screen.findByText('The session of this server has ended or was revoked. Sign in again to go on.')).toBeTruthy();
+    expect(shell.transports).toHaveLength(0);
   });
 
   it('goes back to the local workspace on request', async () => {
