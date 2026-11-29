@@ -104,6 +104,17 @@ impl Server {
             return Some(failure(&Value::Null, -32600, "invalid request"));
         }
         let id = message.get("id").cloned();
+        // JSON-RPC allows only these: an answer must never echo an object or an array as an id.
+        if id
+            .as_ref()
+            .is_some_and(|id| !(id.is_string() || id.is_number() || id.is_null()))
+        {
+            return Some(failure(
+                &Value::Null,
+                -32600,
+                "invalid request: an id is a string, a number or null",
+            ));
+        }
         let Some(method) = message.get("method").and_then(Value::as_str).map(str::to_owned) else {
             // A response from the client (to a request this server never sends) or garbage.
             return id.map(|id| failure(&id, -32600, "invalid request"));

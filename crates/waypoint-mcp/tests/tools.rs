@@ -499,6 +499,29 @@ fn a_line_that_is_not_utf8_runs_nothing() {
     assert_eq!(inbox.total, 0);
 }
 
+/// An id is a string, a number or null: any other is an invalid request, answered with a null id.
+#[test]
+fn a_request_with_an_object_id_is_invalid() {
+    let mut session = Session::new("demo-agent");
+    for id in [json!({ "a": 1 }), json!([1]), json!(true)] {
+        let answer = session
+            .server
+            .handle(json!({ "jsonrpc": "2.0", "id": id, "method": "ping" }))
+            .expect("answer");
+        assert_eq!(answer["error"]["code"], -32600, "{answer}");
+        assert_eq!(answer["id"], Value::Null, "{answer}");
+        assert!(answer.get("result").is_none(), "{answer}");
+    }
+    for id in [json!("a"), json!(7), json!(1.5)] {
+        let answer = session
+            .server
+            .handle(json!({ "jsonrpc": "2.0", "id": id, "method": "ping" }))
+            .expect("answer");
+        assert_eq!(answer["id"], id, "{answer}");
+        assert_eq!(answer["result"], json!({}), "{answer}");
+    }
+}
+
 #[test]
 fn an_empty_or_nested_batch_is_an_invalid_request() {
     let mut session = Session::new("demo-agent");
