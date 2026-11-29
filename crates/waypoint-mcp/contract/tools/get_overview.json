@@ -3,6 +3,7 @@
   "title": "Overview",
   "description": "Where every project stands: counts per status category, active milestone, the ready and unblocked tickets of all projects (most urgent first), the tickets in progress, and what needs attention (stagnant work, blocked tickets, late milestones). Start here to find work.",
   "readOnly": true,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false
@@ -32,12 +33,6 @@
                   "items": {
                     "type": "object",
                     "properties": {
-                      "id": {
-                        "type": "string"
-                      },
-                      "project_id": {
-                        "type": "string"
-                      },
                       "name": {
                         "type": "string"
                       },
@@ -45,6 +40,7 @@
                         "type": "string"
                       },
                       "local_path": {
+                        "description": "The checkout on this machine, when known.",
                         "type": [
                           "string",
                           "null"
@@ -55,8 +51,6 @@
                       }
                     },
                     "required": [
-                      "id",
-                      "project_id",
                       "name",
                       "remote_url",
                       "default_branch"
@@ -573,7 +567,8 @@
                 "null"
               ]
             },
-            "milestone_id": {
+            "milestone": {
+              "description": "The name of the late milestone.",
               "type": [
                 "string",
                 "null"

@@ -3,6 +3,7 @@
   "title": "Check an item",
   "description": "Checks or unchecks an acceptance criterion or a subtask, by the item id get_ticket returns.",
   "readOnly": false,
+  "destructive": true,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -83,12 +84,6 @@
           "null"
         ],
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "project_id": {
-            "type": "string"
-          },
           "name": {
             "type": "string"
           },
@@ -99,15 +94,14 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The checkout on this machine, when known."
           },
           "default_branch": {
             "type": "string"
           }
         },
         "required": [
-          "id",
-          "project_id",
           "name",
           "remote_url",
           "default_branch"
@@ -252,9 +246,6 @@
         "items": {
           "type": "object",
           "properties": {
-            "id": {
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "enum": [
@@ -271,7 +262,6 @@
             }
           },
           "required": [
-            "id",
             "kind",
             "url",
             "title"
@@ -388,6 +378,10 @@
           "null"
         ]
       },
+      "is_in_trash": {
+        "type": "boolean",
+        "description": "True when a person deleted the ticket: it waits in the trash and is no live work."
+      },
       "aliases": {
         "type": "array",
         "items": {
@@ -420,6 +414,7 @@
       "created_by",
       "created_at",
       "updated_at",
+      "is_in_trash",
       "aliases"
     ]
   }

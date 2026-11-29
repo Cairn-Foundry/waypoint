@@ -172,6 +172,94 @@ fn a_profile_signed_in_with_a_password_keeps_the_session_and_serves_mcp() {
     );
 }
 
+/// A profile the application saves while `profile add` waits for the password is kept: the command
+/// reads the file again when it saves.
+#[test]
+fn a_profile_saved_during_the_password_prompt_is_kept() {
+    let server = Server::start();
+    let mut child = server
+        .waypoint()
+        .args(["profile", "add", "team", &server.url, "--handle", "sam"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    // The command has started and waits on its standard input.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let other = json!({ "other": { "url": "https://waypoint.example.com", "token": "wpt_other" } });
+    std::fs::write(server.profiles(), other.to_string()).expect("profiles");
+    writeln!(child.stdin.take().expect("stdin"), "{PASSWORD}").expect("write");
+    let added = child.wait_with_output().expect("profile add");
+    assert!(added.status.success(), "{}", String::from_utf8_lossy(&added.stderr));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(server.profiles()).expect("read")).expect("json");
+    assert_eq!(saved["other"]["token"], "wpt_other", "{saved}");
+    assert!(
+        saved["team"]["token"].as_str().is_some_and(|t| t.starts_with("wps_")),
+        "{saved}"
+    );
+}
+
+/// The HTTP status the server gives to `secret` on a route that needs a credential.
+fn status_of(server: &Server, secret: &str) -> u16 {
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+    agent
+        .get(format!("{}/api/auth/me", server.url))
+        .header("Authorization", &format!("Bearer {secret}"))
+        .call()
+        .expect("me")
+        .status()
+        .as_u16()
+}
+
+fn session_of(server: &Server) -> String {
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(server.profiles()).expect("read")).expect("json");
+    saved["team"]["token"].as_str().expect("token").to_owned()
+}
+
+/// A session profile replaced or removed ends its session on the server, which would honour it for
+/// 30 days; a server out of reach only warns, the profile still goes.
+#[test]
+fn a_session_profile_replaced_or_removed_signs_out() {
+    let server = Server::start();
+    let add = || {
+        let added = server
+            .waypoint()
+            .args(["profile", "add", "team", &server.url, "--handle", "sam"])
+            .env("WAYPOINT_PASSWORD", PASSWORD)
+            .output()
+            .expect("profile add");
+        assert!(added.status.success(), "{}", String::from_utf8_lossy(&added.stderr));
+    };
+    add();
+    let first = session_of(&server);
+    assert_eq!(status_of(&server, &first), 200);
+    add();
+    let second = session_of(&server);
+    assert_eq!(status_of(&server, &first), 401, "the replaced session has ended");
+    assert_eq!(status_of(&server, &second), 200);
+    let removed = server
+        .waypoint()
+        .args(["profile", "remove", "team"])
+        .output()
+        .expect("remove");
+    assert!(removed.status.success(), "{}", String::from_utf8_lossy(&removed.stderr));
+    assert_eq!(status_of(&server, &second), 401, "the removed session has ended");
+
+    // A server gone: the profile is removed all the same, with a warning.
+    let gone = json!({ "team": { "url": "http://127.0.0.1:9", "token": "wps_demo" } });
+    std::fs::write(server.profiles(), gone.to_string()).expect("profiles");
+    let removed = server
+        .waypoint()
+        .args(["profile", "remove", "team"])
+        .output()
+        .expect("remove");
+    assert!(removed.status.success(), "{}", String::from_utf8_lossy(&removed.stderr));
+    let stderr = String::from_utf8_lossy(&removed.stderr);
+    assert!(stderr.contains("could not end"), "{stderr}");
+    assert!(!server.list().contains("team"));
+}
+
 #[test]
 fn a_wrong_password_saves_nothing() {
     let server = Server::start();

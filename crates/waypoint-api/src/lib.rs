@@ -24,6 +24,12 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
+/// Drops the `default` of a field read with [`patch`]: there `null` clears and absent leaves unchanged,
+/// so a client that fills a schema's defaults in would clear the field on every patch.
+pub fn no_default(schema: &mut schemars::Schema) {
+    schema.remove("default");
+}
+
 macro_rules! dto {
     ($($item:item)*) => {
         $(
@@ -634,6 +640,7 @@ dto! {
         #[cfg_attr(test, ts(optional))]
         pub icon: Option<String>,
         #[serde(default, deserialize_with = "patch")]
+        #[schemars(transform = no_default)]
         #[cfg_attr(test, ts(optional))]
         pub default_type_id: Option<Option<String>>,
         #[serde(default)]
@@ -649,6 +656,7 @@ dto! {
         #[cfg_attr(test, ts(optional))]
         pub remote_url: Option<String>,
         #[serde(default, deserialize_with = "patch")]
+        #[schemars(transform = no_default)]
         #[cfg_attr(test, ts(optional))]
         pub local_path: Option<Option<String>>,
         #[serde(default)]
@@ -678,9 +686,11 @@ dto! {
         #[cfg_attr(test, ts(optional))]
         pub goal: Option<String>,
         #[serde(default, deserialize_with = "patch")]
+        #[schemars(transform = no_default)]
         #[cfg_attr(test, ts(optional))]
         pub start_date: Option<Option<String>>,
         #[serde(default, deserialize_with = "patch")]
+        #[schemars(transform = no_default)]
         #[cfg_attr(test, ts(optional))]
         pub target_date: Option<Option<String>>,
         #[serde(default)]
@@ -719,7 +729,8 @@ dto! {
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub subtasks: Option<Vec<String>>,
-        /// Label names; unknown names create project labels.
+        /// Label names. An unknown name creates a project label only when an administrator gives it; for
+        /// anyone else, an agent included, it fails with `validation_failed`.
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub labels: Option<Vec<String>>,
@@ -763,15 +774,18 @@ dto! {
         #[cfg_attr(test, ts(optional))]
         pub project: Option<String>,
         #[serde(default, deserialize_with = "patch")]
+        #[schemars(transform = no_default)]
         #[cfg_attr(test, ts(optional))]
         pub milestone: Option<Option<String>>,
         #[serde(default, deserialize_with = "patch")]
+        #[schemars(transform = no_default)]
         #[cfg_attr(test, ts(optional))]
         pub repository: Option<Option<String>>,
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub blocked_manual: Option<bool>,
         #[serde(default, deserialize_with = "patch")]
+        #[schemars(transform = no_default)]
         #[cfg_attr(test, ts(optional))]
         pub blocked_reason: Option<Option<String>>,
         #[serde(default)]
@@ -971,10 +985,12 @@ dto! {
         pub status: Option<String>,
         /// Key of the ticket the moved one lands after, `None` for the top.
         #[serde(default, deserialize_with = "patch")]
+        #[schemars(transform = no_default)]
         #[cfg_attr(test, ts(optional))]
         pub after: Option<Option<String>>,
         /// Key of the ticket the moved one lands before, `None` for the bottom.
         #[serde(default, deserialize_with = "patch")]
+        #[schemars(transform = no_default)]
         #[cfg_attr(test, ts(optional))]
         pub before: Option<Option<String>>,
         /// Accept a ready status even when the DoR is not met; humans only, traced in the activity.

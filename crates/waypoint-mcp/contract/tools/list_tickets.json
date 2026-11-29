@@ -3,6 +3,7 @@
   "title": "List tickets",
   "description": "Ticket summaries matching every filter given, in board order, paginated (pass next_cursor back for the next page). Use category=ready and blocked=false to find work that can be taken now.",
   "readOnly": true,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

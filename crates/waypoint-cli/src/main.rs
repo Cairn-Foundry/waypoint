@@ -13,6 +13,7 @@ use waypoint_export::ExportOptions;
 use waypoint_store_sqlite::{SqliteStore, account, backup, paths};
 
 mod remote;
+mod secret;
 
 const USAGE: &str = "Waypoint, by Cairn Foundry - plan projects in milestones and tickets, served over MCP.
 
@@ -259,7 +260,9 @@ fn write_private(target: &Path, bytes: &[u8]) -> Result<(), Failure> {
 }
 
 fn profile(args: &[String]) -> Result<(), Failure> {
-    let mut profiles = remote::load().map_err(fail)?;
+    // Read first, so a damaged file stops the command before a prompt or a sign-in; a change reads it
+    // again under the lock when it saves.
+    let profiles = remote::load().map_err(fail)?;
     match args {
         [command, name, url, how @ ..] if command == "add" => {
             let url = remote::check_url(url).map_err(fail)?;
@@ -275,8 +278,11 @@ fn profile(args: &[String]) -> Result<(), Failure> {
             };
             let profile = remote::Profile { url, token };
             let kind = profile.kind();
-            profiles.insert(name.clone(), profile);
-            remote::save(&profiles).map_err(fail)?;
+            let fresh = profile.token.clone();
+            let replaced = remote::update(|all| Ok(all.insert(name.clone(), profile))).map_err(fail)?;
+            if let Some(old) = replaced.filter(|old| old.token != fresh) {
+                sign_out(name, &old);
+            }
             match kind {
                 remote::ProfileKind::Session => println!(
                     "profile {name} signed in; open it in the application, or connect a client with `waypoint mcp --profile {name}`"
@@ -298,16 +304,24 @@ fn profile(args: &[String]) -> Result<(), Failure> {
             Ok(())
         }
         [command, name] if command == "remove" => {
-            if profiles.remove(name).is_none() {
-                return Err(fail(format!("no profile {name}")));
-            }
-            remote::save(&profiles).map_err(fail)?;
+            let removed =
+                remote::update(|all| all.remove(name).ok_or_else(|| format!("no profile {name}"))).map_err(fail)?;
+            sign_out(name, &removed);
             println!("profile {name} removed");
             Ok(())
         }
         _ => Err(usage(
             "profile takes add <name> <url> [--handle <handle> | --token], list or remove <name>",
         )),
+    }
+}
+
+/// Ends the session of a profile the file no longer holds. Best effort, after the file changed: a
+/// server out of reach never keeps a profile from going, it only leaves a warning.
+fn sign_out(name: &str, profile: &remote::Profile) {
+    let agent = remote::agent(std::time::Duration::from_secs(5));
+    if let Err(reason) = remote::sign_out(&agent, profile) {
+        eprintln!("waypoint: could not end the session of the former profile {name} on its server: {reason}");
     }
 }
 
@@ -328,32 +342,17 @@ fn read_secret(variable: &str, prompt: &str) -> Result<String, Failure> {
         return Ok(secret);
     }
     let stdin = std::io::stdin();
-    let is_terminal = stdin.is_terminal();
-    if is_terminal {
-        eprint!("{prompt}");
-        std::io::stderr().flush().map_err(fail)?;
-        set_echo(false);
+    if !stdin.is_terminal() {
+        let mut line = String::new();
+        stdin.lock().read_line(&mut line).map_err(fail)?;
+        return Ok(line.trim_end_matches(['\r', '\n']).to_owned());
     }
-    let mut line = String::new();
-    let read = stdin.lock().read_line(&mut line);
-    if is_terminal {
-        set_echo(true);
-        eprintln!();
-    }
-    read.map_err(fail)?;
-    Ok(line.trim_end_matches(['\r', '\n']).to_owned())
-}
-
-fn set_echo(is_on: bool) {
-    #[cfg(unix)]
-    {
-        let _ = std::process::Command::new("stty")
-            .arg(if is_on { "echo" } else { "-echo" })
-            .stdin(std::process::Stdio::inherit())
-            .status();
-    }
-    #[cfg(not(unix))]
-    let _ = is_on;
+    eprint!("{prompt}");
+    std::io::stderr().flush().map_err(fail)?;
+    let typed = secret::read_hidden();
+    eprintln!();
+    // The exit status of a command a person interrupted with Ctrl-C.
+    typed.map_err(fail)?.ok_or_else(|| Failure("cancelled".into(), 130))
 }
 
 fn run(args: &[String]) -> Result<(), Failure> {

@@ -19,7 +19,8 @@ type Answer = (Value, String);
 
 /// A ticket as the model reads it, with the summary line every ticket tool answers.
 fn ticket(ws: &Workspace, t: waypoint_api::Ticket, verb: &str) -> Result<Answer> {
-    let summary = format!("{} {verb}: {} [{}]", t.key, t.title, t.category.as_str());
+    let trash = if t.deleted_at.is_some() { " (in the trash)" } else { "" };
+    let summary = format!("{} {verb}{trash}: {} [{}]", t.key, t.title, t.category.as_str());
     Ok((to_value(&Names::load(ws)?.ticket(t)), summary))
 }
 

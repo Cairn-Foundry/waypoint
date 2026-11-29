@@ -46,7 +46,11 @@ pub type Profiles = BTreeMap<String, Profile>;
 
 pub fn load() -> Result<Profiles, String> {
     let path = profiles_path().ok_or("cannot find the data folder: set WAYPOINT_PROFILES")?;
-    match std::fs::read_to_string(&path) {
+    load_from(&path)
+}
+
+fn load_from(path: &std::path::Path) -> Result<Profiles, String> {
+    match std::fs::read_to_string(path) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| format!("{} is not valid: {e}", path.display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Profiles::new()),
         Err(error) => Err(format!("cannot read {}: {error}", path.display())),
@@ -61,6 +65,41 @@ pub fn save(profiles: &Profiles) -> Result<(), String> {
 
 fn save_to(path: &std::path::Path, profiles: &Profiles) -> Result<(), String> {
     save_through(path, &partial_path(path), profiles)
+}
+
+/// Changes the profiles as one step for every process of the machine: the file is read again under an
+/// exclusive lock and saved before the lock is let go. A load early, a save after a password prompt or a
+/// sign-in, would otherwise write back an older copy over what the application changed meanwhile.
+pub fn update<T>(change: impl FnOnce(&mut Profiles) -> Result<T, String>) -> Result<T, String> {
+    let path = profiles_path().ok_or("cannot find the data folder: set WAYPOINT_PROFILES")?;
+    update_at(&path, change)
+}
+
+fn update_at<T>(path: &std::path::Path, change: impl FnOnce(&mut Profiles) -> Result<T, String>) -> Result<T, String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    // A file of its own: the profiles file is replaced by a rename, which would leave a lock on it behind.
+    let mut lock_path = path.as_os_str().to_owned();
+    lock_path.push(".lock");
+    let lock_path = PathBuf::from(lock_path);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let lock = options
+        .open(&lock_path)
+        .map_err(|e| format!("cannot open {}: {e}", lock_path.display()))?;
+    // Released when `lock` is dropped, a failed change included.
+    lock.lock()
+        .map_err(|e| format!("cannot lock {}: {e}", lock_path.display()))?;
+    let mut profiles = load_from(path)?;
+    let out = change(&mut profiles)?;
+    save_to(path, &profiles)?;
+    Ok(out)
 }
 
 /// A copy beside `path` that no other save uses: the process id keeps two programs apart, the counter
@@ -239,6 +278,47 @@ mod tests {
         let saved: Profiles = serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
         assert_eq!(saved.len(), 1);
         assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 1, "no copy left");
+    }
+
+    /// Changes made at once each read the file under the lock: none is lost to a save of an older copy.
+    #[test]
+    fn updates_at_once_keep_every_change() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("profiles.json");
+        let updates: Vec<_> = (0..8)
+            .map(|n| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    update_at(&path, |all| {
+                        // Long enough for every other thread to be waiting on the lock.
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                        all.insert(
+                            format!("demo-{n}"),
+                            Profile {
+                                url: "https://waypoint.example.com".into(),
+                                token: "wpt_demo".into(),
+                            },
+                        );
+                        Ok(())
+                    })
+                    .expect("updated");
+                })
+            })
+            .collect();
+        for update in updates {
+            update.join().expect("joined");
+        }
+        assert_eq!(load_from(&path).expect("load").len(), 8);
+        let refused = update_at(&path, |all| {
+            all.clear();
+            Err::<(), _>("refused".to_owned())
+        });
+        assert!(refused.is_err());
+        assert_eq!(
+            load_from(&path).expect("load").len(),
+            8,
+            "a refused change saves nothing"
+        );
     }
 
     #[test]

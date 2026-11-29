@@ -3,6 +3,7 @@
   "title": "Capture an idea",
   "description": "Drops an idea in the Inbox (triage). Give a project key, or write #KEY in the title, to attach it to a project; it still waits in triage until someone refines it.",
   "readOnly": false,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -89,12 +90,6 @@
           "null"
         ],
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "project_id": {
-            "type": "string"
-          },
           "name": {
             "type": "string"
           },
@@ -105,15 +100,14 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The checkout on this machine, when known."
           },
           "default_branch": {
             "type": "string"
           }
         },
         "required": [
-          "id",
-          "project_id",
           "name",
           "remote_url",
           "default_branch"
@@ -258,9 +252,6 @@
         "items": {
           "type": "object",
           "properties": {
-            "id": {
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "enum": [
@@ -277,7 +268,6 @@
             }
           },
           "required": [
-            "id",
             "kind",
             "url",
             "title"
@@ -394,6 +384,10 @@
           "null"
         ]
       },
+      "is_in_trash": {
+        "type": "boolean",
+        "description": "True when a person deleted the ticket: it waits in the trash and is no live work."
+      },
       "aliases": {
         "type": "array",
         "items": {
@@ -426,6 +420,7 @@
       "created_by",
       "created_at",
       "updated_at",
+      "is_in_trash",
       "aliases"
     ]
   }

@@ -104,6 +104,17 @@ impl Server {
             return Some(failure(&Value::Null, -32600, "invalid request"));
         }
         let id = message.get("id").cloned();
+        // JSON-RPC allows only these: an answer must never echo an object or an array as an id.
+        if id
+            .as_ref()
+            .is_some_and(|id| !(id.is_string() || id.is_number() || id.is_null()))
+        {
+            return Some(failure(
+                &Value::Null,
+                -32600,
+                "invalid request: an id is a string, a number or null",
+            ));
+        }
         let Some(method) = message.get("method").and_then(Value::as_str).map(str::to_owned) else {
             // A response from the client (to a request this server never sends) or garbage.
             return id.map(|id| failure(&id, -32600, "invalid request"));
@@ -151,8 +162,8 @@ impl Server {
                             "inputSchema": (tool.input)(),
                             "annotations": {
                                 "title": tool.title,
-                                "readOnlyHint": tool.is_read_only,
-                                "destructiveHint": false,
+                                "readOnlyHint": tool.effect == tools::Effect::Read,
+                                "destructiveHint": tool.effect == tools::Effect::Destructive,
                                 "openWorldHint": false,
                             },
                         })
@@ -253,13 +264,15 @@ pub fn serve(server: &mut Server, mut input: impl BufRead, mut output: impl Writ
         let answer = match read_line(&mut input, &mut buffer, MAX_LINE_BYTES) {
             Ok(None) => return Ok(()),
             Ok(Some(())) => {
-                let line = String::from_utf8_lossy(&buffer);
-                if line.trim().is_empty() {
-                    continue;
-                }
-                match serde_json::from_str::<Value>(&line) {
-                    Ok(message) => server.handle(message),
-                    Err(_) => Some(failure(&Value::Null, -32700, "parse error")),
+                // Bytes that are not UTF-8 are a parse error, as over HTTP: read with a replacement
+                // character, a write would go through with a text the client never sent.
+                match std::str::from_utf8(&buffer) {
+                    Ok(line) if line.trim().is_empty() => continue,
+                    Ok(line) => match serde_json::from_str::<Value>(line) {
+                        Ok(message) => server.handle(message),
+                        Err(_) => Some(failure(&Value::Null, -32700, "parse error")),
+                    },
+                    Err(_) => Some(failure(&Value::Null, -32700, "parse error: the message is not UTF-8")),
                 }
             }
             Err(error) if error.kind() == io::ErrorKind::InvalidData => Some(failure(

@@ -35,6 +35,9 @@ fn io(error: std::io::Error, path: &Path) -> Error {
     Error::Storage(format!("{}: {error}", path.display()))
 }
 
+/// The characters a YAML reader breaks a line at besides `\n` and `\r`.
+const UNICODE_BREAKS: [char; 3] = ['\u{85}', '\u{2028}', '\u{2029}'];
+
 /// A YAML scalar: plain when every reader takes it for that string, else double-quoted (JSON escaping
 /// is valid YAML).
 fn scalar(text: &str) -> String {
@@ -45,7 +48,7 @@ fn scalar(text: &str) -> String {
         && !text.ends_with(':')
         && text
             .chars()
-            .all(|c| !c.is_control() && !matches!(c, '"' | '\'' | '[' | ']' | '{' | '}' | ',' | '`' | '\\'))
+            .all(|c| !c.is_control() && !UNICODE_BREAKS.contains(&c) && !matches!(c, '"' | '\'' | '[' | ']' | '{' | '}' | ',' | '`' | '\\'))
         && !text.starts_with(|c: char| "-?:!&*|>%@#".contains(c))
         && !matches!(
             text.to_ascii_lowercase().as_str(),
@@ -56,10 +59,14 @@ fn scalar(text: &str) -> String {
         && !reads_as_number(text)
         && !reads_as_date(text);
     if is_plain {
-        text.to_owned()
-    } else {
-        serde_json::to_string(text).unwrap_or_default()
+        return text.to_owned();
     }
+    // JSON leaves these raw, and a reader would fold them into a space even inside the quotes.
+    let mut quoted = serde_json::to_string(text).unwrap_or_default();
+    for c in UNICODE_BREAKS {
+        quoted = quoted.replace(c, &format!("\\u{:04x}", c as u32));
+    }
+    quoted
 }
 
 /// Whether a YAML 1.1 or 1.2 reader takes `text` for a number: what Rust parses as a float, plus
@@ -182,7 +189,8 @@ const COMMENT_LEVEL: usize = 3;
 /// thematic break, which ends the paragraph above just as the underline did. So the code blocks of the
 /// text stay where they were, as written, and a line is edited only where the parser found a heading.
 fn nested_markdown(body: &str, parent: usize) -> String {
-    let body = body.trim_end().lines().collect::<Vec<_>>().join("\n");
+    // The parser also ends a line at a lone `\r`, which the edits below, reading lines at `\n`, would miss.
+    let body = body.trim_end().replace("\r\n", "\n").replace('\r', "\n");
     let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     for (event, range) in Parser::new_ext(&body, Options::empty()).into_offset_iter() {
         let Event::Start(Tag::Heading { level, .. }) = event else {
@@ -277,8 +285,13 @@ fn slug(name: &str) -> String {
             out.push('-');
         }
     }
-    let out = out.trim_end_matches('-').chars().take(60).collect::<String>();
-    if out.is_empty() { "milestone".into() } else { out }
+    let out: String = out.chars().take(60).collect();
+    let out = out.trim_end_matches('-');
+    if out.is_empty() {
+        "milestone".into()
+    } else {
+        out.to_owned()
+    }
 }
 
 fn front_matter(lines: &[(String, String)]) -> String {
@@ -756,6 +769,18 @@ mod tests {
         assert_eq!(scalar(""), "\"\"");
     }
 
+    /// YAML readers break a line at U+0085, U+2028 and U+2029: a plain title holding one would forge a
+    /// key of the front matter, and a quoted one would lose it to line folding.
+    #[test]
+    fn quotes_and_escapes_the_line_breaks_of_unicode() {
+        assert_eq!(
+            scalar("Fix\u{2028}milestone:\u{2028}Release"),
+            "\"Fix\\u2028milestone:\\u2028Release\""
+        );
+        assert_eq!(scalar("a\u{2029}b"), "\"a\\u2029b\"");
+        assert_eq!(scalar("a\u{85}b"), "\"a\\u0085b\"");
+    }
+
     #[test]
     fn quotes_what_yaml_reads_as_another_type() {
         for text in [
@@ -914,6 +939,15 @@ mod tests {
         assert_eq!(nested("<script>\nx"), "<script>\nx\n</script>");
         assert_eq!(nested("<div>\nx"), "<div>\nx");
         assert_eq!(nested("- ```\n  open in an item"), "- ```\n  open in an item");
+    }
+
+    /// A lone carriage return breaks a line for the parser as much as a newline does: a setext heading
+    /// written with one is still found, and cannot pass for a section or another comment.
+    #[test]
+    fn a_carriage_return_cannot_hide_a_heading() {
+        assert_eq!(nested("Acceptance criteria\r---"), "Acceptance criteria\n***");
+        assert_eq!(nested("## Context\r\nText\r# Title"), "### Context\nText\n### Title");
+        assert_eq!(nested_markdown("done\r\rPlan\r---", COMMENT_LEVEL), "done\n\nPlan\n***");
     }
 
     /// The headings of a comment stay under the `###` that names its author.
@@ -1136,5 +1170,8 @@ mod tests {
         assert_eq!(slug("MVP cuisine"), "mvp-cuisine");
         assert_eq!(slug("Éditions du jour!"), "éditions-du-jour");
         assert_eq!(slug("***"), "milestone");
+        // Cut at 60 characters right after a word: no dash is left at the end.
+        let long = format!("{} next", "a".repeat(59));
+        assert_eq!(slug(&long), "a".repeat(59));
     }
 }

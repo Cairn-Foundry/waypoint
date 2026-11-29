@@ -3,6 +3,7 @@
   "title": "Create project",
   "description": "Creates a project. The key (2 to 6 capital letters) prefixes its ticket keys. Repositories are optional; when a project has some, a ticket needs a target repository to be ready.",
   "readOnly": false,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -80,12 +81,6 @@
         "items": {
           "type": "object",
           "properties": {
-            "id": {
-              "type": "string"
-            },
-            "project_id": {
-              "type": "string"
-            },
             "name": {
               "type": "string"
             },
@@ -93,6 +88,7 @@
               "type": "string"
             },
             "local_path": {
+              "description": "The checkout on this machine, when known.",
               "type": [
                 "string",
                 "null"
@@ -103,8 +99,6 @@
             }
           },
           "required": [
-            "id",
-            "project_id",
             "name",
             "remote_url",
             "default_branch"

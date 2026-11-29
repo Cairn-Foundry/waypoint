@@ -201,6 +201,33 @@ fn breaks_a_project_down_in_one_call() {
     assert_eq!(next["tickets"][0]["key"], "DEMO-5");
 }
 
+/// Only a tool that adds without changing what exists says it is not destructive.
+#[test]
+fn the_annotations_tell_additive_from_destructive_writes() {
+    let mut session = Session::new("demo-agent");
+    let tools = session.rpc("tools/list", json!({}));
+    for tool in tools["result"]["tools"].as_array().expect("tools") {
+        let name = tool["name"].as_str().expect("name");
+        let annotations = &tool["annotations"];
+        let is_read_only = name.starts_with("get_") || name.starts_with("list_");
+        let is_additive = name == "capture" || name.starts_with("create_") || name.starts_with("add_");
+        assert_eq!(annotations["readOnlyHint"], is_read_only, "{name}");
+        assert_eq!(annotations["destructiveHint"], !is_read_only && !is_additive, "{name}");
+    }
+}
+
+/// On a patch, `null` clears and absent leaves unchanged: a schema default of `null` would have a
+/// client that fills in defaults clear the milestone on every update.
+#[test]
+fn a_field_that_null_clears_has_no_default() {
+    let schema = waypoint_mcp::tools::input_schema::<waypoint_mcp::tools::UpdateTicketParams>();
+    for field in ["milestone", "repository", "blocked_reason"] {
+        let property = &schema["properties"][field];
+        assert!(property.is_object(), "{field}: {schema}");
+        assert!(property.get("default").is_none(), "{field}: {property}");
+    }
+}
+
 /// A ticket of an archived project still names its milestone, never its id.
 #[test]
 fn a_ticket_of_an_archived_project_names_its_milestone() {
@@ -462,6 +489,51 @@ fn serves_lines_and_survives_garbage() {
     assert_eq!(lines[1]["error"]["code"], -32700);
 }
 
+/// A line that is not UTF-8 is a parse error, as over HTTP: it is never read with a replacement
+/// character and run.
+#[test]
+fn a_line_that_is_not_utf8_runs_nothing() {
+    let ws = Workspace::new(Arc::new(SqliteStore::in_memory().expect("store")));
+    ws.initialize("en", "Sam Example").expect("init");
+    let mut server = Server::new(ws.clone(), Some("demo-agent".into()));
+    let mut input =
+        br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"capture","arguments":{"title":"Idea "#
+            .to_vec();
+    input.extend_from_slice(b"\xff\"}}}\n");
+    let mut output = Vec::new();
+    waypoint_mcp::serve(&mut server, &input[..], &mut output).expect("serve");
+    let answer: Value = serde_json::from_slice(&output).expect("json");
+    assert_eq!(answer["error"]["code"], -32700, "{answer}");
+    assert_eq!(answer["id"], Value::Null);
+    let inbox = ws
+        .list_tickets(&waypoint_api::TicketFilter::default())
+        .expect("tickets");
+    assert_eq!(inbox.total, 0);
+}
+
+/// An id is a string, a number or null: any other is an invalid request, answered with a null id.
+#[test]
+fn a_request_with_an_object_id_is_invalid() {
+    let mut session = Session::new("demo-agent");
+    for id in [json!({ "a": 1 }), json!([1]), json!(true)] {
+        let answer = session
+            .server
+            .handle(json!({ "jsonrpc": "2.0", "id": id, "method": "ping" }))
+            .expect("answer");
+        assert_eq!(answer["error"]["code"], -32600, "{answer}");
+        assert_eq!(answer["id"], Value::Null, "{answer}");
+        assert!(answer.get("result").is_none(), "{answer}");
+    }
+    for id in [json!("a"), json!(7), json!(1.5)] {
+        let answer = session
+            .server
+            .handle(json!({ "jsonrpc": "2.0", "id": id, "method": "ping" }))
+            .expect("answer");
+        assert_eq!(answer["id"], id, "{answer}");
+        assert_eq!(answer["result"], json!({}), "{answer}");
+    }
+}
+
 #[test]
 fn an_empty_or_nested_batch_is_an_invalid_request() {
     let mut session = Session::new("demo-agent");
@@ -496,4 +568,71 @@ fn an_administrator_token_creates_no_label_through_the_mcp() {
     assert_eq!(refused["code"], "validation_failed");
     let labels = session.ws.configuration().expect("config").labels;
     assert!(labels.iter().all(|label| label.name != "fresh"));
+}
+
+/// The answers name repositories, links and milestones: no internal id a tool never takes as input.
+#[test]
+fn no_answer_leaks_an_internal_id() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    session.ok(
+        "create_milestone",
+        json!({ "project": "DEMO", "name": "First cut", "goal": "Serve one table", "target_date": "2020-01-01" }),
+    );
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Order queue", "milestone": "First cut", "repository": "demo-game" }] }),
+    );
+    let linked = session.ok(
+        "add_link",
+        json!({ "key": "DEMO-1", "url": "https://git.example.com/demo/game/merge_requests/1", "kind": "merge_request" }),
+    );
+    assert_eq!(
+        linked["repository"],
+        json!({ "name": "demo-game", "remote_url": "https://git.example.com/demo/game.git", "local_path": "/tmp/demo-game", "default_branch": "main" })
+    );
+    assert_eq!(
+        linked["links"],
+        json!([{ "kind": "merge_request", "url": "https://git.example.com/demo/game/merge_requests/1", "title": "" }])
+    );
+    let project = session.ok("get_project", json!({ "key": "DEMO" }));
+    assert!(project["project"]["repositories"][0].get("id").is_none(), "{project}");
+    assert!(
+        project["project"]["repositories"][0].get("project_id").is_none(),
+        "{project}"
+    );
+    let overview = session.ok("get_overview", json!({}));
+    let late = overview["watch"]
+        .as_array()
+        .expect("watch")
+        .iter()
+        .find(|item| item["kind"] == "late_milestone")
+        .expect("late milestone")
+        .clone();
+    assert_eq!(late["milestone"], "First cut", "{late}");
+    assert!(late.get("milestone_id").is_none(), "{late}");
+}
+
+/// A ticket in the trash is still read by key, but never passes for live work.
+#[test]
+fn a_ticket_in_the_trash_says_so() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Order queue" }] }),
+    );
+    assert_eq!(
+        session.ok("get_ticket", json!({ "key": "DEMO-1" }))["is_in_trash"],
+        false
+    );
+    let me = session.ws.human_ctx().expect("human");
+    session.ws.delete_ticket(&me, "DEMO-1").expect("delete");
+    let answer = session.rpc(
+        "tools/call",
+        json!({ "name": "get_ticket", "arguments": { "key": "DEMO-1" } }),
+    );
+    assert_eq!(answer["result"]["structuredContent"]["is_in_trash"], true, "{answer}");
+    let text = answer["result"]["content"][0]["text"].as_str().expect("text");
+    assert!(text.starts_with("DEMO-1 read (in the trash):"), "{text}");
 }

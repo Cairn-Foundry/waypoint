@@ -3,6 +3,7 @@
   "title": "Set status",
   "description": "Moves a ticket to a status, by status name or category name. Entering a ready status checks the Definition of Ready and fails with dor_not_met and the missing rules; it cannot be forced here. Starting work (in_progress) holds the checks of claim_ticket: it fails with blocked while the ticket is blocked, and with dor_not_met unless the ticket comes from ready. Entering done from triage or draft also needs the Definition of Ready. A ticket without project stays in triage. Cancelling requires a reason.",
   "readOnly": false,
+  "destructive": true,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -86,12 +87,6 @@
           "null"
         ],
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "project_id": {
-            "type": "string"
-          },
           "name": {
             "type": "string"
           },
@@ -102,15 +97,14 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The checkout on this machine, when known."
           },
           "default_branch": {
             "type": "string"
           }
         },
         "required": [
-          "id",
-          "project_id",
           "name",
           "remote_url",
           "default_branch"
@@ -255,9 +249,6 @@
         "items": {
           "type": "object",
           "properties": {
-            "id": {
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "enum": [
@@ -274,7 +265,6 @@
             }
           },
           "required": [
-            "id",
             "kind",
             "url",
             "title"
@@ -391,6 +381,10 @@
           "null"
         ]
       },
+      "is_in_trash": {
+        "type": "boolean",
+        "description": "True when a person deleted the ticket: it waits in the trash and is no live work."
+      },
       "aliases": {
         "type": "array",
         "items": {
@@ -423,6 +417,7 @@
       "created_by",
       "created_at",
       "updated_at",
+      "is_in_trash",
       "aliases"
     ]
   }

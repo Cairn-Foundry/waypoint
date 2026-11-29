@@ -3,6 +3,7 @@
   "title": "Create tickets",
   "description": "Creates several tickets in one transaction, in the draft status unless a status is given. Each ticket takes title, description (the type template when absent), type, priority, milestone and repository by name, acceptance_criteria and subtasks as lists of text, labels by name (existing ones only: an unknown name fails with validation_failed, since only a person who administers creates labels), custom_fields by key, and depends_on with existing keys or #n references to the n-th ticket of the same call, so a whole project is broken down in one call. Answers with each key and the Definition of Ready rules still missing.",
   "readOnly": false,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -95,7 +96,7 @@
               "default": null
             },
             "labels": {
-              "description": "Label names; unknown names create project labels.",
+              "description": "Label names. An unknown name creates a project label only when an administrator gives it; for\nanyone else, an agent included, it fails with `validation_failed`.",
               "type": [
                 "array",
                 "null"

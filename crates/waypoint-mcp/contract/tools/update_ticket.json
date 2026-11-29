@@ -3,6 +3,7 @@
   "title": "Update ticket",
   "description": "Changes only the fields given: title, description, add_acceptance_criteria and add_subtasks (texts to append), type, priority, project (moves the ticket; it gets a new key and keeps the old one as an alias), milestone and repository (null clears), blocked_manual and blocked_reason, add_assignees and remove_assignees (handles), add_labels and remove_labels (names of existing labels), custom_fields by key (null clears a value). Assigning never reserves a ticket: use claim_ticket to take it.",
   "readOnly": false,
+  "destructive": true,
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -80,15 +81,13 @@
         "type": [
           "string",
           "null"
-        ],
-        "default": null
+        ]
       },
       "repository": {
         "type": [
           "string",
           "null"
-        ],
-        "default": null
+        ]
       },
       "blocked_manual": {
         "type": [
@@ -101,8 +100,7 @@
         "type": [
           "string",
           "null"
-        ],
-        "default": null
+        ]
       },
       "add_assignees": {
         "type": [
@@ -217,12 +215,6 @@
           "null"
         ],
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "project_id": {
-            "type": "string"
-          },
           "name": {
             "type": "string"
           },
@@ -233,15 +225,14 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The checkout on this machine, when known."
           },
           "default_branch": {
             "type": "string"
           }
         },
         "required": [
-          "id",
-          "project_id",
           "name",
           "remote_url",
           "default_branch"
@@ -386,9 +377,6 @@
         "items": {
           "type": "object",
           "properties": {
-            "id": {
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "enum": [
@@ -405,7 +393,6 @@
             }
           },
           "required": [
-            "id",
             "kind",
             "url",
             "title"
@@ -522,6 +509,10 @@
           "null"
         ]
       },
+      "is_in_trash": {
+        "type": "boolean",
+        "description": "True when a person deleted the ticket: it waits in the trash and is no live work."
+      },
       "aliases": {
         "type": "array",
         "items": {
@@ -554,6 +545,7 @@
       "created_by",
       "created_at",
       "updated_at",
+      "is_in_trash",
       "aliases"
     ]
   }
