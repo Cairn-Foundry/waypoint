@@ -157,18 +157,37 @@ pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<Profil
         token: token.to_owned(),
     };
     let info = ProfileInfo::of(name.to_owned(), &profile);
-    update(|all| {
-        all.insert(name.to_owned(), profile);
-        Ok(())
-    })?;
+    let fresh = profile.token.clone();
+    let replaced = update(|all| Ok(all.insert(name.to_owned(), profile)))?;
+    if let Some(old) = replaced.filter(|old| old.token != fresh) {
+        sign_out(&old);
+    }
     Ok(info)
 }
 
 pub fn remove(name: &str) -> Result<(), ErrorBody> {
-    update(|all| match all.remove(name) {
-        Some(_) => Ok(()),
-        None => Err(ErrorBody::new(ErrorCode::NotFound, format!("no profile {name}"))),
-    })
+    let removed = update(|all| {
+        all.remove(name)
+            .ok_or_else(|| ErrorBody::new(ErrorCode::NotFound, format!("no profile {name}")))
+    })?;
+    sign_out(&removed);
+    Ok(())
+}
+
+/// Ends on its server the session of a profile the shell forgets: the file no longer holds it, but
+/// the server would honour it for 30 days. Best effort, after the file changed: a server out of
+/// reach never keeps a profile from going, and a personal access token is the person's to revoke.
+fn sign_out(profile: &Profile) {
+    if profile.kind() != ProfileKind::Session || profiles::check_url(&profile.url).is_err() {
+        return;
+    }
+    let _ = agent()
+        .post(format!("{}/api/auth/logout", profile.url))
+        .config()
+        .timeout_global(Some(Duration::from_secs(5)))
+        .build()
+        .header("Authorization", format!("Bearer {}", profile.token))
+        .send_empty();
 }
 
 /// One core operation on the server of a profile, as its member.
@@ -326,7 +345,10 @@ mod tests {
             .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
             .expect("listen");
         let url = format!("http://127.0.0.1:{}", listener.local_addr().expect("address").port());
+        let auth = state.auth.clone();
         runtime.spawn(async move { axum::serve(listener, router(state)).await });
+        let session_of = |name: &str| profiles::load().expect("profiles")[name].token.clone();
+        let is_valid = |token: &str| auth.resolve(token).expect("resolve").is_some();
         let file = dir.path().join("profiles.json");
         // SAFETY: the only test of this binary that reads the variable; nothing else runs with it.
         unsafe { std::env::set_var("WAYPOINT_PROFILES", &file) };
@@ -370,6 +392,12 @@ mod tests {
         let refused = add("team", &url, "sam", "not the password").expect_err("wrong password");
         assert_eq!(refused.code, ErrorCode::Unauthorized);
         add("team", &url, "sam", "a long enough secret").expect("added");
+        let first = session_of("team");
+        add("team", &url, "sam", "a long enough secret").expect("signed in again");
+        assert!(
+            !is_valid(&first),
+            "the session a new sign-in replaced still opens the server"
+        );
         let me = rpc("team", "current_actor", &Value::Null).expect("current actor");
         assert_eq!(me["handle"], "sam");
         let member = super::me("team").expect("member");
@@ -383,10 +411,24 @@ mod tests {
             listed[0].can_open,
             "signing in again turned the agent profile into a session"
         );
+        let kept = session_of("team");
+        assert!(is_valid(&kept));
         remove("team").expect("removed");
+        assert!(!is_valid(&kept), "a removed profile's session still opens the server");
         assert_eq!(
             rpc("team", "overview", &Value::Null).expect_err("gone").code,
             ErrorCode::NotFound
         );
+        // A server out of reach never keeps a profile from going.
+        update(|all| {
+            let profile = Profile {
+                url: "http://127.0.0.1:9".into(),
+                token: "wps_demo".into(),
+            };
+            Ok(all.insert("offline".into(), profile))
+        })
+        .expect("offline profile");
+        remove("offline").expect("removed while unreachable");
+        assert!(list().expect("list").is_empty());
     }
 }
