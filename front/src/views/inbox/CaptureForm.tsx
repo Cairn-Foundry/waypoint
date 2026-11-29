@@ -41,14 +41,15 @@ export const CaptureForm = forwardRef<
   const { data: projects } = useProjects();
   const { data: config } = useConfiguration();
   const [title, setTitle] = useState('');
-  const [typeIndex, setTypeIndex] = useState(0);
+  // The type picked with Tab; until then the chip shows the one the core will give the capture.
+  const [pickedTypeId, setPickedTypeId] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   useImperativeHandle(ref, () => ({
     focus: () => input.current?.focus(),
     reset: () => {
       setTitle('');
-      setTypeIndex(0);
+      setPickedTypeId(null);
       input.current?.focus();
     },
   }));
@@ -56,28 +57,29 @@ export const CaptureForm = forwardRef<
   const types = useMemo(() => (config?.types ?? []).filter((type) => !type.archived_at), [config]);
   const tag = taggedKey(title);
   const project = tag ? projects?.find((p) => p.key === tag) : undefined;
-  const type = types.length > 0 ? types[typeIndex % types.length] : undefined;
+  const type =
+    types.find((item) => item.id === pickedTypeId) ?? types.find((item) => item.id === project?.default_type_id) ?? types[0];
 
   const capture = useAction(
     async (client, text: string, projectKey: string | null, typeId: string | null) => {
       const ticket = await client.capture({ title: text, ...(projectKey ? { project: projectKey } : {}) });
-      // The capture lands with the default type; another pick is applied right after.
+      // The capture lands with the default type of its project; another pick is applied right after.
       if (typeId && ticket.type_id !== typeId) return client.updateTicket(ticket.key, { type: typeId });
       return ticket;
     },
     {
       onSuccess: (ticket) => {
         setTitle('');
-        setTypeIndex(0);
+        setPickedTypeId(null);
         onSaved(ticket);
       },
     },
   );
 
-  const submit = () => {
+  const submit = async () => {
     const text = title.trim();
     if (!text || capture.isPending) return;
-    void capture.run(text, project ? project.key : null, typeIndex === 0 ? null : (type?.id ?? null));
+    await capture.run(text, project ? project.key : null, type?.id ?? null);
   };
 
   return (
@@ -91,7 +93,7 @@ export const CaptureForm = forwardRef<
         className={cn('flex items-center gap-3 px-5 py-[18px]', isWindow && 'flex-1')}
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <Logo size={20} />
@@ -111,7 +113,8 @@ export const CaptureForm = forwardRef<
           onKeyDown={(event) => {
             if (event.key === 'Tab' && types.length > 1) {
               event.preventDefault();
-              setTypeIndex((index) => (index + (event.shiftKey ? types.length - 1 : 1)) % types.length);
+              const index = Math.max(0, types.findIndex((item) => item.id === type?.id));
+              setPickedTypeId(types[(index + (event.shiftKey ? types.length - 1 : 1)) % types.length]?.id ?? null);
             } else if (event.key === 'Escape') {
               event.preventDefault();
               onClose();

@@ -4,7 +4,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createFakeClient, fullTicket, summary } from '@/test/fake-client';
+import { createFakeClient, fullTicket, project, summary } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 import { CaptureForm, taggedKey } from '@/views/inbox/CaptureForm';
 import { groupCaptures, groupOf } from '@/views/inbox/grouping';
@@ -78,6 +78,33 @@ describe('CaptureForm', () => {
     fireEvent.submit(input.closest('form') as HTMLFormElement);
     await waitFor(() => expect(capture).toHaveBeenCalled());
     await waitFor(() => expect(updateTicket).toHaveBeenCalledWith('INBOX-1', { type: 't-bug' }));
+  });
+});
+
+describe('CaptureForm on a project with a default type', () => {
+  function renderOnBugProject(updateTicket = vi.fn(async (key: string) => fullTicket({ key, type_id: 't-feature' }))) {
+    const capture = vi.fn(async () => fullTicket({ key: 'DEMO-7', type_id: 't-bug' }));
+    const onSaved = vi.fn();
+    const { client } = createFakeClient({
+      capture,
+      updateTicket,
+      listProjects: async () => [{ ...project, default_type_id: 't-bug' }],
+    });
+    renderWithApp(<CaptureForm onSaved={onSaved} onClose={() => {}} />, client);
+    return { capture, updateTicket, onSaved };
+  }
+
+  it('shows the default type of the project and captures a Feature picked over it', async () => {
+    const { capture, updateTicket } = renderOnBugProject();
+    const input = await screen.findByLabelText('Title of the idea');
+    fireEvent.change(input, { target: { value: 'Night mode #demo' } });
+    await screen.findByText(/Demo app/);
+    expect(screen.getByText('Bug')).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(screen.getByText('Feature')).toBeTruthy();
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+    await waitFor(() => expect(capture).toHaveBeenCalled());
+    await waitFor(() => expect(updateTicket).toHaveBeenCalledWith('DEMO-7', { type: 't-feature' }));
   });
 });
 
