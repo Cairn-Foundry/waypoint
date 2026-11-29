@@ -1,9 +1,9 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Every status change of the interface goes through here: when the core refuses it (the Definition of
-// Ready is not met, or the ticket is blocked), the reason is shown and the person may force it after
-// confirmation; a cancellation asks for its reason.
+// Every status change of the interface goes through here: when the core refuses it, the reason is shown.
+// An unmet Definition of Ready may be forced after confirmation; a block may not, since the core refuses
+// to force a blocked ticket into work. A cancellation asks for its reason.
 
 import { WaypointError, type DorRule, type MoveTicket } from '@waypoint/client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -152,20 +152,24 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
                     </ul>
                   </>
                 )}
-                <p className="m-0 text-muted-foreground">{t('common.errors.dorForceHint')}</p>
+                <p className="m-0 text-muted-foreground">
+                  {refused?.blocked ? t('gate.blockedHint') : t('common.errors.dorForceHint')}
+                </p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.actions.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (refused) void attempt(refused.request, true);
-                setRefused(null);
-              }}
-            >
-              {t('common.actions.force')}
-            </AlertDialogAction>
+            <AlertDialogCancel>{refused?.blocked ? t('common.actions.close') : t('common.actions.cancel')}</AlertDialogCancel>
+            {!refused?.blocked && (
+              <AlertDialogAction
+                onClick={() => {
+                  if (refused) void attempt(refused.request, true);
+                  setRefused(null);
+                }}
+              >
+                {t('common.actions.force')}
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

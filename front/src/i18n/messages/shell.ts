@@ -24,6 +24,7 @@ const en = {
     dorMissing: 'This status needs the Definition of Ready. Missing:',
     blockedTitle: 'This ticket is blocked',
     blockedBody: 'This status needs a ticket that nothing blocks.',
+    blockedHint: 'Lift the block, or finish what blocks it, then move it again.',
   },
   newProject: {
     title: 'New project',
@@ -103,6 +104,7 @@ const fr: typeof en = {
     dorMissing: 'Cet état demande la Definition of Ready. Il manque :',
     blockedTitle: 'Ce ticket est bloqué',
     blockedBody: 'Cet état demande un ticket que rien ne bloque.',
+    blockedHint: "Lève le blocage, ou termine ce qui le bloque, puis déplace-le à nouveau.",
   },
   newProject: {
     title: 'Nouveau projet',
