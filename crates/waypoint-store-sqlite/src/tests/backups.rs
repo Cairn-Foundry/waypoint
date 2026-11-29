@@ -146,7 +146,6 @@ fn a_failed_snapshot_leaves_no_file_behind() {
     let target = backups.join("waypoint-2026-11-28.db");
     std::fs::create_dir_all(target.join("in-the-way")).expect("dir");
     assert!(store.snapshot_to(&target).is_err());
-    assert!(!crate::side_file(&target, ".partial").exists());
     let entries: Vec<_> = std::fs::read_dir(&backups).expect("read").collect();
     assert_eq!(entries.len(), 1, "only the folder in the way");
 }
@@ -285,8 +284,9 @@ fn a_failed_backup_keeps_the_earlier_one_of_the_same_stamp() {
     assert_eq!(again.path, first.path);
     // A folder in the way of the temporary copy: the next copy fails before any rename.
     let target = std::path::Path::new(&first.path);
-    std::fs::create_dir_all(crate::side_file(target, ".partial").join("in-the-way")).expect("dir");
-    assert!(crate::backup::create(&store, &backups, stamp).is_err());
+    let partial = crate::side_file(target, ".partial");
+    std::fs::create_dir_all(partial.join("in-the-way")).expect("dir");
+    assert!(store.snapshot_through(target, &partial).is_err());
     assert!(target.is_file(), "the earlier backup is still there");
     crate::backup::restore(target, &dir.path().join("restored.db")).expect("and still restores");
 }
@@ -318,4 +318,51 @@ fn in_memory_workspaces_are_apart() {
     assert!(second.schema_objects().expect("schema").len() > 1);
     let second = Workspace::new(Arc::new(second));
     assert!(second.configuration().expect("config").statuses.is_empty());
+}
+
+/// The application and `waypoint mcp` both take the daily backup on the same day: each copy is written
+/// under its own temporary name, so every attempt succeeds and today's backup is a whole workspace.
+#[test]
+fn concurrent_backups_of_the_same_day_all_succeed() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    Workspace::new(Arc::new(SqliteStore::open(&path).expect("store")))
+        .initialize("en", "Sam Example")
+        .expect("init");
+    let backups = crate::backup::backup_dir(&path);
+    for round in 1..=10 {
+        let today = format!("2026-11-{round:02}");
+        let stores: Vec<SqliteStore> = (0..4).map(|_| SqliteStore::open(&path).expect("store")).collect();
+        let barrier = std::sync::Barrier::new(stores.len());
+        std::thread::scope(|scope| {
+            let copies: Vec<_> = stores
+                .iter()
+                .map(|store| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        crate::backup::create(store, &backups, &today)
+                    })
+                })
+                .collect();
+            for copy in copies {
+                copy.join().expect("thread").expect("backup");
+            }
+        });
+        let copy = rusqlite::Connection::open_with_flags(
+            backups.join(format!("waypoint-{today}.db")),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("open the copy");
+        let types: i64 = copy
+            .query_row("SELECT count(*) FROM ticket_type", [], |row| row.get(0))
+            .expect("types");
+        assert_eq!(types, 3, "{today}");
+    }
+    let leftovers: Vec<_> = std::fs::read_dir(&backups)
+        .expect("read")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.ends_with(".db"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
 }

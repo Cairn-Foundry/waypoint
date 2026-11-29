@@ -201,6 +201,10 @@ impl SqliteStore {
 
     /// Copies the whole workspace into `target` with `VACUUM INTO`: a consistent snapshot, even while in use.
     pub fn snapshot_to(&self, target: &Path) -> Result<()> {
+        self.snapshot_through(target, &partial_path(target))
+    }
+
+    fn snapshot_through(&self, target: &Path, partial: &Path) -> Result<()> {
         let connection = self
             .writer
             .lock()
@@ -208,19 +212,18 @@ impl SqliteStore {
         // Written under a temporary name and renamed once complete: a copy that fails half way (disk full,
         // I/O error) never stands as a backup, nor counts as today's. VACUUM INTO accepts an empty file:
         // created private, the copy is never readable by others.
-        let partial = side_file(target, ".partial");
-        let _ = std::fs::remove_file(&partial);
-        create_private(&partial)?;
+        let _ = std::fs::remove_file(partial);
+        create_private(partial)?;
         let copied = connection
             .execute("VACUUM INTO ?1", [partial.to_string_lossy()])
             .map_err(storage)
             .and_then(|_| {
-                restrict_permissions(&partial);
-                std::fs::rename(&partial, target)
+                restrict_permissions(partial);
+                std::fs::rename(partial, target)
                     .map_err(|e| Error::Storage(format!("cannot write {}: {e}", target.display())))
             });
         if copied.is_err() {
-            let _ = std::fs::remove_file(&partial);
+            let _ = std::fs::remove_file(partial);
         }
         copied
     }
@@ -273,6 +276,21 @@ pub(crate) fn side_file(database: &Path, suffix: &str) -> PathBuf {
     let mut name = database.as_os_str().to_owned();
     name.push(suffix);
     PathBuf::from(name)
+}
+
+/// A temporary copy beside `target` that no other snapshot uses: the application and `waypoint mcp` take
+/// the same daily backup, and a shared name lets one remove or overwrite the copy the other is writing.
+/// The process id keeps two programs apart, the counter two stores of one program.
+fn partial_path(target: &Path) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    side_file(
+        target,
+        &format!(
+            ".{}.{}.partial",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ),
+    )
 }
 
 /// Creates `path` empty and readable by its owner only, unless it exists already.
