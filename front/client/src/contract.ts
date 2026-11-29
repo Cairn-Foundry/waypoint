@@ -234,7 +234,15 @@ depends_on?: Array<string>,
  */
 assignees?: Array<string>, };
 
-export type TicketPatch = { title?: string, description?: string, type?: string, priority?: Priority, 
+export type TicketPatch = { title?: string, description?: string, 
+/**
+ * Acceptance criteria to append.
+ */
+add_acceptance_criteria?: Array<string>, 
+/**
+ * Subtasks to append.
+ */
+add_subtasks?: Array<string>, type?: string, priority?: Priority, 
 /**
  * Key of the project to move the ticket to; it gets a new key and keeps the old one as an alias.
  */

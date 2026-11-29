@@ -4,7 +4,7 @@
 //! The handler of each tool: its arguments into a core call, the answer into a readable view.
 
 use serde_json::Value;
-use waypoint_api::{CaptureInput, ChecklistKind, TicketFilter};
+use waypoint_api::{CaptureInput, TicketFilter};
 use waypoint_core::{ActorCtx, Result, Workspace};
 
 use super::{
@@ -166,17 +166,7 @@ pub(super) fn create_tickets(ws: &Workspace, ctx: &ActorCtx, arguments: Value) -
 
 pub(super) fn update_ticket(ws: &Workspace, ctx: &ActorCtx, arguments: Value) -> Result<Answer> {
     let p: UpdateTicketParams = params(arguments)?;
-    let mut updated = ws.update_ticket(ctx, &p.key, p.patch)?;
-    let items = [
-        (ChecklistKind::Criterion, p.add_acceptance_criteria),
-        (ChecklistKind::Subtask, p.add_subtasks),
-    ];
-    for (kind, texts) in items {
-        for text in texts.into_iter().flatten() {
-            updated = ws.add_checklist_item(ctx, &updated.key, kind, &text)?;
-        }
-    }
-    ticket(ws, updated, "updated")
+    ticket(ws, ws.update_ticket(ctx, &p.key, p.patch)?, "updated")
 }
 
 pub(super) fn set_status(ws: &Workspace, ctx: &ActorCtx, arguments: Value) -> Result<Answer> {

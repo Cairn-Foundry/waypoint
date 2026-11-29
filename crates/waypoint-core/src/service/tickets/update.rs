@@ -4,7 +4,7 @@
 //! The patch of a ticket, each changed field noted in its activity entry.
 
 use serde_json::{Value, json};
-use waypoint_api::{Ticket, TicketPatch};
+use waypoint_api::{ChecklistKind, Ticket, TicketPatch};
 
 use super::{apply_fields, key_of, next_number, resolve_label};
 use crate::rules::{TEXT_MAX, TITLE_MAX, position, ticket_key};
@@ -206,6 +206,15 @@ impl Workspace {
                 {
                     tx.delete_ticket_label(&ticket.id, &found.id)?;
                     changes.insert(format!("label:{}", found.id), json!({ "removed": true }));
+                }
+            }
+            let items = [
+                (ChecklistKind::Criterion, &patch.add_acceptance_criteria),
+                (ChecklistKind::Subtask, &patch.add_subtasks),
+            ];
+            for (kind, texts) in items {
+                for text in texts.iter().flatten() {
+                    self.append_checklist_item(tx, ctx, &ticket, kind, text)?;
                 }
             }
             if let Some(values) = &patch.custom_fields {

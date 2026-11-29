@@ -740,6 +740,14 @@ dto! {
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub description: Option<String>,
+        /// Acceptance criteria to append.
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        pub add_acceptance_criteria: Option<Vec<String>>,
+        /// Subtasks to append.
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        pub add_subtasks: Option<Vec<String>>,
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub r#type: Option<String>,

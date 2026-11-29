@@ -10,26 +10,6 @@
         "type": "string",
         "description": "Ticket key."
       },
-      "add_acceptance_criteria": {
-        "type": [
-          "array",
-          "null"
-        ],
-        "items": {
-          "type": "string"
-        },
-        "description": "Acceptance criteria to append."
-      },
-      "add_subtasks": {
-        "type": [
-          "array",
-          "null"
-        ],
-        "items": {
-          "type": "string"
-        },
-        "description": "Subtasks to append."
-      },
       "title": {
         "type": [
           "string",
@@ -42,6 +22,28 @@
           "string",
           "null"
         ],
+        "default": null
+      },
+      "add_acceptance_criteria": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Acceptance criteria to append.",
+        "default": null
+      },
+      "add_subtasks": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "Subtasks to append.",
         "default": null
       },
       "type": {

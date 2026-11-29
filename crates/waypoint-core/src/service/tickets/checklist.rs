@@ -8,32 +8,44 @@ use waypoint_api::{ChecklistItem, ChecklistKind, Ticket};
 
 use crate::rules::position;
 use crate::service::{Entity, clean_text, find_ticket};
+use crate::store::{TicketRow, Tx};
 use crate::{ActorCtx, Error, Result, Workspace, new_id};
 
 impl Workspace {
     pub fn add_checklist_item(&self, ctx: &ActorCtx, key: &str, kind: ChecklistKind, text: &str) -> Result<Ticket> {
-        let text = clean_text("text", text, 1000, true)?;
         let id = self.write(|tx| {
             let ticket = find_ticket(tx, key)?;
-            let items = tx.checklist(&ticket.id)?;
-            let item = ChecklistItem {
-                id: new_id(),
-                kind,
-                text: text.clone(),
-                checked: false,
-                position: position::after(items.iter().map(|i| i.position.as_str()).max()),
-            };
-            tx.upsert_checklist_item(&ticket.id, &item)?;
-            self.log(
-                tx,
-                ctx,
-                Entity::ticket(&ticket),
-                "checklist.added",
-                json!({ "kind": kind, "text": item.text }),
-            )?;
+            self.append_checklist_item(tx, ctx, &ticket, kind, text)?;
             Ok(ticket.id)
         })?;
         self.ticket_view(&id)
+    }
+
+    /// Appends one item at the end of the checklist of `ticket`, inside the caller's transaction.
+    pub(super) fn append_checklist_item(
+        &self,
+        tx: &mut dyn Tx,
+        ctx: &ActorCtx,
+        ticket: &TicketRow,
+        kind: ChecklistKind,
+        text: &str,
+    ) -> Result<()> {
+        let items = tx.checklist(&ticket.id)?;
+        let item = ChecklistItem {
+            id: new_id(),
+            kind,
+            text: clean_text("text", text, 1000, true)?,
+            checked: false,
+            position: position::after(items.iter().map(|i| i.position.as_str()).max()),
+        };
+        tx.upsert_checklist_item(&ticket.id, &item)?;
+        self.log(
+            tx,
+            ctx,
+            Entity::ticket(ticket),
+            "checklist.added",
+            json!({ "kind": kind, "text": item.text }),
+        )
     }
 
     /// Edits, checks or moves a checklist item. `key` must be the ticket that holds it.

@@ -215,6 +215,23 @@ fn the_dor_refusal_names_the_missing_rule() {
 }
 
 #[test]
+fn a_refused_update_changes_nothing() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Before", "description": "Context." }] }),
+    );
+    session.err(
+        "update_ticket",
+        json!({ "key": "DEMO-1", "title": "After", "add_acceptance_criteria": ["Works", ""] }),
+    );
+    let ticket = session.ok("get_ticket", json!({ "key": "DEMO-1" }));
+    assert_eq!(ticket["title"], "Before");
+    assert_eq!(ticket["acceptance_criteria"], json!([]));
+}
+
+#[test]
 fn an_agent_reads_takes_comments_checks_links_and_moves_a_ticket() {
     let mut session = Session::new("demo-agent");
     demo(&mut session);

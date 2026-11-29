@@ -112,10 +112,6 @@ pub struct CreateTicketsParams {
 pub struct UpdateTicketParams {
     /// Ticket key.
     pub key: String,
-    /// Acceptance criteria to append.
-    pub add_acceptance_criteria: Option<Vec<String>>,
-    /// Subtasks to append.
-    pub add_subtasks: Option<Vec<String>>,
     /// Only the fields given change.
     #[serde(flatten)]
     pub patch: TicketPatch,
