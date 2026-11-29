@@ -777,6 +777,119 @@ async fn only_an_administrator_changes_what_every_member_shares() {
     );
 }
 
+/// Read from the table of the core, so a method that changes access is checked as it now is.
+#[tokio::test]
+async fn every_admin_method_is_refused_to_a_member_and_open_to_an_administrator() {
+    use waypoint_core::rpc::{self, Access};
+    let s = setup();
+    let alex = bearer_of(&s.app, "alex").await;
+    let sam = bearer_of(&s.app, "sam").await;
+    let admin: Vec<&str> = rpc::methods()
+        .filter(|m| rpc::access(m) == Some(Access::Admin))
+        .collect();
+    assert!(!admin.is_empty());
+    for method in admin {
+        let refused = rpc(&s.app, &alex, method, json!({})).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{method} is open to a member");
+        assert_eq!(refused.body["code"], "forbidden", "{method}");
+        let admitted = rpc(&s.app, &sam, method, json!({})).await;
+        assert_ne!(
+            admitted.status,
+            StatusCode::FORBIDDEN,
+            "{method} is refused to an administrator: {:?}",
+            admitted.body
+        );
+    }
+    for method in rpc::methods().filter(|m| rpc::access(m) == Some(Access::Member)) {
+        let answer = rpc(&s.app, &alex, method, json!({})).await;
+        assert_ne!(
+            answer.status,
+            StatusCode::FORBIDDEN,
+            "{method} is refused to a member: {:?}",
+            answer.body
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_member_cannot_revoke_the_token_of_another() {
+    let s = setup();
+    let sam = bearer_of(&s.app, "sam").await;
+    let alex = bearer_of(&s.app, "alex").await;
+    let (info, secret) = s
+        .state
+        .auth
+        .create_token(&human(&s.state, "sam").actor_id, "demo-agent")
+        .expect("token");
+    let revoke = |session: &str| {
+        Request::delete(format!("/api/tokens/{}", info.id))
+            .header(header::AUTHORIZATION, format!("Bearer {session}"))
+            .body(Body::empty())
+            .expect("request")
+    };
+    let refused = send(&s.app, revoke(&alex)).await;
+    assert_eq!(refused.status, StatusCode::NOT_FOUND, "{:?}", refused.body);
+    assert!(
+        s.state.auth.resolve(&secret).expect("resolve").is_some(),
+        "the token of another member was revoked"
+    );
+    assert_eq!(send(&s.app, revoke(&sam)).await.status, StatusCode::NO_CONTENT);
+    assert!(s.state.auth.resolve(&secret).expect("resolve").is_none());
+}
+
+/// Opens the event stream of `handle`, ends its access with `end`, and waits for the server to
+/// close the stream: it checks the session every ten seconds.
+async fn assert_the_stream_closes_when(end: impl AsyncFnOnce(&Setup, &str)) {
+    let s = setup();
+    let session = bearer_of(&s.app, "alex").await;
+    let address = serve(s.state.clone()).await;
+    let (mut socket, _) = tokio_tungstenite::connect_async(events_request(address, &session))
+        .await
+        .expect("connect");
+    end(&s, &session).await;
+    let closed = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            match socket.next().await {
+                None | Some(Err(_)) | Some(Ok(tokio_tungstenite::tungstenite::Message::Close(_))) => return,
+                Some(Ok(_)) => {}
+            }
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "the stream outlived the access");
+}
+
+#[tokio::test]
+async fn the_event_stream_closes_after_logout() {
+    assert_the_stream_closes_when(async |s: &Setup, session: &str| {
+        let logout = post("/api/auth/logout")
+            .header(header::AUTHORIZATION, format!("Bearer {session}"))
+            .body(Body::empty())
+            .expect("request");
+        assert_eq!(send(&s.app, logout).await.status, StatusCode::NO_CONTENT);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_event_stream_closes_after_a_new_password() {
+    assert_the_stream_closes_when(async |s: &Setup, _: &str| {
+        s.state
+            .auth
+            .set_password("alex", "another long secret")
+            .expect("passwd");
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn the_event_stream_closes_when_the_member_is_disabled() {
+    assert_the_stream_closes_when(async |s: &Setup, _: &str| {
+        s.state.auth.disable("alex").expect("disable");
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_member_who_is_not_an_administrator_chooses_their_own_preferences() {
     let s = setup();
