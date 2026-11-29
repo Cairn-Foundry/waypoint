@@ -57,7 +57,9 @@ export function useTicketCursor(tickets: TicketSummary[]) {
       return;
     }
     const kind = PICKER_KEYS[key.toLowerCase()];
-    if (kind && (cursor ?? openKey)) {
+    // Only for a ticket on screen: the picker of a hidden one would never show, nor close.
+    const current = cursor ?? openKey;
+    if (kind && current && tickets.some((ticket) => ticket.key === current)) {
       event.preventDefault();
       setPicker(kind);
     }
