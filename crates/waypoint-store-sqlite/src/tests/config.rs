@@ -375,8 +375,15 @@ fn an_import_counts_the_trashed_tickets_a_status_holds() {
     let held = ws.get_ticket("DEMO-1").expect("ticket").status_id;
     ws.delete_ticket(&me, "DEMO-1").expect("trash");
     let mut file = ws.export_config().expect("export");
-    file.statuses.iter_mut().find(|s| s.id == held).expect("status").category = Category::Done;
-    assert_eq!(code(ws.import_config(&me, file).expect_err("held")), ErrorCode::Conflict);
+    file.statuses
+        .iter_mut()
+        .find(|s| s.id == held)
+        .expect("status")
+        .category = Category::Done;
+    assert_eq!(
+        code(ws.import_config(&me, file).expect_err("held")),
+        ErrorCode::Conflict
+    );
     ws.restore_ticket(&me, "DEMO-1").expect("restore");
     assert_eq!(ws.get_ticket("DEMO-1").expect("ticket").category, Category::Draft);
 }
@@ -403,19 +410,26 @@ fn an_import_only_archives_a_field_deleted_elsewhere_that_holds_values_here() {
     let other = Workspace::new(Arc::new(SqliteStore::in_memory().expect("store")));
     other.initialize("en", "Robin Example").expect("init");
     let robin = other.human_ctx().expect("human");
-    other.import_config(&robin, ws.export_config().expect("export")).expect("import");
+    other
+        .import_config(&robin, ws.export_config().expect("export"))
+        .expect("import");
     other.delete_custom_field(&robin, &size.id).expect("delete");
     ws.create_tickets(&me, "DEMO", vec![ticket("Sized")]).expect("ticket");
     let mut patch = empty_patch();
     patch.custom_fields = Some([("size".to_owned(), json!("L"))].into());
     ws.update_ticket(&me, "DEMO-1", patch).expect("size");
-    ws.import_config(&me, other.export_config().expect("export")).expect("import");
+    ws.import_config(&me, other.export_config().expect("export"))
+        .expect("import");
     let config = ws.configuration().expect("config");
     let field = config.custom_fields.iter().find(|f| f.id == size.id).expect("field");
     assert_eq!(field.key, "size");
     assert!(field.archived_at.is_some());
-    ws.update_custom_field(&me, &size.id, archived(false)).expect("unarchive");
-    assert_eq!(ws.get_ticket("DEMO-1").expect("ticket").custom_fields["size"], json!("L"));
+    ws.update_custom_field(&me, &size.id, archived(false))
+        .expect("unarchive");
+    assert_eq!(
+        ws.get_ticket("DEMO-1").expect("ticket").custom_fields["size"],
+        json!("L")
+    );
 }
 
 #[test]

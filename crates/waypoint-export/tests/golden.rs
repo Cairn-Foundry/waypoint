@@ -271,9 +271,15 @@ fn the_export_of_one_project_leaves_the_others_in_place() {
     };
     export(&ws, dir.path(), &only).expect("one project");
     let after = read_tree(&root);
-    assert!(!after.contains_key("DEMO/tickets/DEMO-2.md"), "its own folder is rewritten");
+    assert!(
+        !after.contains_key("DEMO/tickets/DEMO-2.md"),
+        "its own folder is rewritten"
+    );
     let others = |tree: &std::collections::BTreeMap<String, String>| -> Vec<String> {
-        tree.keys().filter(|k| !k.starts_with("DEMO/") && k.contains('/')).cloned().collect()
+        tree.keys()
+            .filter(|k| !k.starts_with("DEMO/") && k.contains('/'))
+            .cloned()
+            .collect()
     };
     assert!(!others(&before).is_empty());
     assert_eq!(others(&before), others(&after), "the other projects and the inbox stay");

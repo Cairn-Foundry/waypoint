@@ -469,7 +469,10 @@ fn a_raw_copy_is_restored_with_the_commits_of_its_wal() {
     )
     .expect("project");
     let wal = crate::side_file(&path, "-wal");
-    assert!(std::fs::metadata(&wal).expect("wal").len() > 0, "the commits sit in the WAL");
+    assert!(
+        std::fs::metadata(&wal).expect("wal").len() > 0,
+        "the commits sit in the WAL"
+    );
     let raw = dir.path().join("waypoint-2026-11-01T09-00-00-before-restore.db");
     std::fs::copy(&path, &raw).expect("raw");
     std::fs::copy(&wal, crate::side_file(&raw, "-wal")).expect("raw wal");

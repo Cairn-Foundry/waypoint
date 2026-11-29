@@ -242,8 +242,7 @@ impl Candidate {
                 std::fs::remove_file(&side).map_err(|e| Error::Storage(e.to_string()))?;
             }
         }
-        let swapped =
-            std::fs::rename(&self.path, database).map_err(|e| Error::Storage(format!("cannot restore: {e}")));
+        let swapped = std::fs::rename(&self.path, database).map_err(|e| Error::Storage(format!("cannot restore: {e}")));
         #[cfg(not(windows))]
         drop(lock);
         swapped

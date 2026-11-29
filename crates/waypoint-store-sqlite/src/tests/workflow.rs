@@ -18,12 +18,19 @@ fn a_ready_ticket_of_an_archived_project_cannot_be_claimed() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);
     let agent = ws.ensure_agent("demo-agent").expect("agent");
-    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Ready")]).expect("ticket");
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Ready")])
+        .expect("ticket");
     ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
     ws.archive_project(&me, "DEMO", true).expect("archive");
-    assert_eq!(code(ws.claim_ticket(&agent, "DEMO-1").expect_err("archived")), ErrorCode::Conflict);
+    assert_eq!(
+        code(ws.claim_ticket(&agent, "DEMO-1").expect_err("archived")),
+        ErrorCode::Conflict
+    );
     ws.archive_project(&me, "DEMO", false).expect("restore");
-    assert_eq!(ws.claim_ticket(&agent, "DEMO-1").expect("claim").category, Category::InProgress);
+    assert_eq!(
+        ws.claim_ticket(&agent, "DEMO-1").expect("claim").category,
+        Category::InProgress
+    );
 }
 
 #[test]
@@ -40,7 +47,11 @@ fn a_batch_starts_a_ticket_on_a_closed_one_whatever_their_order() {
             status: Some("done".into()),
             ..ready_ticket("Finished")
         };
-        let batch = if flipped { vec![finished, started] } else { vec![started, finished] };
+        let batch = if flipped {
+            vec![finished, started]
+        } else {
+            vec![started, finished]
+        };
         let created = ws.create_tickets(&me, "DEMO", batch).expect("batch");
         let mut categories: Vec<Category> = created.iter().map(|t| t.category).collect();
         categories.sort_by_key(|c| c.as_str());

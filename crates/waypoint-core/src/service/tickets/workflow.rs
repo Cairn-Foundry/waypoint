@@ -60,7 +60,10 @@ impl Workspace {
                             || other.project_id != ticket.project_id
                             || other.status_id != ticket.status_id
                         {
-                            return Err(Error::invalid(field, format!("`{key}` is not another ticket of this column")));
+                            return Err(Error::invalid(
+                                field,
+                                format!("`{key}` is not another ticket of this column"),
+                            ));
                         }
                         Ok(Some(other.position))
                     }
@@ -112,7 +115,11 @@ impl Workspace {
             let ticket = find_ticket(tx, key)?;
             let ticket_key = key_of(tx, &ticket)?;
             // An archived project takes no new work, as it takes no new ticket.
-            if let Some(project) = tx.projects()?.iter().find(|p| Some(&p.id) == ticket.project_id.as_ref()) {
+            if let Some(project) = tx
+                .projects()?
+                .iter()
+                .find(|p| Some(&p.id) == ticket.project_id.as_ref())
+            {
                 require_open(project)?;
             }
             match loaded.category_of(&ticket.status_id) {

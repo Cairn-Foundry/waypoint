@@ -266,7 +266,8 @@ fn a_move_takes_its_neighbours_in_its_own_column_and_keeps_the_trashed_ones_apar
     project(&ws, &me, "SAMPLE", false);
     ws.create_tickets(&me, "DEMO", vec![ticket("A"), ticket("B"), ticket("C")])
         .expect("tickets");
-    ws.create_tickets(&me, "SAMPLE", vec![ticket("Elsewhere")]).expect("ticket");
+    ws.create_tickets(&me, "SAMPLE", vec![ticket("Elsewhere")])
+        .expect("ticket");
     let place = |key: &str, after: Option<Option<&str>>, before: Option<Option<&str>>| {
         ws.move_ticket(
             &me,
@@ -290,7 +291,8 @@ fn a_move_takes_its_neighbours_in_its_own_column_and_keeps_the_trashed_ones_apar
             "{after:?} {before:?}"
         );
     }
-    ws.set_status(&me, "DEMO-2", "Cancelled", false, Some("Not needed")).expect("cancel");
+    ws.set_status(&me, "DEMO-2", "Cancelled", false, Some("Not needed"))
+        .expect("cancel");
     assert_eq!(
         code(place("DEMO-1", Some(Some("DEMO-2")), None).expect_err("another status")),
         ErrorCode::ValidationFailed
