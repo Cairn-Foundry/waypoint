@@ -92,6 +92,9 @@ export function ColorPicker({
           className="flex items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
+            // The popover is portaled out of the DOM, not out of the React tree: its submit would
+            // still bubble to a form the picker sits in (a new label, a type) and save it.
+            event.stopPropagation();
             const color = parseHex(hex);
             if (color) {
               pick(color);

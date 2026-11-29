@@ -99,4 +99,20 @@ describe('ColorPicker', () => {
     fireEvent.click(await screen.findByRole('radio', { name: '#2563EB' }));
     expect(onChange).toHaveBeenCalledWith('#2563EB');
   });
+
+  it('keeps the submit of its hex code from the form it sits in', async () => {
+    const onChange = vi.fn();
+    const onOuterSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <form onSubmit={onOuterSubmit}>
+        <ColorPicker value="#71717A" label="Color" onChange={onChange} />
+      </form>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Color' }));
+    const hex = await screen.findByLabelText('Hex code');
+    fireEvent.change(hex, { target: { value: '#2563EB' } });
+    fireEvent.submit(hex.closest('form') as HTMLFormElement);
+    expect(onChange).toHaveBeenCalledWith('#2563EB');
+    expect(onOuterSubmit).not.toHaveBeenCalled();
+  });
 });
