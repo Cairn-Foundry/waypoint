@@ -57,14 +57,21 @@ pub(crate) async fn mcp(State(state): State<Arc<AppState>>, authed: Authed, body
         Err(error) => return Ok(mcp_refusal(-32700, format!("parse error: {error}"))),
     };
     // A batch inside a batch is not JSON-RPC, and would carry the limit to the power of its depth.
-    if message
-        .as_array()
-        .is_some_and(|batch| batch.len() > MCP_BATCH_MAX || batch.iter().any(Value::is_array))
+    if let Some(batch) = message.as_array()
+        && (batch.len() > MCP_BATCH_MAX || batch.iter().any(Value::is_array))
     {
-        return Ok(mcp_refusal(
-            -32600,
-            format!("a batch holds {MCP_BATCH_MAX} messages at most, none of them a batch"),
-        ));
+        // Each request of the batch gets its refusal under its own id: a client waits on none of them.
+        let reason = format!("a batch holds {MCP_BATCH_MAX} messages at most, none of them a batch");
+        let refusals: Vec<Value> = batch
+            .iter()
+            .filter_map(|request| request.get("id"))
+            .map(|id| json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32600, "message": reason } }))
+            .collect();
+        return Ok(if refusals.is_empty() {
+            mcp_refusal(-32600, reason)
+        } else {
+            Json(refusals).into_response()
+        });
     }
     let ws = state.ws.clone();
     let answer = blocking(move || waypoint_mcp::Server::for_actor(ws, authed.ctx).handle(message)).await?;

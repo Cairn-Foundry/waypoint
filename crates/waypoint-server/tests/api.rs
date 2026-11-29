@@ -506,7 +506,14 @@ async fn an_mcp_batch_is_bounded_and_flat() {
     assert_eq!(answered.body.as_array().map(Vec::len), Some(32), "{:?}", answered.body);
     let large: Vec<Value> = (0..33).map(capture).collect();
     let refused = send(&s.app, mcp(Value::Array(large))).await;
-    assert_eq!(refused.body["error"]["code"], -32600, "{:?}", refused.body);
+    let refusals = refused.body.as_array().expect("one refusal per request");
+    assert_eq!(refusals.len(), 33, "{:?}", refused.body);
+    assert!(
+        refusals
+            .iter()
+            .enumerate()
+            .all(|(id, r)| r["id"] == json!(id) && r["error"]["code"] == -32600)
+    );
     let nested = json!([[capture(1), capture(2)], [capture(3)]]);
     let refused = send(&s.app, mcp(nested)).await;
     assert_eq!(refused.body["error"]["code"], -32600, "{:?}", refused.body);
