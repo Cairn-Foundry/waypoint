@@ -198,6 +198,22 @@ async fn logs_in_refuses_a_wrong_password_and_backs_off() {
 }
 
 #[tokio::test]
+async fn a_login_refuses_a_long_handle_and_a_large_body_before_any_check() {
+    let s = setup();
+    let long = post("/api/auth/login")
+        .body(json_body(json!({ "handle": "a".repeat(41), "password": PASSWORD })))
+        .expect("request");
+    let answer = send(&s.app, long).await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(answer.body["code"], "validation_failed");
+    let large = post("/api/auth/login")
+        .body(json_body(json!({ "handle": "sam", "password": "x".repeat(8 * 1024) })))
+        .expect("request");
+    assert_eq!(send(&s.app, large).await.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(login(&s.app, "sam").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn the_api_requires_a_valid_credential() {
     let s = setup();
     let anonymous = post("/api/rpc/overview").body(Body::empty()).expect("request");

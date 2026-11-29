@@ -76,7 +76,10 @@ impl AppState {
 pub fn router(state: Arc<AppState>) -> Router {
     let api = Router::new()
         .route("/api/health", get(session::health))
-        .route("/api/auth/login", post(session::login))
+        .route(
+            "/api/auth/login",
+            post(session::login).layer(DefaultBodyLimit::max(session::LOGIN_BODY_LIMIT)),
+        )
         .route("/api/auth/logout", post(session::logout))
         .route("/api/auth/me", get(session::me))
         .route("/api/tokens", get(tokens::list_tokens).post(tokens::create_token))

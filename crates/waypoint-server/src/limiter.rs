@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
 
 use crate::error::{ApiError, ApiResult, blocking};
@@ -40,14 +41,21 @@ impl PasswordGate {
     }
 }
 
-/// Exponential backoff on failed logins, per client address and per handle.
+/// Exponential backoff on failed logins, per client address and per handle. A key is kept as its
+/// SHA-256, so a long handle costs the map no more than a short one.
 #[derive(Default)]
 pub(crate) struct Limiter {
-    failures: Mutex<HashMap<String, (u32, Instant)>>,
+    failures: Mutex<HashMap<[u8; 32], (u32, Instant)>>,
 }
 
 const FREE_ATTEMPTS: u32 = 5;
 const MAX_LOCK_SECS: u64 = 900;
+/// Past this many keys the map is pruned, so a scan of fresh handles never grows it without end.
+const MAX_KEYS: usize = 10_000;
+
+fn digest(key: &str) -> [u8; 32] {
+    Sha256::digest(key.as_bytes()).into()
+}
 
 impl Limiter {
     /// Seconds to wait before another attempt, if any key is locked.
@@ -55,7 +63,7 @@ impl Limiter {
         let failures = self.failures.lock().ok()?;
         let now = Instant::now();
         keys.iter()
-            .filter_map(|key| failures.get(key))
+            .filter_map(|key| failures.get(&digest(key)))
             .filter(|(_, until)| *until > now)
             .map(|(_, until)| (*until - now).as_secs().max(1))
             .max()
@@ -65,26 +73,41 @@ impl Limiter {
         let Ok(mut failures) = self.failures.lock() else { return };
         let now = Instant::now();
         for key in keys {
-            let entry = failures.entry(key.clone()).or_insert((0, now));
+            let entry = failures.entry(digest(key)).or_insert((0, now));
             entry.0 += 1;
             if entry.0 >= FREE_ATTEMPTS {
                 let secs = 2u64.saturating_pow(entry.0 - FREE_ATTEMPTS).min(MAX_LOCK_SECS);
                 entry.1 = now + Duration::from_secs(secs);
             }
         }
-        // Old entries go, so a scan of handles cannot grow the map without end.
-        if failures.len() > 10_000 {
-            failures.retain(|_, (_, until)| *until > now);
+        if failures.len() > MAX_KEYS {
+            prune(&mut failures, now);
         }
     }
 
     pub(crate) fn succeed(&self, keys: &[String]) {
         if let Ok(mut failures) = self.failures.lock() {
             for key in keys {
-                failures.remove(key);
+                failures.remove(&digest(key));
             }
         }
     }
+}
+
+/// Drops the keys no longer locked, then, if a flood of locked keys still fills the map, those whose
+/// lock ends first: the long locks of a handle under a real attack are the last to go. It prunes to
+/// three quarters of the bound, so a full map is not scanned again on the very next failure.
+fn prune(failures: &mut HashMap<[u8; 32], (u32, Instant)>, now: Instant) {
+    failures.retain(|_, (_, until)| *until > now);
+    let target = MAX_KEYS * 3 / 4;
+    if failures.len() <= target {
+        return;
+    }
+    let mut ends: Vec<Instant> = failures.values().map(|(_, until)| *until).collect();
+    let excess = failures.len() - target;
+    let (_, cutoff, _) = ends.select_nth_unstable(excess - 1);
+    let cutoff = *cutoff;
+    failures.retain(|_, (_, until)| *until > cutoff);
 }
 
 #[cfg(test)]
@@ -156,5 +179,26 @@ mod tests {
             "a dropped request freed the permit of a running check"
         );
         assert_eq!(gate.0.available_permits(), 2);
+    }
+
+    #[test]
+    fn a_flood_of_handles_stays_bounded_and_keeps_the_long_locks() {
+        let limiter = Limiter::default();
+        let target = vec!["handle:sam".to_owned()];
+        for _ in 0..15 {
+            limiter.fail(&target);
+        }
+        let locked = limiter.locked_for(&target).expect("locked");
+        for n in 0..(2 * MAX_KEYS) {
+            let fresh = vec![format!("handle:{n}-{}", "x".repeat(200))];
+            for _ in 0..FREE_ATTEMPTS {
+                limiter.fail(&fresh);
+            }
+        }
+        assert!(limiter.failures.lock().expect("map").len() <= MAX_KEYS);
+        assert!(
+            limiter.locked_for(&target).is_some_and(|wait| wait + 1 >= locked),
+            "the flood lifted the lock of the attacked handle"
+        );
     }
 }

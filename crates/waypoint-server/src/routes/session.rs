@@ -19,6 +19,12 @@ use crate::error::{ApiError, ApiResult, blocking};
 use crate::extract::{Authed, ClientIp};
 use crate::{AppState, SESSION_COOKIE, SESSION_TOKEN_HEADER};
 
+/// The longest handle the core gives a member.
+const HANDLE_MAX: usize = 40;
+/// A handle of 40 bytes and a password of 1024 fit many times over: the 2 MiB of the rpc door would
+/// only let an anonymous client make the server parse and hash megabytes.
+pub(crate) const LOGIN_BODY_LIMIT: usize = 4 * 1024;
+
 #[derive(Deserialize)]
 pub(crate) struct Login {
     handle: String,
@@ -65,6 +71,14 @@ pub(crate) async fn login(
     Json(input): Json<Login>,
 ) -> ApiResult<Response> {
     let handle = input.handle.trim().to_lowercase();
+    // No member has a longer handle (the core refuses one): a longer one is refused before it costs a
+    // password check or a place in the limiter.
+    if handle.len() > HANDLE_MAX {
+        return Err(ApiError::new(
+            ErrorCode::ValidationFailed,
+            format!("a handle has {HANDLE_MAX} characters at most"),
+        ));
+    }
     // Keyed on the handle, never on the address alone: behind the TLS proxy every person shares one
     // address, and a lock on it would shut every member out.
     let keys = vec![format!("handle:{handle}"), format!("pair:{ip}:{handle}")];
