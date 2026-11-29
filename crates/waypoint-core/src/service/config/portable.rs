@@ -127,6 +127,8 @@ impl Workspace {
                         let held = tx
                             .list_tickets(&crate::store::TicketQuery {
                                 status_id: Some(same.id.clone()),
+                                // A trashed ticket comes back to its status: it holds it too.
+                                include_deleted: true,
                                 ..Default::default()
                             })?
                             .len();
@@ -181,6 +183,11 @@ impl Workspace {
                             "the field `{}` holds values: its type cannot change",
                             field.key
                         )));
+                    }
+                    // A field deleted in the other workspace may hold values here: it is only archived, as
+                    // `delete_custom_field` would refuse to delete it.
+                    if is_deleted(&field) && !values.is_empty() {
+                        field.key = same.key.clone();
                     }
                     field.id = same.id.clone();
                     merge_options(same, &mut field);

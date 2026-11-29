@@ -359,6 +359,66 @@ fn an_import_never_moves_or_archives_a_status_that_holds_tickets() {
 }
 
 #[test]
+fn an_import_counts_the_trashed_tickets_a_status_holds() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_status(
+        &me,
+        NewStatus {
+            category: Category::Draft,
+            name: "Second draft".into(),
+            color: None,
+        },
+    )
+    .expect("status");
+    ws.create_tickets(&me, "DEMO", vec![ticket("Trashed")]).expect("ticket");
+    let held = ws.get_ticket("DEMO-1").expect("ticket").status_id;
+    ws.delete_ticket(&me, "DEMO-1").expect("trash");
+    let mut file = ws.export_config().expect("export");
+    file.statuses.iter_mut().find(|s| s.id == held).expect("status").category = Category::Done;
+    assert_eq!(code(ws.import_config(&me, file).expect_err("held")), ErrorCode::Conflict);
+    ws.restore_ticket(&me, "DEMO-1").expect("restore");
+    assert_eq!(ws.get_ticket("DEMO-1").expect("ticket").category, Category::Draft);
+}
+
+#[test]
+fn an_import_only_archives_a_field_deleted_elsewhere_that_holds_values_here() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let size = ws
+        .create_custom_field(
+            &me,
+            NewCustomField {
+                key: "size".into(),
+                name: "Size".into(),
+                field_type: FieldType::Text,
+                options: None,
+                type_ids: None,
+                required_for_ready: None,
+                show_on_card: None,
+            },
+        )
+        .expect("field");
+    // The other workspace deletes the field it never used and exports again.
+    let other = Workspace::new(Arc::new(SqliteStore::in_memory().expect("store")));
+    other.initialize("en", "Robin Example").expect("init");
+    let robin = other.human_ctx().expect("human");
+    other.import_config(&robin, ws.export_config().expect("export")).expect("import");
+    other.delete_custom_field(&robin, &size.id).expect("delete");
+    ws.create_tickets(&me, "DEMO", vec![ticket("Sized")]).expect("ticket");
+    let mut patch = empty_patch();
+    patch.custom_fields = Some([("size".to_owned(), json!("L"))].into());
+    ws.update_ticket(&me, "DEMO-1", patch).expect("size");
+    ws.import_config(&me, other.export_config().expect("export")).expect("import");
+    let config = ws.configuration().expect("config");
+    let field = config.custom_fields.iter().find(|f| f.id == size.id).expect("field");
+    assert_eq!(field.key, "size");
+    assert!(field.archived_at.is_some());
+    ws.update_custom_field(&me, &size.id, archived(false)).expect("unarchive");
+    assert_eq!(ws.get_ticket("DEMO-1").expect("ticket").custom_fields["size"], json!("L"));
+}
+
+#[test]
 fn an_import_checks_its_settings_and_the_merged_limits() {
     let (ws, me) = workspace();
     let mut file = ws.export_config().expect("export");
