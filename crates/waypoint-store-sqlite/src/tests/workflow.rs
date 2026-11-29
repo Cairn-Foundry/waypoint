@@ -344,6 +344,7 @@ fn a_status_change_holds_what_a_claim_enforces() {
             after: None,
             before: None,
             force: None,
+            reason: None,
         },
     );
     assert_eq!(code(moved.expect_err("board")), ErrorCode::DorNotMet);

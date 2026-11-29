@@ -48,7 +48,7 @@ impl Workspace {
                     &mut ticket,
                     &target,
                     input.force.unwrap_or(false),
-                    None,
+                    input.reason.as_deref(),
                 )?;
             }
             // A neighbour of another column orders nothing here: its key would tie with a ticket of this one.

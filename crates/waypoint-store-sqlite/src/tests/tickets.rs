@@ -242,6 +242,7 @@ fn a_move_after_nothing_goes_on_top_and_before_nothing_at_the_bottom() {
                 after: after.map(|k| k.map(str::to_owned)),
                 before: before.map(|k| k.map(str::to_owned)),
                 force: None,
+                reason: None,
             },
         )
         .expect("move")
@@ -277,6 +278,7 @@ fn a_move_takes_its_neighbours_in_its_own_column_and_keeps_the_trashed_ones_apar
                 after: after.map(|k| k.map(str::to_owned)),
                 before: before.map(|k| k.map(str::to_owned)),
                 force: None,
+                reason: None,
             },
         )
     };
@@ -306,6 +308,32 @@ fn a_move_takes_its_neighbours_in_its_own_column_and_keeps_the_trashed_ones_apar
 }
 
 #[test]
+fn a_move_cancels_with_its_reason_and_takes_its_place_at_once() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("A"), ticket("B")])
+        .expect("tickets");
+    ws.set_status(&me, "DEMO-1", "Cancelled", false, Some("Not needed"))
+        .expect("cancel");
+    let moved = ws
+        .move_ticket(
+            &me,
+            MoveTicket {
+                key: "DEMO-2".into(),
+                status: Some("Cancelled".into()),
+                after: None,
+                before: Some(Some("DEMO-1".into())),
+                force: None,
+                reason: Some("Done elsewhere".into()),
+            },
+        )
+        .expect("move");
+    assert_eq!(moved.category, Category::Cancelled);
+    assert!(moved.position < ws.get_ticket("DEMO-1").expect("ticket").position);
+    assert_eq!(moved.comments.last().expect("comment").body, "Done elsewhere");
+}
+
+#[test]
 fn moves_keep_their_order() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);
@@ -319,6 +347,7 @@ fn moves_keep_their_order() {
             after: Some(None),
             before: Some(Some("DEMO-1".into())),
             force: None,
+            reason: None,
         },
     )
     .expect("move");
@@ -338,6 +367,7 @@ fn moves_keep_their_order() {
             after: Some(None),
             before: Some(None),
             force: None,
+            reason: None,
         },
     )
     .expect_err("a reason is needed");
@@ -349,6 +379,7 @@ fn moves_keep_their_order() {
             after: Some(None),
             before: Some(None),
             force: None,
+            reason: None,
         },
     )
     .expect("across");

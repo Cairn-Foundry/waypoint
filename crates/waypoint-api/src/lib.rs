@@ -997,6 +997,10 @@ dto! {
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub force: Option<bool>,
+        /// Why the ticket is cancelled, required with a cancelled status and recorded as a comment.
+        #[serde(default)]
+        #[cfg_attr(test, ts(optional))]
+        pub reason: Option<String>,
     }
 
     pub struct ActivityEvent {

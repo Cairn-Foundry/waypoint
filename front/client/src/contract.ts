@@ -301,7 +301,11 @@ before?: string | null,
 /**
  * Accept a ready status even when the DoR is not met; humans only, traced in the activity.
  */
-force?: boolean, };
+force?: boolean, 
+/**
+ * Why the ticket is cancelled, required with a cancelled status and recorded as a comment.
+ */
+reason?: string, };
 
 export type ActivityEvent = { id: number, entity_type: string, entity_id: string, ticket_id: string | null, project_id: string | null, kind: string, };
 
