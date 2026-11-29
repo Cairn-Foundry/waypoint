@@ -548,3 +548,92 @@ fn links_dependencies_and_checklist_items_come_off_a_ticket() {
     let emptied = ws.remove_checklist_item(&agent, "DEMO-2", &item).expect("remove");
     assert!(emptied.checklist.is_empty());
 }
+
+#[test]
+fn only_an_administrator_or_the_person_removes_an_assignee() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    let other_agent = ws.ensure_agent("sample-agent").expect("agent");
+    let alex = ws.create_human("alex-example", "Alex Example").expect("member");
+    let member = waypoint_core::ActorCtx {
+        actor_id: alex.id.clone(),
+        kind: waypoint_api::ActorKind::Human,
+        is_admin: false,
+    };
+    let patch = |field: &str, handles: &[&str]| -> TicketPatch {
+        serde_json::from_value(json!({ field: handles })).expect("patch")
+    };
+    let handles = |key: &str| -> Vec<String> {
+        let mut found: Vec<String> = ws
+            .get_ticket(key)
+            .expect("ticket")
+            .assignees
+            .into_iter()
+            .map(|a| a.handle)
+            .collect();
+        found.sort();
+        found
+    };
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Shared"), ready_ticket("Claimed")])
+        .expect("tickets");
+    // Adding someone else stays open to anyone.
+    ws.update_ticket(&agent, "DEMO-1", patch("add_assignees", &["alex-example"]))
+        .expect("an agent adds a person");
+    ws.update_ticket(
+        &member,
+        "DEMO-1",
+        patch("add_assignees", &["demo-agent", "sam-example"]),
+    )
+    .expect("a member adds others");
+    for (caller, removed) in [
+        (&agent, "alex-example"),
+        (&member, "demo-agent"),
+        (&other_agent, "sam-example"),
+    ] {
+        assert_eq!(
+            code(
+                ws.update_ticket(caller, "DEMO-1", patch("remove_assignees", &[removed]))
+                    .expect_err("someone else")
+            ),
+            ErrorCode::Forbidden,
+            "{removed}"
+        );
+    }
+    assert_eq!(handles("DEMO-1"), ["alex-example", "demo-agent", "sam-example"]);
+    ws.update_ticket(&agent, "DEMO-1", patch("remove_assignees", &["demo-agent"]))
+        .expect("an agent leaves");
+    ws.update_ticket(&member, "DEMO-1", patch("remove_assignees", &["alex-example"]))
+        .expect("a member leaves");
+    ws.update_ticket(&agent, "DEMO-1", patch("add_assignees", &["demo-agent"]))
+        .expect("back");
+    ws.update_ticket(&me, "DEMO-1", patch("remove_assignees", &["demo-agent", "sam-example"]))
+        .expect("an administrator removes anyone");
+    assert!(handles("DEMO-1").is_empty());
+
+    // A release: by an assignee for themself, or by an administrator for everyone.
+    ws.set_status(&me, "DEMO-2", "Ready", false, None).expect("ready");
+    ws.claim_ticket(&agent, "DEMO-2").expect("claim");
+    for caller in [&member, &other_agent] {
+        assert_eq!(
+            code(ws.release_ticket(caller, "DEMO-2", None).expect_err("not theirs")),
+            ErrorCode::Forbidden
+        );
+    }
+    assert_eq!(ws.get_ticket("DEMO-2").expect("ticket").category, Category::InProgress);
+    let released = ws.release_ticket(&agent, "DEMO-2", None).expect("its own claim");
+    assert!(released.assignees.is_empty());
+    ws.claim_ticket(&agent, "DEMO-2").expect("claim again");
+    ws.update_ticket(&member, "DEMO-2", patch("add_assignees", &["alex-example"]))
+        .expect("joins");
+    let released = ws
+        .release_ticket(&me, "DEMO-2", Some("Stuck"))
+        .expect("an administrator");
+    assert_eq!(released.category, Category::Ready);
+    assert!(released.assignees.is_empty(), "no stale claimer");
+    ws.claim_ticket(&me, "DEMO-2").expect("claim");
+    ws.update_ticket(&member, "DEMO-2", patch("add_assignees", &["alex-example"]))
+        .expect("joins");
+    ws.release_ticket(&me, "DEMO-2", None).expect("an administrator leaves");
+    assert_eq!(handles("DEMO-2"), ["alex-example"]);
+}

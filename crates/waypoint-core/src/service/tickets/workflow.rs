@@ -117,7 +117,9 @@ impl Workspace {
         self.ticket_view(&id)
     }
 
-    /// Hands a ticket back: the default ready status, and the caller leaves its assignees.
+    /// Hands a ticket back: the default ready status, and the caller leaves its assignees. Only an assignee
+    /// or an administrator releases; an administrator who is not on the ticket takes every assignee off it,
+    /// so no claimer stays on work handed back.
     pub fn release_ticket(&self, ctx: &ActorCtx, key: &str, reason: Option<&str>) -> Result<Ticket> {
         let id = self.write(|tx| {
             let loaded = Loaded::load(tx)?;
@@ -125,11 +127,38 @@ impl Workspace {
             if loaded.category_of(&ticket.status_id) != Category::InProgress {
                 return Err(Error::Conflict(format!("{} is not in progress", key_of(tx, &ticket)?)));
             }
+            let assignees = tx.assignees(&ticket.id)?;
+            let leaving = if assignees.contains(&ctx.actor_id) {
+                vec![ctx.actor_id.clone()]
+            } else if ctx.is_admin {
+                assignees
+            } else {
+                return Err(Error::Forbidden(format!(
+                    "only an assignee or an administrator releases {}",
+                    key_of(tx, &ticket)?
+                )));
+            };
             let target = loaded.default_status(Category::Ready)?.clone();
             if let Some(reason) = reason.map(str::trim).filter(|r| !r.is_empty()) {
                 self.insert_comment(tx, ctx, &ticket, reason)?;
             }
-            tx.delete_assignee(&ticket.id, &ctx.actor_id)?;
+            for actor_id in &leaving {
+                tx.delete_assignee(&ticket.id, actor_id)?;
+                if *actor_id != ctx.actor_id {
+                    let handle = loaded
+                        .actors
+                        .iter()
+                        .find(|a| a.id == *actor_id)
+                        .map(|a| a.handle.clone());
+                    self.log(
+                        tx,
+                        ctx,
+                        Entity::ticket(&ticket),
+                        "assignee.removed",
+                        json!({ "actor": handle }),
+                    )?;
+                }
+            }
             self.enter_status(tx, ctx, &loaded, &mut ticket, &target, false)?;
             self.log(
                 tx,

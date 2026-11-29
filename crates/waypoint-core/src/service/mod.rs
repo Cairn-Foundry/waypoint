@@ -137,6 +137,18 @@ pub(crate) fn require_human(ctx: &ActorCtx, what: &str) -> Result<()> {
     }
 }
 
+/// Anyone may join a ticket or add someone to it, but only an administrator or the actor themself takes an
+/// actor off it: nobody drops another from the work behind their back.
+pub(crate) fn require_may_unassign(ctx: &ActorCtx, actor_id: &str) -> Result<()> {
+    if ctx.is_admin || ctx.actor_id == actor_id {
+        Ok(())
+    } else {
+        Err(Error::Forbidden(
+            "only an administrator or the assignee themself removes an assignee".into(),
+        ))
+    }
+}
+
 pub(crate) fn clean_text(field: &str, value: &str, max: usize, is_required: bool) -> Result<String> {
     let value = value.trim();
     if is_required && value.is_empty() {

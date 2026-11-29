@@ -9,7 +9,7 @@ use waypoint_api::{ChecklistKind, Ticket, TicketPatch};
 use super::{apply_fields, key_of, next_number, resolve_label};
 use crate::rules::{TEXT_MAX, TITLE_MAX, position, ticket_key};
 use crate::service::milestones::resolve_open_milestone;
-use crate::service::{Entity, clean_text, find_project, find_ticket, require_open};
+use crate::service::{Entity, clean_text, find_project, find_ticket, require_may_unassign, require_open};
 use crate::{ActorCtx, Error, Loaded, Result, Workspace};
 
 impl Workspace {
@@ -196,6 +196,7 @@ impl Workspace {
                     .actor(handle)
                     .ok_or_else(|| Error::invalid("remove_assignees", format!("unknown actor `{handle}`")))?;
                 if tx.assignees(&ticket.id)?.contains(&actor.id) {
+                    require_may_unassign(ctx, &actor.id)?;
                     tx.delete_assignee(&ticket.id, &actor.id)?;
                     self.log(
                         tx,
