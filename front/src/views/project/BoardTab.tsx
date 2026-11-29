@@ -37,7 +37,7 @@ import { useOpenTicket, useUi } from '@/lib/ui';
 
 import { TicketCursorHints, useTicketCursor } from './cursor';
 import { dropPlacement, laneOf, NO_LANE } from './drop';
-import { toTicketFilter, type Filters } from './filters';
+import { hasFilters, toTicketFilter, type Filters } from './filters';
 import { ProjectToolbar } from './ProjectToolbar';
 
 interface Lane {
@@ -248,7 +248,7 @@ export function BoardTab({
           {t('project.toolbar.swimlanes')}
         </label>
       </ProjectToolbar>
-      {tickets && all.length === 0 && filters.text === '' ? (
+      {tickets && all.length === 0 && !hasFilters(filters) ? (
         <EmptyState
           title={t('project.board.empty', { name: detail.project.name })}
           action={<Button onClick={() => openNewTicket({ project: detail.project.key })}>{t('common.actions.newTicket')} <span className="font-mono text-[11px]">C</span></Button>}

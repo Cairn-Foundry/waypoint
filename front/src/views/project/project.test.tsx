@@ -49,6 +49,13 @@ describe('BoardTab', () => {
     expect(screen.getByRole('button', { name: 'Add a ticket in Ready' })).toBeTruthy();
   });
 
+  it('keeps the board, not the empty project, when a filter matches nothing', async () => {
+    const { client } = createFakeClient({ listTickets: async () => ({ items: [], next_cursor: null, total: 0 }) });
+    renderWithApp(<BoardTab detail={detail} filters={{ ...emptyFilters, priority: 'urgent' }} onFilters={noop} />, client);
+    expect(await screen.findByRole('region', { name: 'Ready' })).toBeTruthy();
+    expect(screen.queryByText('No ticket in Demo app yet')).toBeNull();
+  });
+
   it('sends the filters to the core', async () => {
     const { client, calls } = createFakeClient();
     const filters = { ...emptyFilters, priority: 'high' as const, text: 'queue' };
