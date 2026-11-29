@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import type { Settings } from '@waypoint/client';
+import { describe, expect, it, vi } from 'vitest';
 
 import { SessionContext } from '@/lib/session';
 import { configuration, createFakeClient } from '@/test/fake-client';
@@ -57,6 +58,20 @@ describe('DorSection', () => {
       expect(calls).toContainEqual(['updateSettings', [{ dor: { ...configuration.settings.dor, milestone: !configuration.settings.dor.milestone } }]]),
     );
     expect(screen.getAllByText('Always active')).toHaveLength(2);
+  });
+
+  it('keeps the first of two quick switches in the second write, sent after the first', async () => {
+    const settled: Array<() => void> = [];
+    const updateSettings = vi.fn(() => new Promise<Settings>((resolve) => settled.push(() => resolve(configuration.settings))));
+    const { client } = createFakeClient({ updateSettings });
+    renderWithApp(<DorSection config={configuration} />, client);
+    fireEvent.click(await screen.findByRole('switch', { name: 'Attached to a milestone' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Target repository set' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+    expect(updateSettings).toHaveBeenLastCalledWith({ dor: { ...configuration.settings.dor, milestone: true } });
+    settled.shift()?.();
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(2));
+    expect(updateSettings).toHaveBeenLastCalledWith({ dor: { ...configuration.settings.dor, milestone: true, repository: false } });
   });
 });
 

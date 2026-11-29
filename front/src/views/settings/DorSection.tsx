@@ -4,10 +4,12 @@
 // The Definition of Ready: two rules always apply, the others are switched globally.
 
 import type { Configuration, DorRule, DorSettings } from '@waypoint/client';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Switch } from '@/components/ui/switch';
-import { useAction } from '@/lib/queries';
+import { keys, useAction } from '@/lib/queries';
 
 import { SettingsSection } from './parts';
 
@@ -21,8 +23,27 @@ const OPTIONAL: Partial<Record<DorRule, keyof DorSettings>> = {
 
 export function DorSection({ config }: { config: Configuration }) {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const save = useAction((client, dor: DorSettings) => client.updateSettings({ dor }));
-  const dor = config.settings.dor;
+  // The settings are replaced whole: each switch sends what the screen shows, writes go one after
+  // the other, and the screen keeps its own copy until the configuration read back has them all.
+  const [shown, setShown] = useState<DorSettings | null>(null);
+  const writes = useRef({ queue: Promise.resolve(), pending: 0 });
+  const dor = shown ?? config.settings.dor;
+
+  const toggle = (setting: keyof DorSettings, checked: boolean) => {
+    const next = { ...dor, [setting]: checked };
+    setShown(next);
+    const state = writes.current;
+    state.pending += 1;
+    state.queue = state.queue.then(async () => {
+      await save.run(next);
+      state.pending -= 1;
+      if (state.pending > 0) return;
+      await queryClient.invalidateQueries({ queryKey: keys.configuration });
+      if (state.pending === 0) setShown(null);
+    });
+  };
 
   return (
     <SettingsSection id="dor" title={t('settings.sections.dor')} hint={t('settings.dor.hint')}>
@@ -40,7 +61,7 @@ export function DorSection({ config }: { config: Configuration }) {
                 <Switch
                   checked={dor[setting]}
                   aria-label={name}
-                  onCheckedChange={(checked) => void save.run({ ...dor, [setting]: checked })}
+                  onCheckedChange={(checked) => toggle(setting, checked)}
                 />
               ) : (
                 <span className="rounded-full bg-muted px-2 py-px text-[11px] text-subtle">{t('settings.dor.alwaysOn')}</span>
