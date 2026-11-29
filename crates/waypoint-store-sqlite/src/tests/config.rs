@@ -817,3 +817,71 @@ fn a_status_moves_only_inside_its_category() {
         ErrorCode::NotFound
     );
 }
+
+#[test]
+fn an_import_points_its_fields_at_the_local_types() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let (other, them) = workspace();
+    let other_types = other.configuration().expect("config").types;
+    let other_bug = other_types.iter().find(|t| t.name == "Bug").expect("bug").clone();
+    other
+        .create_custom_field(
+            &them,
+            NewCustomField {
+                key: "steps".into(),
+                name: "Steps".into(),
+                field_type: FieldType::Text,
+                options: None,
+                type_ids: Some(vec![other_bug.id.clone()]),
+                required_for_ready: Some(true),
+                show_on_card: None,
+            },
+        )
+        .expect("field");
+    ws.import_config(&me, other.export_config().expect("export"))
+        .expect("import");
+    let config = ws.configuration().expect("config");
+    let bug = config.types.iter().find(|t| t.name == "Bug").expect("bug");
+    let steps = config.custom_fields.iter().find(|f| f.key == "steps").expect("steps");
+    assert_eq!(steps.type_ids, vec![bug.id.clone()]);
+    let as_bug = waypoint_api::NewTicket {
+        r#type: Some("Bug".into()),
+        ..ready_ticket("A bug")
+    };
+    ws.create_tickets(&me, "DEMO", vec![as_bug, ready_ticket("A task")])
+        .expect("tickets");
+    match ws.set_status(&me, "DEMO-1", "Ready", false, None).expect_err("steps") {
+        Error::DorNotMet(rules) => assert_eq!(rules, [DorRule::RequiredFields]),
+        other => panic!("unexpected {other:?}"),
+    }
+    ws.set_status(&me, "DEMO-2", "Ready", false, None)
+        .expect("a task needs no steps");
+
+    // A type neither the file nor the workspace holds is dropped; a field left with none is refused.
+    let steps_of = |file: &mut waypoint_api::ConfigFile| {
+        file.custom_fields
+            .iter_mut()
+            .find(|f| f.key == "steps")
+            .expect("steps")
+            .type_ids
+            .clone_from(&vec![other_bug.id.clone(), "no-such-type".into()]);
+    };
+    let mut file = other.export_config().expect("export");
+    steps_of(&mut file);
+    ws.import_config(&me, file.clone()).expect("import");
+    let fields = ws.configuration().expect("config").custom_fields;
+    assert_eq!(
+        fields.iter().find(|f| f.key == "steps").expect("steps").type_ids,
+        vec![bug.id.clone()]
+    );
+    file.custom_fields
+        .iter_mut()
+        .find(|f| f.key == "steps")
+        .expect("steps")
+        .type_ids = vec!["no-such-type".into()];
+    assert_eq!(
+        code(ws.import_config(&me, file).expect_err("no known type")),
+        ErrorCode::ValidationFailed
+    );
+}

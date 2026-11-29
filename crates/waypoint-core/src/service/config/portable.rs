@@ -3,6 +3,8 @@
 
 //! The portable configuration file: export it from one workspace, merge it into another.
 
+use std::collections::HashMap;
+
 use serde_json::json;
 use waypoint_api::{Category, ConfigFile, Configuration, CustomField, FieldType, Status, TicketType};
 
@@ -114,16 +116,34 @@ impl Workspace {
                 tx.upsert_status(&status)?;
             }
             let existing = tx.ticket_types()?;
-            for kind in &file.types {
-                let mut kind = kind.clone();
+            // The fields of the file name its types by the ids of the other workspace.
+            let mut type_ids: HashMap<String, String> = existing.iter().map(|t| (t.id.clone(), t.id.clone())).collect();
+            for in_file in &file.types {
+                let mut kind = in_file.clone();
                 if let Some(same) = existing.iter().find(|t| t.id == kind.id || t.name == kind.name) {
                     kind.id = same.id.clone();
                 }
+                type_ids.insert(in_file.id.clone(), kind.id.clone());
                 tx.upsert_ticket_type(&kind)?;
             }
             let existing = tx.custom_fields()?;
             for field in &file.custom_fields {
                 let mut field = field.clone();
+                let named = !field.type_ids.is_empty();
+                let mut local: Vec<String> = Vec::new();
+                for id in field.type_ids.iter().filter_map(|id| type_ids.get(id)) {
+                    if !local.contains(id) {
+                        local.push(id.clone());
+                    }
+                }
+                // No type at all means every type: a field meant for some types never widens to all of them.
+                if named && local.is_empty() {
+                    return Err(Error::invalid(
+                        "custom_fields",
+                        format!("the field `{}` names no known ticket type", field.key),
+                    ));
+                }
+                field.type_ids = local;
                 if let Some(same) = existing.iter().find(|f| f.id == field.id || f.key == field.key) {
                     let values = tx.values_of_field(&same.id)?;
                     if same.field_type != field.field_type && !values.is_empty() {
