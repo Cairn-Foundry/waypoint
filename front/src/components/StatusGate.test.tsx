@@ -61,7 +61,7 @@ describe('StatusGate', () => {
     );
   });
 
-  it('keeps the place a card was dropped at in the cancelled column', async () => {
+  it('cancels a dropped card and keeps its place in one request', async () => {
     const { client, calls } = createFakeClient();
     renderWithApp(<Trigger status="s-cancelled" after="DEMO-2" before="DEMO-3" />, client);
     fireEvent.click(await screen.findByRole('button', { name: 'move' }));
@@ -70,12 +70,14 @@ describe('StatusGate', () => {
     await waitFor(() => expect(calls.some(([name]) => name === 'moveTicket')).toBe(true));
     const writes = calls.filter(([name]) => name === 'setStatus' || name === 'moveTicket');
     expect(writes).toEqual([
-      ['setStatus', ['DEMO-1', 's-cancelled', { force: false, reason: 'Out of scope' }]],
-      ['moveTicket', [{ key: 'DEMO-1', after: 'DEMO-2', before: 'DEMO-3' }]],
+      [
+        'moveTicket',
+        [{ key: 'DEMO-1', status: 's-cancelled', force: false, reason: 'Out of scope', after: 'DEMO-2', before: 'DEMO-3' }],
+      ],
     ]);
   });
 
-  it('refreshes the board when the cancellation lands but the move after it fails', async () => {
+  it('refreshes the board when a cancelling move fails', async () => {
     const moveTicket = vi.fn(async () => {
       throw new WaypointError({ code: 'conflict', message: 'the neighbours moved' });
     });

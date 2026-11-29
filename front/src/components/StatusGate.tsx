@@ -66,24 +66,19 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
     async (request: StatusRequest, force: boolean, cancelReason?: string) => {
       const isPlaced = request.after !== undefined || request.before !== undefined;
       try {
-        // A move carries no reason: a cancellation changes the status first, then takes its place.
-        if (cancelReason || !isPlaced) {
+        // One request, so a cancellation never stays without the place it was dropped on.
+        if (isPlaced) {
+          const move: MoveTicket = { key: request.key, status: request.status, force };
+          if (cancelReason) move.reason = cancelReason;
+          if (request.after !== undefined) move.after = request.after;
+          if (request.before !== undefined) move.before = request.before;
+          await client.moveTicket(move);
+        } else {
           const options: { force: boolean; reason?: string } = { force };
           if (cancelReason) options.reason = cancelReason;
           await client.setStatus(request.key, request.status, options);
         }
-        if (isPlaced) {
-          const move: MoveTicket = { key: request.key };
-          if (!cancelReason) {
-            move.status = request.status;
-            move.force = force;
-          }
-          if (request.after !== undefined) move.after = request.after;
-          if (request.before !== undefined) move.before = request.before;
-          await client.moveTicket(move);
-        }
       } finally {
-        // Even a failed move may follow a status already changed (a cancellation): the screen rereads.
         void queryClient.invalidateQueries();
       }
     },
