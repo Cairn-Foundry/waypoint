@@ -207,3 +207,20 @@ fn an_idle_request_writes_nothing_and_logs_nothing() {
     ws.archive_project(&me, "DEMO", true).expect("again");
     assert_eq!(ws.last_activity_id().expect("last"), last + 1);
 }
+
+#[test]
+fn every_new_actor_enters_the_history() {
+    let (ws, _me) = workspace();
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    ws.ensure_agent("demo-agent").expect("same agent");
+    let robin = ws.create_human("robin", "Robin Example").expect("member");
+    let created: Vec<String> = ws
+        .activity_since(0, 100)
+        .expect("activity")
+        .into_iter()
+        .filter(|event| event.kind == "actor.created")
+        .map(|event| event.entity_id)
+        .collect();
+    let human = ws.human_ctx().expect("human").actor_id;
+    assert_eq!(created, [human, agent.actor_id, robin.id]);
+}

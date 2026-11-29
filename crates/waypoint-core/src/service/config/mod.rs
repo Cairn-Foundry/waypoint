@@ -194,7 +194,7 @@ impl Workspace {
                 display_name,
                 created_at: self.now(),
             };
-            tx.insert_actor(&human)?;
+            self.insert_new_actor(tx, &human)?;
             // The first person reads the application in the language its statuses were seeded in.
             let preferences = Preferences {
                 language: seed_language(language).into(),

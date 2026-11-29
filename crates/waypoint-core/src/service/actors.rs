@@ -9,9 +9,27 @@ use waypoint_api::{Actor, ActorKind, Preferences, PreferencesPatch};
 use super::config::{FALLBACK_HANDLE, handle_from, is_hashed_handle};
 use super::{Entity, require_human};
 use crate::rules::NAME_MAX;
+use crate::store::Tx;
 use crate::{ActorCtx, Error, Result, Workspace, new_id};
 
 impl Workspace {
+    /// Records a new actor with its entry in the history, attributed to itself: nobody else brought it.
+    pub(super) fn insert_new_actor(&self, tx: &mut dyn Tx, actor: &Actor) -> Result<()> {
+        tx.insert_actor(actor)?;
+        let ctx = ActorCtx {
+            actor_id: actor.id.clone(),
+            kind: actor.kind,
+            is_admin: false,
+        };
+        self.log(
+            tx,
+            &ctx,
+            Entity::config("actor", &actor.id),
+            "actor.created",
+            json!({ "handle": actor.handle, "kind": actor.kind }),
+        )
+    }
+
     pub fn actors(&self) -> Result<Vec<Actor>> {
         self.read(|tx| tx.actors())
     }
@@ -53,7 +71,7 @@ impl Workspace {
                 display_name: display_name.clone(),
                 created_at: self.now(),
             };
-            tx.insert_actor(&actor)?;
+            self.insert_new_actor(tx, &actor)?;
             Ok(actor)
         })
     }
@@ -113,7 +131,7 @@ impl Workspace {
                 },
                 created_at: self.now(),
             };
-            tx.insert_actor(&actor)?;
+            self.insert_new_actor(tx, &actor)?;
             Ok(ActorCtx {
                 actor_id: actor.id,
                 kind: ActorKind::Agent,
