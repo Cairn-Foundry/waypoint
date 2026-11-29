@@ -117,7 +117,7 @@ fn open(data: &Path) -> Result<(Arc<SqliteStore>, Workspace, Arc<AuthStore>), Fa
 }
 
 fn today() -> String {
-    chrono::Utc::now().format("%Y-%m-%d").to_string()
+    backup::day(chrono::Utc::now())
 }
 
 /// The workspace and the credentials, both copied once a day into `<data>/backups`.

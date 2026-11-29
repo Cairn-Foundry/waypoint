@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use chrono::{DateTime, Utc};
 use waypoint_core::Workspace;
 
 use crate::SqliteStore;
@@ -184,6 +185,50 @@ fn a_workspace_written_by_a_newer_version_is_refused() {
     let refused = SqliteStore::open(&path).err().expect("refused");
     assert!(refused.to_string().contains("newer Waypoint"), "{refused}");
     assert_eq!(std::fs::read(&path).expect("read"), before);
+}
+
+/// Backups named by earlier versions (the local stamp of the CLI, a bare day) are still listed, in the
+/// order of their clock and not of their text, and the rotation never removes the copy it just wrote.
+#[test]
+fn backups_of_every_stamp_format_sort_by_time_and_the_new_one_is_kept() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    let store = SqliteStore::open(&path).expect("store");
+    Workspace::new(Arc::new(SqliteStore::open(&path).expect("store")))
+        .initialize("en", "Sam Example")
+        .expect("init");
+    let backups = crate::backup::backup_dir(&path);
+    // As text, the old stamp of the CLI sorts before the others of its day: 23:59:59 local time is
+    // after 00:00:01 UTC that day in every time zone.
+    for stamp in ["2026-11-27", "2026-11-28T00-00-01", "2026-11-28-235959-before-restore"] {
+        crate::backup::create(&store, &backups, stamp).expect("backup");
+    }
+    let order: Vec<String> = crate::backup::list(&backups)
+        .into_iter()
+        .map(|info| info.created_at)
+        .collect();
+    assert_eq!(
+        order,
+        ["2026-11-28-235959-before-restore", "2026-11-28T00-00-01", "2026-11-27"]
+    );
+
+    for second in 0..7 {
+        crate::backup::create(&store, &backups, &format!("2026-11-29T09-00-0{second}")).expect("backup");
+    }
+    let set_back = crate::backup::create(&store, &backups, "2026-11-01T09-00-00-before-restore").expect("backup");
+    assert!(std::path::Path::new(&set_back.path).is_file(), "the new backup is kept");
+    let kept = crate::backup::list(&backups);
+    assert_eq!(kept.len(), crate::backup::KEEP);
+    assert_eq!(kept[0].created_at, "2026-11-29T09-00-06");
+    assert_eq!(kept[crate::backup::KEEP - 1].path, set_back.path);
+    assert_eq!(
+        crate::backup::stamp(
+            DateTime::parse_from_rfc3339("2026-11-29T09:05:03+02:00")
+                .expect("time")
+                .with_timezone(&Utc)
+        ),
+        "2026-11-29T07-05-03"
+    );
 }
 
 /// A second backup in the same second replaces the first only once it is complete: a copy that fails

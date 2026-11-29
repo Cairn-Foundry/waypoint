@@ -198,6 +198,44 @@ fn restores_over_a_workspace_that_no_longer_opens() {
     assert!(doctor.status.success(), "{}", String::from_utf8_lossy(&doctor.stdout));
 }
 
+/// A full rotation of backups that all sort after the one a restore keeps aside: that copy survives
+/// the rotation, and the path printed for it holds the workspace as it was.
+#[test]
+fn the_copy_a_restore_keeps_aside_survives_a_full_rotation() {
+    let dir = tempfile::tempdir().expect("dir");
+    let db = dir.path().join("waypoint.db");
+    seed(&db, 1);
+    let backups = db.parent().expect("parent").join("backups");
+    let daily = std::fs::read_dir(&backups)
+        .expect("backups")
+        .flatten()
+        .next()
+        .expect("one")
+        .path();
+    for second in 0..7 {
+        std::fs::copy(&daily, backups.join(format!("waypoint-2999-01-01T09-00-0{second}.db"))).expect("copy");
+    }
+
+    let restored = waypoint(&db)
+        .args(["doctor", "--restore"])
+        .arg(&daily)
+        .arg("--yes")
+        .output()
+        .expect("restore");
+    let report = String::from_utf8_lossy(&restored.stdout);
+    assert!(
+        restored.status.success(),
+        "{}",
+        String::from_utf8_lossy(&restored.stderr)
+    );
+    let kept = report
+        .lines()
+        .find_map(|line| line.strip_prefix("current workspace saved to "))
+        .expect("the copy kept aside");
+    assert!(Path::new(kept).is_file(), "{kept} was rotated away");
+    assert_eq!(std::fs::read_dir(&backups).expect("backups").count(), 7);
+}
+
 #[test]
 fn answers_version_help_and_bad_usage() {
     let dir = tempfile::tempdir().expect("dir");

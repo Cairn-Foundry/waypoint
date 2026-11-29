@@ -37,7 +37,7 @@ pub fn open() -> Result<AppState, String> {
     ws.initialize(&language(), &account::person_name())
         .map_err(|e| e.to_string())?;
     let ctx = ws.human_ctx().map_err(|e| e.to_string())?;
-    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let today = backup::day(chrono::Utc::now());
     // A failed backup must not keep the application closed: it is retried on the next launch.
     let _ = backup::daily(&store, &backup::backup_dir(&db_path), &today);
     let seen = AtomicI64::new(ws.last_activity_id().unwrap_or(0));

@@ -64,8 +64,12 @@ fn open(path: &Path) -> Result<(Arc<SqliteStore>, Workspace), Failure> {
 }
 
 fn now_stamp(with_time: bool) -> String {
-    let format = if with_time { "%Y-%m-%d-%H%M%S" } else { "%Y-%m-%d" };
-    chrono::Local::now().format(format).to_string()
+    let now = chrono::Utc::now();
+    if with_time {
+        backup::stamp(now)
+    } else {
+        backup::day(now)
+    }
 }
 
 fn mcp(args: &[String]) -> Result<(), Failure> {

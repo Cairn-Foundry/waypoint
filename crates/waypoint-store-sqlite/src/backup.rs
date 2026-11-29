@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use waypoint_api::BackupInfo;
 use waypoint_core::{Error, Result};
 
@@ -20,26 +21,66 @@ pub fn backup_dir(database: &Path) -> PathBuf {
         .map_or_else(|| PathBuf::from("backups"), |dir| dir.join("backups"))
 }
 
-/// The backups in `dir`, newest first.
+/// The stamp of a backup taken at `now`. Every entry point names its backups with it, in UTC, so the
+/// files of the CLI, the application and the server sort by the same clock.
+pub fn stamp(now: DateTime<Utc>) -> String {
+    now.format(STAMP).to_string()
+}
+
+/// The day of a daily backup taken at `now`, in UTC like [`stamp`].
+pub fn day(now: DateTime<Utc>) -> String {
+    now.format(DAY).to_string()
+}
+
+const STAMP: &str = "%Y-%m-%dT%H-%M-%S";
+const DAY: &str = "%Y-%m-%d";
+/// The stamp the CLI wrote before [`stamp`], in local time.
+const OLD_CLI_STAMP: &str = "%Y-%m-%d-%H%M%S";
+
+/// When the backup of `stamp` was taken, from the stamp alone: what follows the time, such as
+/// `-before-restore`, is a label. A bare day counts from its start, in UTC.
+fn taken_at(stamp: &str) -> Option<DateTime<Utc>> {
+    if let Ok((time, _)) = NaiveDateTime::parse_and_remainder(stamp, STAMP) {
+        return Some(time.and_utc());
+    }
+    if let Ok((time, _)) = NaiveDateTime::parse_and_remainder(stamp, OLD_CLI_STAMP) {
+        return Local
+            .from_local_datetime(&time)
+            .earliest()
+            .map(|local| local.with_timezone(&Utc));
+    }
+    let (date, _) = NaiveDate::parse_and_remainder(stamp, DAY).ok()?;
+    Some(date.and_time(NaiveTime::MIN).and_utc())
+}
+
+/// The backups in `dir`, newest first. The order is the time each stamp names, not the text of the
+/// names: two stamp formats of the same day would sort apart from their clock. A name that holds no time
+/// counts from the last change of its file.
 pub fn list(dir: &Path) -> Vec<BackupInfo> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut found: Vec<BackupInfo> = entries
+    let mut found: Vec<(DateTime<Utc>, DateTime<Utc>, BackupInfo)> = entries
         .filter_map(|entry| entry.ok())
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
             let stamp = name.strip_prefix(PREFIX)?.strip_suffix(".db")?.to_owned();
             let meta = entry.metadata().ok()?;
-            Some(BackupInfo {
-                path: entry.path().to_string_lossy().into_owned(),
-                created_at: stamp,
-                size_bytes: meta.len(),
-            })
+            let modified = meta.modified().map_or(DateTime::UNIX_EPOCH, DateTime::<Utc>::from);
+            let taken = taken_at(&stamp).unwrap_or(modified);
+            Some((
+                taken,
+                modified,
+                BackupInfo {
+                    path: entry.path().to_string_lossy().into_owned(),
+                    created_at: stamp,
+                    size_bytes: meta.len(),
+                },
+            ))
         })
         .collect();
-    found.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-    found
+    found.sort_by(|a, b| (b.0, b.1, &b.2.created_at).cmp(&(a.0, a.1, &a.2.created_at)));
+    found.into_iter().map(|(_, _, info)| info).collect()
 }
 
 /// Writes a backup now, then keeps only the [`KEEP`] most recent ones.
@@ -49,7 +90,10 @@ pub fn create(store: &SqliteStore, dir: &Path, stamp: &str) -> Result<BackupInfo
     // A backup of the same stamp is replaced by the rename of the finished copy, never removed first: a
     // copy that fails then leaves the earlier one in place.
     store.snapshot_to(&target)?;
-    for old in list(dir).into_iter().skip(KEEP) {
+    // The copy just written is kept whatever its stamp says: a clock set back, or a stamp that sorts
+    // before the others, must not remove it before the caller hands out its path.
+    let others = list(dir).into_iter().filter(|old| Path::new(&old.path) != target);
+    for old in others.skip(KEEP - 1) {
         let _ = std::fs::remove_file(old.path);
     }
     let size_bytes = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
@@ -60,7 +104,7 @@ pub fn create(store: &SqliteStore, dir: &Path, stamp: &str) -> Result<BackupInfo
     })
 }
 
-/// Writes today's backup unless one exists already. `today` is `YYYY-MM-DD`.
+/// Writes today's backup unless one exists already. `today` comes from [`day`].
 pub fn daily(store: &SqliteStore, dir: &Path, today: &str) -> Result<Option<BackupInfo>> {
     if list(dir).iter().any(|backup| backup.created_at.starts_with(today)) {
         return Ok(None);

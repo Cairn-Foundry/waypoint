@@ -55,7 +55,7 @@ pub fn app_info(state: State<'_, Arc<AppState>>) -> AppInfo {
 pub async fn backup_now(state: State<'_, Arc<AppState>>) -> Result<BackupInfo, ErrorBody> {
     let state = state.inner().clone();
     blocking(move || {
-        let stamp = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%S").to_string();
+        let stamp = backup::stamp(chrono::Utc::now());
         backup::create(&state.store, &backup::backup_dir(&state.db_path), &stamp).map_err(from_core)
     })
     .await
