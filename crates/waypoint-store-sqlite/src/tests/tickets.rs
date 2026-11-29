@@ -374,6 +374,15 @@ fn deleted_tickets_leave_lists_and_come_back() {
         .expect("trash");
     assert_eq!(trash.total, 1);
     ws.restore_ticket(&me, "DEMO-1").expect("restore");
+    // A ticket out of the trash has nothing to come back from: no new date, no false entry.
+    let restored = ws.get_ticket("DEMO-1").expect("ticket");
+    let entries = ws.ticket_activity("DEMO-1").expect("activity").len();
+    assert_eq!(
+        code(ws.restore_ticket(&me, "DEMO-1").expect_err("not in the trash")),
+        ErrorCode::Conflict
+    );
+    assert_eq!(ws.get_ticket("DEMO-1").expect("ticket").updated_at, restored.updated_at);
+    assert_eq!(ws.ticket_activity("DEMO-1").expect("activity").len(), entries);
     ws.delete_ticket(&me, "DEMO-1").expect("delete");
     assert_eq!(ws.empty_trash(&me).expect("empty"), 1);
     assert_eq!(code(ws.get_ticket("DEMO-1").expect_err("gone")), ErrorCode::NotFound);

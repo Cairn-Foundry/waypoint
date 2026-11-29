@@ -6,10 +6,11 @@
 use serde_json::json;
 use waypoint_api::Ticket;
 
+use super::key_of;
 use crate::rules::position;
 use crate::service::{Entity, find_ticket, find_ticket_any, require_human};
 use crate::store::TicketQuery;
-use crate::{ActorCtx, Loaded, Result, Workspace};
+use crate::{ActorCtx, Error, Loaded, Result, Workspace};
 
 impl Workspace {
     /// Sends a ticket to the trash. Only a human deletes, from the application.
@@ -28,6 +29,9 @@ impl Workspace {
         let id = self.write(|tx| {
             let loaded = Loaded::load(tx)?;
             let mut ticket = find_ticket_any(tx, key)?;
+            if ticket.deleted_at.is_none() {
+                return Err(Error::Conflict(format!("{} is not in the trash", key_of(tx, &ticket)?)));
+            }
             ticket.deleted_at = None;
             let mut payload = json!({});
             // Its status may have been archived while it sat in the trash: a ticket there would vanish from
