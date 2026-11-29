@@ -238,8 +238,9 @@ pub fn normalize_field_value(field: &CustomField, value: &Value) -> Result<Value
             None => Err("expected a string".into()),
         },
         FieldType::LongText => match value.as_str() {
-            Some(text) if text.len() <= TEXT_MAX => Ok(Value::String(text.to_owned())),
-            Some(_) => Err("too long".into()),
+            // Counted in characters, as a description is: an accented text must not hit the limit sooner.
+            Some(text) if text.chars().count() <= TEXT_MAX => Ok(Value::String(text.to_owned())),
+            Some(_) => Err(format!("{TEXT_MAX} characters at most")),
             None => Err("expected a string".into()),
         },
         FieldType::Number => value

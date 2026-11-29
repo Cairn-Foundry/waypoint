@@ -210,6 +210,10 @@ fn normalizes_field_values_by_type() {
         Ok(json!("2026-12-01"))
     );
     assert_eq!(normalize_field_value(&date, &Value::Null), Ok(Value::Null));
+    // A long text is counted in characters, as a description is.
+    let notes = field("notes", FieldType::LongText, false);
+    assert!(normalize_field_value(&notes, &json!("é".repeat(TEXT_MAX))).is_ok());
+    assert!(normalize_field_value(&notes, &json!("e".repeat(TEXT_MAX + 1))).is_err());
 }
 
 #[test]
