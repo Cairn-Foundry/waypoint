@@ -4,9 +4,9 @@
 //! Who did what: the attribution of every mutation, the actors, stagnation and lateness.
 
 use chrono::Duration;
-use waypoint_api::{ChecklistKind, NewMilestone, SettingsPatch};
+use waypoint_api::{ChecklistKind, ErrorCode, NewMilestone, SettingsPatch};
 
-use super::{project, ready_ticket, ticket, timed, workspace};
+use super::{code, project, ready_ticket, ticket, timed, workspace};
 
 #[test]
 fn stagnation_and_lateness_show_on_the_overview() {
@@ -123,6 +123,33 @@ fn rewording_moving_an_item_and_renaming_an_actor_are_logged() {
     ws.rename_actor(&me, &me.actor_id, "Sam Renamed").expect("rename");
     let last = ws.activity_since(0, 100).expect("events").pop().expect("event");
     assert_eq!(last.kind, "actor.renamed");
+}
+
+#[test]
+fn a_new_block_reason_is_traced_and_needs_a_block() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("Waiting")]).expect("ticket");
+    let reason = |text: &str| -> waypoint_api::TicketPatch {
+        serde_json::from_value(serde_json::json!({ "blocked_reason": text })).expect("patch")
+    };
+    assert_eq!(
+        code(
+            ws.update_ticket(&me, "DEMO-1", reason("Vendor"))
+                .expect_err("not blocked")
+        ),
+        ErrorCode::ValidationFailed
+    );
+    let block = serde_json::from_value(serde_json::json!({ "blocked_manual": true })).expect("patch");
+    ws.update_ticket(&me, "DEMO-1", block).expect("block");
+    let blocked = ws.update_ticket(&me, "DEMO-1", reason("Vendor")).expect("reason");
+    assert_eq!(blocked.blocked_reason.as_deref(), Some("Vendor"));
+    let last = ws.ticket_activity("DEMO-1").expect("activity").pop().expect("entry");
+    assert_eq!(last.kind, "ticket.updated");
+    assert_eq!(
+        last.payload["blocked_reason"],
+        serde_json::json!({ "from": null, "to": "Vendor" })
+    );
 }
 
 #[test]

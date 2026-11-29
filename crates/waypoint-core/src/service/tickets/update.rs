@@ -151,11 +151,25 @@ impl Workspace {
                 }
             }
             if let Some(reason) = &patch.blocked_reason {
-                ticket.blocked_reason = reason
+                let reason: Option<String> = reason
                     .as_deref()
                     .map(str::trim)
                     .filter(|r| !r.is_empty())
                     .map(|r| r.chars().take(500).collect());
+                // A reason explains a block by hand: on any other ticket nobody would ever read it.
+                if reason.is_some() && !ticket.blocked_manual {
+                    return Err(Error::invalid(
+                        "blocked_reason",
+                        "only a ticket blocked by hand takes a reason",
+                    ));
+                }
+                note(
+                    &mut changes,
+                    "blocked_reason",
+                    json!(ticket.blocked_reason),
+                    json!(reason),
+                );
+                ticket.blocked_reason = reason;
             }
             let now = self.now();
             for handle in patch.add_assignees.iter().flatten() {
