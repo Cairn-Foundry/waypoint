@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The profiles file: `WAYPOINT_PROFILES` when set, else `profiles.json` in the data folder.
 pub fn profiles_path() -> Option<PathBuf> {
@@ -59,19 +60,33 @@ pub fn save(profiles: &Profiles) -> Result<(), String> {
 }
 
 fn save_to(path: &std::path::Path, profiles: &Profiles) -> Result<(), String> {
+    save_through(path, &partial_path(path), profiles)
+}
+
+/// A copy beside `path` that no other save uses: the process id keeps two programs apart, the counter
+/// two threads of one program, which would otherwise truncate each other's copy mid write.
+fn partial_path(path: &std::path::Path) -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(format!(
+        ".{}.{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    PathBuf::from(partial)
+}
+
+fn save_through(path: &std::path::Path, partial: &std::path::Path, profiles: &Profiles) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(profiles).map_err(|e| e.to_string())? + "\n";
     // Written beside the file and renamed over it: a crash, a full disk or the application and the command
     // line saving at once never leave a truncated file that loses every profile.
-    let mut partial = path.as_os_str().to_owned();
-    partial.push(format!(".{}.tmp", std::process::id()));
-    let partial = PathBuf::from(partial);
-    let written = write_private(&partial, text.as_bytes())
-        .and_then(|()| std::fs::rename(&partial, path).map_err(|e| format!("cannot write {}: {e}", path.display())));
+    let written = write_private(partial, text.as_bytes())
+        .and_then(|()| std::fs::rename(partial, path).map_err(|e| format!("cannot write {}: {e}", path.display())));
     if written.is_err() {
-        let _ = std::fs::remove_file(&partial);
+        let _ = std::fs::remove_file(partial);
     }
     written
 }
@@ -184,15 +199,45 @@ mod tests {
         save_to(&path, &profiles).expect("saved");
         let before = std::fs::read(&path).expect("read");
         // A folder where the temporary copy goes: the save fails before touching the file.
-        let mut blocked = path.as_os_str().to_owned();
-        blocked.push(format!(".{}.tmp", std::process::id()));
+        let blocked = partial_path(&path);
         std::fs::create_dir(&blocked).expect("block");
         profiles.clear();
-        assert!(save_to(&path, &profiles).is_err());
+        assert!(save_through(&path, &blocked, &profiles).is_err());
         assert_eq!(std::fs::read(&path).expect("read"), before);
         std::fs::remove_dir(&blocked).expect("unblock");
         save_to(&path, &profiles).expect("saved");
         assert_eq!(std::fs::read_to_string(&path).expect("read"), "{}\n");
+        assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 1, "no copy left");
+    }
+
+    /// Two threads saving at once each write their own copy: the file is always one whole save.
+    #[test]
+    fn saves_at_once_never_share_a_copy() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("profiles.json");
+        assert_ne!(partial_path(&path), partial_path(&path));
+        let saves: Vec<_> = (0..8)
+            .map(|n| {
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    let profiles = Profiles::from([(
+                        format!("demo-{n}"),
+                        Profile {
+                            url: "https://waypoint.example.com".into(),
+                            token: "x".repeat(64 * 1024),
+                        },
+                    )]);
+                    for _ in 0..10 {
+                        save_to(&path, &profiles).expect("saved");
+                    }
+                })
+            })
+            .collect();
+        for save in saves {
+            save.join().expect("joined");
+        }
+        let saved: Profiles = serde_json::from_str(&std::fs::read_to_string(&path).expect("read")).expect("json");
+        assert_eq!(saved.len(), 1);
         assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 1, "no copy left");
     }
 
