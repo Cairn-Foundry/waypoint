@@ -17,7 +17,8 @@ export function TicketPageView() {
   const { data: project } = useProject(ticket?.project_key ?? '');
   const milestone = project?.milestones.find((m) => m.id === ticket?.milestone_id);
 
-  if (isError) return <EmptyState title={t('ticket.notFound')} />;
+  // A refetch that fails keeps the ticket already shown: only a ticket never read is not found.
+  if (!ticket && isError) return <EmptyState title={t('ticket.notFound')} />;
   if (!ticket) return <p className="p-8 text-sm text-muted-foreground">{t('common.loading')}</p>;
 
   return (
