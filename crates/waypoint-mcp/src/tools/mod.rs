@@ -404,7 +404,11 @@ pub fn input_schema<T: JsonSchema>() -> Value {
 }
 
 /// The paths of the fields `value` carries that a closed object of `schema` does not declare.
-fn unknown_fields(value: &Value, schema: &Value, path: &str, found: &mut Vec<String>) {
+fn unknown_fields(value: &Value, schema: &Value, path: &str, found: &mut Vec<waypoint_api::FieldIssue>) {
+    let issue = |field: String, message: &str| waypoint_api::FieldIssue {
+        field,
+        message: message.into(),
+    };
     match value {
         Value::Object(object) => {
             let Some(properties) = schema.get("properties").and_then(Value::as_object) else {
@@ -419,11 +423,23 @@ fn unknown_fields(value: &Value, schema: &Value, path: &str, found: &mut Vec<Str
                 };
                 match properties.get(key) {
                     Some(child_schema) => unknown_fields(child, child_schema, &child_path, found),
-                    None if is_closed => found.push(child_path),
+                    None if is_closed => {
+                        found.push(issue(child_path, "unknown field: see the input schema of this tool"));
+                    }
                     None => {}
                 }
             }
         }
+        // Serde fills a struct from an array by position: values guessed in the wrong order would land in
+        // the wrong fields, and no name would be checked.
+        Value::Array(_) if schema.get("properties").is_some() => found.push(issue(
+            if path.is_empty() {
+                "arguments".into()
+            } else {
+                path.to_owned()
+            },
+            "an object with named fields is expected: see the input schema of this tool",
+        )),
         Value::Array(items) => {
             if let Some(item_schema) = schema.get("items") {
                 for (index, item) in items.iter().enumerate() {
@@ -442,15 +458,7 @@ fn params<T: DeserializeOwned + JsonSchema>(arguments: Value) -> Result<T> {
     let mut unknown = Vec::new();
     unknown_fields(&arguments, &input_schema::<T>(), "", &mut unknown);
     if !unknown.is_empty() {
-        return Err(Error::Validation(
-            unknown
-                .into_iter()
-                .map(|field| waypoint_api::FieldIssue {
-                    field,
-                    message: "unknown field: see the input schema of this tool".into(),
-                })
-                .collect(),
-        ));
+        return Err(Error::Validation(unknown));
     }
     serde_json::from_value(arguments).map_err(|error| Error::invalid("arguments", error.to_string()))
 }

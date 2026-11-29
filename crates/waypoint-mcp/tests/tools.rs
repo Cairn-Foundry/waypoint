@@ -298,6 +298,27 @@ fn an_unknown_field_is_refused_not_ignored() {
 }
 
 #[test]
+fn arguments_by_position_are_refused() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Kept" }] }),
+    );
+    let positional = session.err("add_comment", json!(["DEMO-1", "positional"]));
+    assert_eq!(positional["code"], "validation_failed");
+    assert_eq!(positional["fields"][0]["field"], "arguments", "{positional}");
+    let nested = session.err("create_tickets", json!({ "project": "DEMO", "tickets": [["Guessed"]] }));
+    assert_eq!(nested["fields"][0]["field"], "tickets[0]", "{nested}");
+    assert!(
+        session.ok("get_ticket", json!({ "key": "DEMO-1" }))["comments"]
+            .as_array()
+            .expect("comments")
+            .is_empty()
+    );
+}
+
+#[test]
 fn a_refused_update_changes_nothing() {
     let mut session = Session::new("demo-agent");
     demo(&mut session);
