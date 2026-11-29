@@ -18,7 +18,7 @@ import { InlineName, SettingRow, SettingsSection } from './parts';
 export function GeneralSection({ config }: { config: Configuration }) {
   const { t } = useTranslation();
   const { data: human } = useCurrentActor();
-  const { canUseLocalWorkspace } = useCapabilities();
+  const { canUseLocalWorkspace, isConfigReadOnly } = useCapabilities();
   const save = useAction((client, patch: { capture_shortcut?: string }) => client.updateSettings(patch));
   const rename = useAction((client, id: string, name: string) => client.renameActor(id, name));
 
@@ -43,14 +43,19 @@ export function GeneralSection({ config }: { config: Configuration }) {
       )}
       {human && (
         <SettingRow title={t('settings.general.displayName')} hint={t('settings.general.profile')}>
-          <InlineName
-            value={human.display_name}
-            label={t('settings.general.displayName')}
-            maxLength={80}
-            isBare={false}
-            className="h-8 w-64"
-            onSave={(name) => rename.run(human.id, name)}
-          />
+          {/* Renaming a person is an admin action on a server: a member reads their name here. */}
+          {isConfigReadOnly ? (
+            <span className="text-[13px]">{human.display_name}</span>
+          ) : (
+            <InlineName
+              value={human.display_name}
+              label={t('settings.general.displayName')}
+              maxLength={80}
+              isBare={false}
+              className="h-8 w-64"
+              onSave={(name) => rename.run(human.id, name)}
+            />
+          )}
         </SettingRow>
       )}
     </SettingsSection>

@@ -13,6 +13,7 @@ import { DataSection } from '@/views/settings/DataSection';
 import { DorSection } from '@/views/settings/DorSection';
 import { keyFromName } from '@/views/settings/FieldDialog';
 import { FieldsSection } from '@/views/settings/FieldsSection';
+import { GeneralSection } from '@/views/settings/GeneralSection';
 import { IntegrationsSection } from '@/views/settings/IntegrationsSection';
 import { LabelsSection } from '@/views/settings/LabelsSection';
 import { PersonalSection } from '@/views/settings/PersonalSection';
@@ -144,6 +145,24 @@ describe('LabelsSection', () => {
     expect(screen.queryByLabelText('Rename tech-debt')).toBeNull();
     expect(screen.queryByLabelText('Delete tech-debt')).toBeNull();
     expect(screen.queryByPlaceholderText('New label')).toBeNull();
+  });
+});
+
+describe('GeneralSection', () => {
+  it('lets only an admin rename the person', async () => {
+    const { client } = createFakeClient();
+    const { unmount } = renderWithApp(<GeneralSection config={configuration} />, client);
+    expect(await screen.findByLabelText('Display name')).toBeTruthy();
+    unmount();
+
+    renderWithApp(
+      <SessionContext.Provider value={remoteMember}>
+        <GeneralSection config={configuration} />
+      </SessionContext.Provider>,
+      client,
+    );
+    expect(await screen.findByText('Sam Example')).toBeTruthy();
+    expect(screen.queryByLabelText('Display name')).toBeNull();
   });
 });
 
