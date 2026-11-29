@@ -285,8 +285,13 @@ fn slug(name: &str) -> String {
             out.push('-');
         }
     }
-    let out = out.trim_end_matches('-').chars().take(60).collect::<String>();
-    if out.is_empty() { "milestone".into() } else { out }
+    let out: String = out.chars().take(60).collect();
+    let out = out.trim_end_matches('-');
+    if out.is_empty() {
+        "milestone".into()
+    } else {
+        out.to_owned()
+    }
 }
 
 fn front_matter(lines: &[(String, String)]) -> String {
@@ -1165,5 +1170,8 @@ mod tests {
         assert_eq!(slug("MVP cuisine"), "mvp-cuisine");
         assert_eq!(slug("Éditions du jour!"), "éditions-du-jour");
         assert_eq!(slug("***"), "milestone");
+        // Cut at 60 characters right after a word: no dash is left at the end.
+        let long = format!("{} next", "a".repeat(59));
+        assert_eq!(slug(&long), "a".repeat(59));
     }
 }
