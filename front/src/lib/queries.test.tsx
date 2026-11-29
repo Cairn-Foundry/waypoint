@@ -36,6 +36,21 @@ describe('invalidateFor', () => {
     expect(isStale(keys.configuration)).toBe(true);
   });
 
+  // The entity types the core logs (Entity in crates/waypoint-core/src/service): only those of the
+  // configuration reach the cached configuration.
+  it.each(['status', 'ticket_type', 'custom_field', 'label', 'settings'])('refreshes the configuration after a %s change', (type) => {
+    const { queryClient, isStale } = seeded();
+    invalidateFor(queryClient, [event(type)]);
+    expect(isStale(keys.configuration)).toBe(true);
+  });
+
+  it.each(['ticket', 'project', 'milestone', 'actor', 'trash'])('keeps the configuration after a %s change', (type) => {
+    const { queryClient, isStale } = seeded();
+    invalidateFor(queryClient, [event(type)]);
+    expect(isStale(keys.configuration)).toBe(false);
+    expect(isStale(keys.overview)).toBe(true);
+  });
+
   it('leaves the cache alone for an empty batch', () => {
     const { queryClient, isStale } = seeded();
     invalidateFor(queryClient, []);
