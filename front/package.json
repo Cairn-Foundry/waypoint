@@ -1,6 +1,6 @@
 {
   "name": "@waypoint/desktop",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Waypoint, by Cairn Foundry - the desktop application",
   "license": "AGPL-3.0-or-later",
   "private": true,
