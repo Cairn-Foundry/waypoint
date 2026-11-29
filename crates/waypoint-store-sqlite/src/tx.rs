@@ -480,16 +480,14 @@ impl Tx for SqliteTx<'_> {
         Ok(())
     }
 
-    fn is_key_aliased(&self, project_key: &str) -> Result<bool> {
+    fn key_alias_owners(&self, project_key: &str) -> Result<Vec<Option<String>>> {
         // Project keys are capital letters only, so they carry no LIKE wildcard.
-        let pattern = format!("{project_key}-%");
-        self.conn
-            .query_row(
-                "SELECT EXISTS (SELECT 1 FROM ticket_key_alias WHERE key LIKE ?1)",
-                [pattern],
-                |row| row.get(0),
-            )
-            .map_err(storage)
+        self.all(
+            "SELECT DISTINCT t.project_id FROM ticket_key_alias a JOIN ticket t ON t.id = a.ticket_id
+             WHERE a.key LIKE ?1 ORDER BY t.project_id",
+            [format!("{project_key}-%")],
+            |row| row.get(0),
+        )
     }
 
     fn insert_ticket(&mut self, t: &TicketRow) -> Result<()> {

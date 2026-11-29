@@ -289,6 +289,31 @@ fn a_former_project_key_is_never_reused() {
 }
 
 #[test]
+fn a_former_key_shared_by_two_projects_goes_to_neither() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    project(&ws, &me, "SAMPLE", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("First"), ticket("Traveller")])
+        .expect("tickets");
+    ws.create_tickets(&me, "SAMPLE", vec![ticket("Sample one")])
+        .expect("ticket");
+    let to = TicketPatch {
+        project: Some("SAMPLE".into()),
+        ..empty_patch()
+    };
+    ws.update_ticket(&me, "DEMO-2", to).expect("move");
+    let rename = |key: &str| ProjectPatch {
+        key: Some(key.into()),
+        ..serde_json::from_value(json!({})).expect("patch")
+    };
+    ws.update_project(&me, "DEMO", rename("OLD")).expect("rename");
+    // SAMPLE holds one DEMO- alias, OLD holds the others: DEMO-1 must keep leading to OLD-1.
+    let taken = ws.update_project(&me, "SAMPLE", rename("DEMO"));
+    assert_eq!(code(taken.expect_err("shared key")), ErrorCode::ValidationFailed);
+    assert_eq!(ws.get_ticket("DEMO-1").expect("old key").key, "OLD-1");
+}
+
+#[test]
 fn a_ticket_moved_back_and_forth_keeps_every_key() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", true);

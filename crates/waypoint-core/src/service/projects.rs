@@ -72,7 +72,7 @@ impl Workspace {
         let id = self.write(|tx| {
             let projects = tx.projects()?;
             // A former key keeps resolving to its tickets: it is never handed to another project.
-            if projects.iter().any(|p| p.key == key) || tx.is_key_aliased(&key)? {
+            if projects.iter().any(|p| p.key == key) || !tx.key_alias_owners(&key)?.is_empty() {
                 return Err(Error::invalid("key", format!("the key {key} is taken")));
             }
             let project = ProjectRow {
@@ -120,20 +120,12 @@ impl Workspace {
                 if !is_valid_project_key(&new_key) {
                     return Err(Error::invalid("key", "2 to 6 capital letters"));
                 }
-                let is_own_former_key = tx
-                    .list_tickets(&TicketQuery {
-                        project_id: Some(project.id.clone()),
-                        include_deleted: true,
-                        ..Default::default()
-                    })?
+                // A project may take back its own former key, never one whose old keys also lead elsewhere.
+                let is_held_elsewhere = tx
+                    .key_alias_owners(&new_key)?
                     .iter()
-                    .any(|row| {
-                        tx.aliases(&row.ticket.id)
-                            .is_ok_and(|a| a.iter().any(|k| k.starts_with(&format!("{new_key}-"))))
-                    });
-                if tx.projects()?.iter().any(|p| p.key == new_key)
-                    || (tx.is_key_aliased(&new_key)? && !is_own_former_key)
-                {
+                    .any(|owner| owner.as_deref() != Some(project.id.as_str()));
+                if tx.projects()?.iter().any(|p| p.key == new_key) || is_held_elsewhere {
                     return Err(Error::invalid("key", format!("the key {new_key} is taken")));
                 }
                 // Old keys keep resolving: every ticket gets an alias under the former project key.
