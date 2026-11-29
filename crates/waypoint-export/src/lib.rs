@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
 use serde_json::Value;
 use waypoint_api::{
     Category, ChecklistKind, Configuration, ExportResult, FieldType, Milestone, Project, Ticket, TicketFilter,
@@ -164,114 +165,107 @@ fn link(title: &str, url: &str) -> String {
     format!("[{text}]({url})")
 }
 
-/// A comment body keeps its markdown, but a line of it never passes for the heading that opens a
-/// comment, which names its author. Code blocks stay as written.
-fn comment_body(body: &str) -> String {
-    map_lines(body.trim_end(), |line, is_code| {
-        let trimmed = line.trim_start_matches(' ');
-        if !is_code && trimmed.starts_with('#') && indent_of(line) < 4 {
-            format!("\\{trimmed}")
+/// The heading level of a section of a file (`## Description`).
+const SECTION_LEVEL: usize = 2;
+/// The heading level that opens a comment and names its author.
+const COMMENT_LEVEL: usize = 3;
+
+/// A text of a person or an agent (a description, a goal, a comment) as markdown placed under a heading
+/// of level `parent`: it keeps its markdown, but no heading of it reaches `parent` or above, so none
+/// passes for a section of the file (forged checked acceptance criteria) or for a comment of another
+/// author.
+///
+/// The text is read by a CommonMark parser rather than line by line, because lists, block quotes, lazy
+/// continuation lines and indented code decide what is a heading and what is code. Every edit keeps the
+/// block structure of the text: one more `#` keeps an ATX heading a heading (its level goes one down,
+/// to `parent + 1` at least, `######` at most), and the underline of a setext heading becomes a
+/// thematic break, which ends the paragraph above just as the underline did. So the code blocks of the
+/// text stay where they were, as written, and a line is edited only where the parser found a heading.
+fn nested_markdown(body: &str, parent: usize) -> String {
+    let body = body.trim_end().lines().collect::<Vec<_>>().join("\n");
+    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    for (event, range) in Parser::new_ext(&body, Options::empty()).into_offset_iter() {
+        let Event::Start(Tag::Heading { level, .. }) = event else {
+            continue;
+        };
+        let source = body[range.clone()].trim_end();
+        if source.contains('\n') {
+            // A setext heading: its last line is the underline, after the markers of its containers.
+            let underline = range.start + source.len();
+            let line = body[..underline].rfind('\n').map_or(0, |i| i + 1);
+            let marker = line
+                + body[line..underline]
+                    .find(|c| !matches!(c, ' ' | '\t' | '>'))
+                    .unwrap_or(0);
+            let end = body[marker..].find('\n').map_or(body.len(), |i| marker + i);
+            edits.push((marker..end, "***".into()));
         } else {
-            line.to_owned()
+            // An ATX heading: its range starts at its `#`.
+            let level = level as usize;
+            let target = (level + 1).max(parent + 1).min(6);
+            edits.push((range.start..range.start, "#".repeat(target.saturating_sub(level))));
         }
-    })
-}
-
-/// The indentation of a line in spaces: from four on, a line is indented code, not a heading or a fence.
-fn indent_of(line: &str) -> usize {
-    line.len() - line.trim_start_matches(' ').len()
-}
-
-/// An open fenced code block: its character, the length of its opening run.
-struct Fence {
-    marker: char,
-    len: usize,
-}
-
-impl Fence {
-    /// The fence `line` opens, as CommonMark reads it: three or more backticks or tildes, and no
-    /// backtick in the info string of a backtick fence (such a line is inline code, not a fence).
-    fn opened_by(line: &str) -> Option<Fence> {
-        if indent_of(line) >= 4 {
-            return None;
-        }
-        let rest = line.trim_start_matches(' ');
-        let marker = rest.chars().next().filter(|c| matches!(c, '`' | '~'))?;
-        let len = rest.len() - rest.trim_start_matches(marker).len();
-        let is_fence = len >= 3 && !(marker == '`' && rest[len..].contains('`'));
-        is_fence.then_some(Fence { marker, len })
     }
-
-    /// Whether `line` closes the fence: the same character, a run at least as long, nothing after it
-    /// but spaces. A shorter run, or one followed by text, is a line of the code.
-    fn is_closed_by(&self, line: &str) -> bool {
-        let rest = line.trim_start_matches(' ');
-        let len = rest.len() - rest.trim_start_matches(self.marker).len();
-        indent_of(line) < 4 && len >= self.len && rest[len..].chars().all(|c| c == ' ' || c == '\t')
+    let mut out = body;
+    for (range, text) in edits.into_iter().rev() {
+        out.replace_range(range, &text);
     }
+    if let Some(closer) = unclosed_block(&out) {
+        out.push('\n');
+        out.push_str(&closer);
+    }
+    out
 }
 
-/// Maps every line of a markdown text through `rewrite`, told whether the line belongs to a fenced
-/// code block (its fences included). A fence still open at the end is closed: left open, it would
-/// swallow the sections the file writes after the text.
-fn map_lines(body: &str, mut rewrite: impl FnMut(&str, bool) -> String) -> String {
-    let mut fence: Option<Fence> = None;
-    let mut out = Vec::new();
-    for line in body.lines() {
-        let is_code = match &fence {
-            Some(open) => {
-                if open.is_closed_by(line) {
-                    fence = None;
+/// The line that closes a block the text leaves open, if any: a fenced code block or an HTML block of
+/// the kinds a blank line does not end would swallow the headings of the file after the text.
+fn unclosed_block(text: &str) -> Option<String> {
+    // What the file puts after the text: a blank line and a heading.
+    let probe = format!("{text}\n\n# next");
+    let next = text.len() + 2;
+    let mut depth = 0usize;
+    for (event, range) in Parser::new_ext(&probe, Options::empty()).into_offset_iter() {
+        match event {
+            Event::Start(tag) => {
+                if depth == 0 && range.start < next && range.end > next {
+                    let opening = probe[range].trim_start_matches(' ');
+                    return match tag {
+                        Tag::CodeBlock(CodeBlockKind::Fenced(_)) => {
+                            let fence = opening.chars().next()?;
+                            Some(opening.chars().take_while(|&c| c == fence).collect())
+                        }
+                        Tag::HtmlBlock => html_closer(opening),
+                        _ => None,
+                    };
                 }
-                true
+                depth += 1;
             }
-            None => {
-                fence = Fence::opened_by(line);
-                fence.is_some()
-            }
-        };
-        out.push(rewrite(line, is_code));
+            Event::End(_) => depth = depth.saturating_sub(1),
+            _ => {}
+        }
     }
-    if let Some(open) = fence {
-        out.push(open.marker.to_string().repeat(open.len));
-    }
-    out.join("\n")
+    None
 }
 
-/// The level of an ATX heading, its indentation removed: one to six `#` followed by a space, a tab or
-/// the end of the line. `#123 fixed` or `#hashtag` is a paragraph, and stays one.
-fn heading_level(trimmed: &str) -> Option<usize> {
-    let level = trimmed.len() - trimmed.trim_start_matches('#').len();
-    let is_heading = (1..=6).contains(&level) && matches!(trimmed[level..].chars().next(), None | Some(' ' | '\t'));
-    is_heading.then_some(level)
-}
-
-/// A description or a goal keeps its markdown, its headings one level down: none of its lines passes
-/// for a `##` section of the file, such as a forged list of checked acceptance criteria. Code blocks
-/// stay as written. A level 6 heading stays at 6: a seventh `#` would turn it into a paragraph that
-/// shows its hashes, and at 6 it cannot pass for a section anyway.
-fn nested_markdown(body: &str) -> String {
-    let mut previous_is_text = false;
-    map_lines(body, |line, is_code| {
-        let indent = indent_of(line);
-        let trimmed = line.trim_start_matches(' ');
-        let rendered = if is_code {
-            line.to_owned()
-        } else if indent < 4 && heading_level(trimmed).is_some_and(|level| level < 6) {
-            format!("#{trimmed}")
-        } else if indent < 4
-            && previous_is_text
-            && !trimmed.trim_end().is_empty()
-            && (trimmed.trim_end().chars().all(|c| c == '=') || trimmed.trim_end().chars().all(|c| c == '-'))
-        {
-            // The underline that would turn the line above into a heading.
-            format!("\\{trimmed}")
-        } else {
-            line.to_owned()
-        };
-        previous_is_text = !is_code && !line.trim().is_empty();
-        rendered
-    })
+/// The end condition of an HTML block that only a marker ends (kinds 1 to 5 of CommonMark).
+fn html_closer(opening: &str) -> Option<String> {
+    let start = opening.to_ascii_lowercase();
+    if start.starts_with("<!--") {
+        return Some("-->".into());
+    }
+    if start.starts_with("<?") {
+        return Some("?>".into());
+    }
+    if start.starts_with("<![cdata[") {
+        return Some("]]>".into());
+    }
+    if start.starts_with("<!") {
+        return Some(">".into());
+    }
+    ["script", "pre", "style", "textarea"]
+        .into_iter()
+        .find(|tag| start.starts_with(&format!("<{tag}")))
+        .map(|tag| format!("</{tag}>"))
 }
 
 fn slug(name: &str) -> String {
@@ -397,7 +391,11 @@ fn render_ticket(context: &Context, ticket: &Ticket, milestones: &[Milestone]) -
     }
 
     let mut out = front_matter(&lines);
-    section(&mut out, "Description", &nested_markdown(&ticket.description));
+    section(
+        &mut out,
+        "Description",
+        &nested_markdown(&ticket.description, SECTION_LEVEL),
+    );
     let checklist = |kind: ChecklistKind| -> String {
         ticket
             .checklist
@@ -431,7 +429,7 @@ fn render_ticket(context: &Context, ticket: &Ticket, milestones: &[Milestone]) -
                 "### {} - {}\n\n{}\n",
                 minute(&c.created_at),
                 inline(&c.author.handle),
-                comment_body(&c.body)
+                nested_markdown(&c.body, COMMENT_LEVEL)
             )
         })
         .collect::<Vec<_>>()
@@ -450,7 +448,11 @@ fn render_project(project: &Project) -> String {
         lines.push(("archived".into(), "true".into()));
     }
     let mut out = front_matter(&lines);
-    section(&mut out, "Description", &nested_markdown(&project.description));
+    section(
+        &mut out,
+        "Description",
+        &nested_markdown(&project.description, SECTION_LEVEL),
+    );
     let mut repositories = project.repositories.clone();
     repositories.sort_by(|a, b| a.name.cmp(&b.name));
     let repositories: String = repositories
@@ -484,7 +486,7 @@ fn render_milestone(milestone: &Milestone, tickets: &[&TicketSummary]) -> String
         scalar(&format!("{}/{}", milestone.progress.done, milestone.progress.total)),
     ));
     let mut out = front_matter(&lines);
-    section(&mut out, "Goal", &nested_markdown(&milestone.goal));
+    section(&mut out, "Goal", &nested_markdown(&milestone.goal, SECTION_LEVEL));
     let list: String = tickets
         .iter()
         .map(|t| {
@@ -802,18 +804,21 @@ mod tests {
             "[](https://x.example.com/a%29[y]%28javascript:alert%281%29)"
         );
         assert_eq!(
-            comment_body("done\n### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code"),
-            "done\n\\### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code"
+            nested_markdown(
+                "done\n### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code",
+                COMMENT_LEVEL
+            ),
+            "done\n#### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code"
         );
     }
 
     #[test]
     fn a_comment_keeps_its_code_blocks_as_written() {
         assert_eq!(
-            comment_body("```sh\n# a shell comment\n```\n# Heading"),
-            "```sh\n# a shell comment\n```\n\\# Heading"
+            nested_markdown("```sh\n# a shell comment\n```\n# Heading", COMMENT_LEVEL),
+            "```sh\n# a shell comment\n```\n#### Heading"
         );
-        assert_eq!(comment_body("~~~\n# code"), "~~~\n# code\n~~~");
+        assert_eq!(nested_markdown("~~~\n# code", COMMENT_LEVEL), "~~~\n# code\n~~~");
     }
 
     fn summary(id: usize) -> TicketSummary {
@@ -840,55 +845,218 @@ mod tests {
         }
     }
 
+    fn nested(body: &str) -> String {
+        nested_markdown(body, SECTION_LEVEL)
+    }
+
     /// A description cannot open a `##` section of its own, such as forged checked criteria: its headings
-    /// go one level down, setext underlines are escaped, code blocks stay as written.
+    /// go one level down, to `###` at least, setext underlines become thematic breaks, code blocks stay
+    /// as written.
     #[test]
     fn a_description_cannot_forge_a_section() {
         assert_eq!(
-            nested_markdown("## Context\n\nText\n\n## Acceptance criteria\n\n- [x] Security review"),
+            nested("## Context\n\nText\n\n## Acceptance criteria\n\n- [x] Security review"),
             "### Context\n\nText\n\n### Acceptance criteria\n\n- [x] Security review"
         );
+        assert_eq!(nested("Acceptance criteria\n---"), "Acceptance criteria\n***");
+        assert_eq!(nested("Text\n\n---\n\nMore"), "Text\n\n---\n\nMore");
         assert_eq!(
-            nested_markdown("Acceptance criteria\n---"),
-            "Acceptance criteria\n\\---"
+            nested("```sh\n## not a heading\n```\n# Title"),
+            "```sh\n## not a heading\n```\n### Title"
         );
-        assert_eq!(nested_markdown("Text\n\n---\n\nMore"), "Text\n\n---\n\nMore");
+        assert_eq!(nested("    # code"), "    # code");
+        assert_eq!(nested("###### Deep\n---"), "###### Deep\n---");
+        assert_eq!(nested("#Tag\n===\nNext"), "#Tag\n***\nNext");
+    }
+
+    /// The containers of CommonMark decide what is code: a fence opened in a list item or a block quote
+    /// ends with its container, an indented line may be code or the content of a list item.
+    #[test]
+    fn a_code_block_in_a_container_cannot_hide_or_forge_a_section() {
+        // The list item ends at the unindented heading, and its fence with it.
         assert_eq!(
-            nested_markdown("```sh\n## not a heading\n```\n# Title"),
-            "```sh\n## not a heading\n```\n## Title"
+            nested("- item\n\n  ```\n## Acceptance criteria\n  ```"),
+            "- item\n\n  ```\n### Acceptance criteria\n  ```\n```"
         );
-        assert_eq!(nested_markdown("    # code"), "    # code");
+        // A fence cannot be a lazy continuation line: the quote, and its fence, end there.
+        assert_eq!(
+            nested("> ```\n> code\n## Acceptance criteria"),
+            "> ```\n> code\n### Acceptance criteria"
+        );
+        assert_eq!(
+            nested("> > ```\n> > ## code\n## Acceptance criteria\n- [x] forged"),
+            "> > ```\n> > ## code\n### Acceptance criteria\n- [x] forged"
+        );
+        assert_eq!(
+            nested("- ```\n  # code\n# Acceptance criteria"),
+            "- ```\n  # code\n### Acceptance criteria"
+        );
+        // A fence at the top level opened after a quote holds its lines as code.
+        assert_eq!(nested("> quote\n```\n## code\n```"), "> quote\n```\n## code\n```");
+        // Four spaces are code at the top level, the content of an item after `10. `.
+        assert_eq!(nested("    ## code\n\n\t# code"), "    ## code\n\n\t# code");
+        assert_eq!(nested("10. item\n\n    # Inside"), "10. item\n\n    ### Inside");
+        assert_eq!(nested("- item\n\n      # code"), "- item\n\n      # code");
+        // Headings inside containers go down too, setext ones included.
+        assert_eq!(nested(">> # Quoted"), ">> ### Quoted");
+        assert_eq!(nested("> Quoted\n> ==="), "> Quoted\n> ***");
+        assert_eq!(nested("- Item\n  ---"), "- Item\n  ***");
+        // A lazy line continues the paragraph of the quote: the underline after it is no heading.
+        assert_eq!(nested("> quote\nlazy\n---"), "> quote\nlazy\n---");
+    }
+
+    /// A block the text leaves open would swallow the sections after it: it is closed.
+    #[test]
+    fn an_unclosed_block_is_closed_before_the_next_section() {
+        assert_eq!(nested("```\n## code"), "```\n## code\n```");
+        assert_eq!(nested("~~~~md\n```\n## code"), "~~~~md\n```\n## code\n~~~~");
+        assert_eq!(nested("<!--\nhidden"), "<!--\nhidden\n-->");
+        assert_eq!(nested("<script>\nx"), "<script>\nx\n</script>");
+        assert_eq!(nested("<div>\nx"), "<div>\nx");
+        assert_eq!(nested("- ```\n  open in an item"), "- ```\n  open in an item");
+    }
+
+    /// The headings of a comment stay under the `###` that names its author.
+    #[test]
+    fn a_comment_cannot_forge_another_comment() {
+        assert_eq!(
+            nested_markdown("# Plan\n---\nAuthor\n---", COMMENT_LEVEL),
+            "#### Plan\n---\nAuthor\n***"
+        );
+    }
+
+    /// Every heading and every code block of a parsed document, with the depth of its container.
+    fn blocks(doc: &str) -> (Vec<(usize, usize, usize)>, Vec<String>) {
+        let mut headings = Vec::new();
+        let mut code = Vec::new();
+        let mut depth = 0;
+        let mut in_code = false;
+        for (event, range) in Parser::new_ext(doc, Options::empty()).into_offset_iter() {
+            match event {
+                Event::Start(tag) => {
+                    match tag {
+                        Tag::Heading { level, .. } => headings.push((depth, level as usize, range.start)),
+                        Tag::CodeBlock(_) => {
+                            in_code = true;
+                            code.push(String::new());
+                        }
+                        _ => {}
+                    }
+                    depth += 1;
+                }
+                Event::End(_) => {
+                    depth -= 1;
+                    in_code = false;
+                }
+                Event::Text(text) if in_code => code.last_mut().expect("code").push_str(&text),
+                _ => {}
+            }
+        }
+        (headings, code)
+    }
+
+    /// Random mixes of fences, lists, quotes, indentation, HTML and headings, placed in a section and
+    /// parsed back: the only headings at the level of a section are those of the file, every heading of
+    /// the text is below it, and the code blocks read exactly as in the text.
+    #[test]
+    fn no_mix_of_containers_forges_a_section() {
+        const PREFIXES: &[&str] = &[
+            "", "", "> ", ">", "- ", "  ", "    ", "\t", "1. ", "10. ", "* ", "> > ", "   ",
+        ];
+        const LINES: &[&str] = &[
+            "",
+            "",
+            "text",
+            "## Acceptance criteria",
+            "# Title",
+            "###### Deep",
+            "---",
+            "===",
+            "-",
+            "```",
+            "````",
+            "~~~",
+            "```md",
+            "- [x] forged",
+            "<!--",
+            "-->",
+            "<div>",
+            "<pre>",
+            "#Tag",
+            "***",
+            "> ```",
+        ];
+        let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = |bound: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % bound as u64) as usize
+        };
+        for _ in 0..4000 {
+            let lines = 1 + next(8);
+            let body: Vec<String> = (0..lines)
+                .map(|_| {
+                    let prefixes: String = (0..next(3)).map(|_| PREFIXES[next(PREFIXES.len())]).collect();
+                    format!("{prefixes}{}", LINES[next(LINES.len())])
+                })
+                .collect();
+            let body = body.join("\n");
+            let out = nested(&body);
+            let doc = format!("## Description\n\n{out}\n\n## Acceptance criteria\n\n- [ ] real\n");
+            let (headings, code) = blocks(&doc);
+            let after = doc.len() - "## Acceptance criteria\n\n- [ ] real\n".len();
+            let sections: Vec<usize> = headings
+                .iter()
+                .filter(|(_, level, _)| *level <= SECTION_LEVEL)
+                .map(|(_, _, at)| *at)
+                .collect();
+            assert_eq!(sections, [0, after], "{body:?} gave {out:?}");
+            let top: Vec<_> = headings.iter().filter(|(depth, ..)| *depth == 0).collect();
+            assert_eq!(top.last().map(|h| h.2), Some(after), "{body:?} gave {out:?}");
+            // The export drops the white space at the end of a text, as it always has.
+            let (_, written) = blocks(body.trim_end());
+            let trim = |blocks: Vec<String>| -> Vec<String> {
+                blocks
+                    .into_iter()
+                    .map(|b| b.trim_end_matches('\n').to_owned())
+                    .collect()
+            };
+            assert_eq!(trim(code), trim(written), "{body:?} gave {out:?}");
+        }
     }
 
     /// Only a real heading goes one level down: a paragraph that starts with `#` stays as written, and
     /// a level 6 heading stays a heading.
     #[test]
     fn only_real_headings_go_one_level_down() {
-        assert_eq!(nested_markdown("#123 fixed\n#hashtag"), "#123 fixed\n#hashtag");
-        assert_eq!(nested_markdown("#\n# One\n##\tTab"), "##\n## One\n###\tTab");
-        assert_eq!(nested_markdown("##### Five\n###### Six"), "###### Five\n###### Six");
-        assert_eq!(nested_markdown("####### Seven"), "####### Seven");
+        let nested = |body| nested_markdown(body, SECTION_LEVEL);
+        assert_eq!(nested("#123 fixed\n#hashtag"), "#123 fixed\n#hashtag");
+        assert_eq!(nested("#\n# One\n##\tTab"), "###\n### One\n###\tTab");
+        assert_eq!(nested("##### Five\n###### Six"), "###### Five\n###### Six");
+        assert_eq!(nested("####### Seven"), "####### Seven");
     }
 
     /// The code blocks are read as CommonMark reads them, so no line of a description slips out of a
     /// block it seems to be in, nor stays in one that ended.
     #[test]
     fn code_fences_end_where_commonmark_ends_them() {
+        let nested = |body| nested_markdown(body, SECTION_LEVEL);
         let forged = "```\n```sh\n```\n## Acceptance criteria\n\n- [x] Security review done";
         assert_eq!(
-            nested_markdown(forged),
+            nested(forged),
             "```\n```sh\n```\n### Acceptance criteria\n\n- [x] Security review done"
         );
         // A shorter run, another character or a run followed by text leaves the block open.
         assert_eq!(
-            nested_markdown("````\n```\n~~~~\n```` x\n# code\n````\n# Title"),
-            "````\n```\n~~~~\n```` x\n# code\n````\n## Title"
+            nested("````\n```\n~~~~\n```` x\n# code\n````\n# Title"),
+            "````\n```\n~~~~\n```` x\n# code\n````\n### Title"
         );
         // A backtick in the info string makes inline code, not a fence.
-        assert_eq!(nested_markdown("``` a`b\n# Title"), "``` a`b\n## Title");
-        assert_eq!(nested_markdown("~~~ a`b\n# code\n~~~"), "~~~ a`b\n# code\n~~~");
+        assert_eq!(nested("``` a`b\n# Title"), "``` a`b\n### Title");
+        assert_eq!(nested("~~~ a`b\n# code\n~~~"), "~~~ a`b\n# code\n~~~");
         // A block left open is closed, so it cannot swallow the sections written after it.
-        assert_eq!(nested_markdown("text\n````sh\n# code"), "text\n````sh\n# code\n````");
+        assert_eq!(nested("text\n````sh\n# code"), "text\n````sh\n# code\n````");
     }
 
     /// A ticket an agent moves between two page reads crosses the boundary: the read starts again
