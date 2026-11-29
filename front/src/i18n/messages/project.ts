@@ -81,6 +81,8 @@ const en = {
     moveUp: 'Move {{name}} up',
     moveDown: 'Move {{name}} down',
     archive: 'Archive the milestone',
+    archiveTitle: 'Archive {{name}}?',
+    archiveBody: 'Its tickets lose their milestone and stay in the project. An archived milestone cannot be brought back from the interface.',
     more: '+{{count}} more',
   },
   settings: {
@@ -196,6 +198,8 @@ const fr: typeof en = {
     moveUp: 'Monter {{name}}',
     moveDown: 'Descendre {{name}}',
     archive: 'Archiver le lot',
+    archiveTitle: 'Archiver {{name}} ?',
+    archiveBody: "Ses tickets perdent leur lot et restent dans le projet. Un lot archivé ne peut pas être restauré depuis l'interface.",
     more: '+{{count}} autres',
   },
   settings: {

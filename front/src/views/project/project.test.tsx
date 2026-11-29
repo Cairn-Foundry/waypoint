@@ -76,6 +76,17 @@ describe('LotsTab', () => {
     expect(await screen.findByText('First cut')).toBeTruthy();
     expect(screen.getByText('1 / 3 done')).toBeTruthy();
   });
+
+  it('asks before archiving a milestone, whose tickets lose it', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(<LotsTab detail={detail} />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive the milestone' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Archive First cut?' });
+    expect(within(dialog).getByText(/lose their milestone/)).toBeTruthy();
+    expect(calls.some(([method]) => method === 'archiveMilestone')).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Archive the milestone' }));
+    await waitFor(() => expect(calls).toContainEqual(['archiveMilestone', ['m-first', true]]));
+  });
 });
 
 describe('NewTicketDialog', () => {

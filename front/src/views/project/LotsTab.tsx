@@ -10,6 +10,7 @@ import { ArrowDown, ArrowUp, Archive, Calendar, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DatePicker } from '@/components/DatePicker';
 import { EmptyState } from '@/components/EmptyState';
 import { OptionSelect } from '@/components/OptionSelect';
@@ -132,6 +133,7 @@ function MilestoneItem({
     config?.statuses.find((s) => s.category === category && s.is_default)?.color ?? 'var(--border)';
   const move = useAction((client, after: string | null) => client.moveMilestone(milestone.id, after));
   const archive = useAction((client) => client.archiveMilestone(milestone.id, true));
+  const [isConfirmingArchive, setConfirmingArchive] = useState(false);
   const live = tickets.filter((ticket) => ticket.category !== 'cancelled');
   const percent = milestone.progress.total > 0 ? Math.round((milestone.progress.done / milestone.progress.total) * 100) : 0;
   const format = (date: string) => new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short' }).format(Date.parse(date));
@@ -174,7 +176,7 @@ function MilestoneItem({
             <Button size="icon-xs" variant="ghost" aria-label={t('project.lots.edit')} onClick={onEdit}>
               <Pencil aria-hidden="true" />
             </Button>
-            <Button size="icon-xs" variant="ghost" aria-label={t('project.lots.archive')} onClick={() => void archive.run()}>
+            <Button size="icon-xs" variant="ghost" aria-label={t('project.lots.archive')} onClick={() => setConfirmingArchive(true)}>
               <Archive aria-hidden="true" />
             </Button>
           </span>
@@ -221,6 +223,14 @@ function MilestoneItem({
           <p className="m-0 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">{t('project.lots.empty')}</p>
         )}
       </article>
+      <ConfirmDialog
+        open={isConfirmingArchive}
+        onOpenChange={setConfirmingArchive}
+        title={t('project.lots.archiveTitle', { name: milestone.name })}
+        description={t('project.lots.archiveBody')}
+        confirmLabel={t('project.lots.archive')}
+        onConfirm={() => void archive.run()}
+      />
     </li>
   );
 }
