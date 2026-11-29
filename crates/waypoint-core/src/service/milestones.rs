@@ -30,6 +30,11 @@ fn check_dates(start: Option<&str>, target: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+/// A date as given, trimmed; an empty one means no date.
+fn blank_to_none(date: Option<String>) -> Option<String> {
+    date.map(|d| d.trim().to_owned()).filter(|d| !d.is_empty())
+}
+
 fn find_milestone(tx: &dyn Tx, id: &str) -> Result<MilestoneRow> {
     tx.milestones(None)?
         .into_iter()
@@ -69,8 +74,8 @@ impl Workspace {
     pub fn create_milestone(&self, ctx: &ActorCtx, input: NewMilestone) -> Result<Milestone> {
         let name = clean_text("name", &input.name, NAME_MAX, true)?;
         let goal = clean_text("goal", input.goal.as_deref().unwrap_or(""), TEXT_MAX, false)?;
-        let start = input.start_date.filter(|d| !d.trim().is_empty());
-        let target = input.target_date.filter(|d| !d.trim().is_empty());
+        let start = blank_to_none(input.start_date);
+        let target = blank_to_none(input.target_date);
         check_dates(start.as_deref(), target.as_deref())?;
         let id = self.write(|tx| {
             let project = find_project(tx, &input.project)?;
@@ -135,11 +140,11 @@ impl Workspace {
                 changes.insert("goal".into(), json!(true));
             }
             if let Some(start) = patch.start_date {
-                milestone.start_date = start.filter(|d| !d.trim().is_empty());
+                milestone.start_date = blank_to_none(start);
                 changes.insert("start_date".into(), json!(milestone.start_date));
             }
             if let Some(target) = patch.target_date {
-                milestone.target_date = target.filter(|d| !d.trim().is_empty());
+                milestone.target_date = blank_to_none(target);
                 changes.insert("target_date".into(), json!(milestone.target_date));
             }
             check_dates(milestone.start_date.as_deref(), milestone.target_date.as_deref())?;

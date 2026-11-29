@@ -17,6 +17,7 @@ mod backups;
 mod config;
 mod migrations;
 mod preferences;
+mod projects;
 mod rpc;
 mod tickets;
 mod workflow;

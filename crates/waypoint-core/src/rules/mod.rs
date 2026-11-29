@@ -37,8 +37,9 @@ pub fn is_valid_color(color: &str) -> bool {
     color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// Only the canonical `YYYY-MM-DD`: dates are compared as text, so `2026-1-5` would sort wrong.
 pub fn is_valid_date(date: &str) -> bool {
-    NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok()
+    NaiveDate::parse_from_str(date, "%Y-%m-%d").is_ok_and(|parsed| parsed.format("%Y-%m-%d").to_string() == date)
 }
 
 /// Only web links: a `javascript:` or `file:` URL in a ticket would be a trap for whoever clicks it.
@@ -246,7 +247,7 @@ pub fn normalize_field_value(field: &CustomField, value: &Value) -> Result<Value
             .filter(|n| n.is_finite())
             .map(|_| value.clone())
             .ok_or("expected a number".into()),
-        FieldType::Date => match value.as_str() {
+        FieldType::Date => match value.as_str().map(str::trim) {
             Some(date) if is_valid_date(date) => Ok(Value::String(date.to_owned())),
             _ => Err("expected a date YYYY-MM-DD".into()),
         },

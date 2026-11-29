@@ -81,6 +81,9 @@ fn validates_field_keys_colors_dates_and_urls() {
     assert!(!is_valid_color("0EA5E9"));
     assert!(is_valid_date("2026-11-27"));
     assert!(!is_valid_date("2026-13-01"));
+    for loose in ["2026-1-5", "+2026-01-05", " 2026-01-05", "2026-01-05 ", "02026-01-05"] {
+        assert!(!is_valid_date(loose), "{loose}");
+    }
     assert!(is_valid_url("https://example.com/merge_requests/4"));
     assert!(!is_valid_url("javascript:alert(1)"));
     assert!(!is_valid_url("file:///etc/passwd"));
