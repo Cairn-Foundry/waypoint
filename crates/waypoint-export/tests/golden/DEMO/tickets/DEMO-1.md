@@ -12,7 +12,7 @@ depends_on: []
 assignees: [demo-agent]
 custom_fields:
   effort: M
-created_at: 2026-11-02T09:11:00.000Z
+created_at: 2026-11-02T09:12:00.000Z
 updated_at: 2026-11-02T09:32:00.000Z
 ---
 

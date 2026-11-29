@@ -65,6 +65,14 @@ fn demo(session: &mut Session) {
         "create_project",
         json!({ "key": "DEMO", "name": "Demo Kitchen", "repositories": [{ "name": "demo-game", "remote_url": "https://git.example.com/demo/game.git", "local_path": "/tmp/demo-game" }] }),
     );
+    // A label is the work of a person: the agent only names it.
+    let human = session.ws.human_ctx().expect("human");
+    let gameplay = waypoint_api::NewLabel {
+        project: Some("DEMO".into()),
+        name: "gameplay".into(),
+        color: None,
+    };
+    session.ws.create_label(&human, gameplay).expect("label");
 }
 
 #[test]
@@ -471,4 +479,21 @@ fn an_empty_or_nested_batch_is_an_invalid_request() {
     assert_eq!(answers[0]["error"]["code"], -32600, "a batch inside a batch is not run");
     assert_eq!(answers[1]["error"]["code"], -32600);
     assert_eq!(answers[2]["id"], 7);
+}
+
+#[test]
+fn an_administrator_token_creates_no_label_through_the_mcp() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    // The HTTP door of a server hands the MCP the context of the token's owner, an administrator here.
+    let admin = session.ws.human_ctx().expect("human");
+    assert!(admin.is_admin);
+    session.server = Server::for_actor(session.ws.clone(), admin);
+    let refused = session.err(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Tagged", "labels": ["fresh"] }] }),
+    );
+    assert_eq!(refused["code"], "validation_failed");
+    let labels = session.ws.configuration().expect("config").labels;
+    assert!(labels.iter().all(|label| label.name != "fresh"));
 }

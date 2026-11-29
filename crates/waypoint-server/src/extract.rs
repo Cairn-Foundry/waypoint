@@ -107,6 +107,7 @@ impl FromRequestParts<Arc<AppState>> for Authed {
         let ctx = ActorCtx {
             actor_id: user.actor_id.clone(),
             kind: ActorKind::Human,
+            is_admin: user.is_admin,
         };
         Ok(Authed {
             user,

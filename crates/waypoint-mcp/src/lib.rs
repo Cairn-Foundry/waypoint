@@ -57,10 +57,12 @@ impl Server {
     /// A server whose actor is already known, as the HTTP endpoint of `waypoint-server` knows it from
     /// the token of the request: the name the client gives is then ignored.
     pub fn for_actor(ws: Workspace, ctx: ActorCtx) -> Self {
+        // A model works through this door even with an administrator's token: it never manages what every
+        // member shares, so it never acts as an administrator.
         Server {
             ws,
             actor_override: None,
-            ctx: Some(ctx),
+            ctx: Some(ActorCtx { is_admin: false, ..ctx }),
         }
     }
 

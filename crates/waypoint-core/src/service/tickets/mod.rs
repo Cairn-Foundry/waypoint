@@ -111,7 +111,9 @@ fn next_number(tx: &mut dyn Tx, project: Option<&mut ProjectRow>) -> Result<u32>
     }
 }
 
-/// Resolves a label by id or name for a ticket of `project_id`; a new name creates a project label.
+/// Resolves a label by id or name for a ticket of `project_id`. A new name creates a project label, but
+/// only for an administrator: labels are configuration every member shares, so a member or an agent
+/// names the existing ones.
 fn resolve_label(
     ws: &Workspace,
     tx: &mut dyn Tx,
@@ -142,7 +144,13 @@ fn resolve_label(
         return Ok(label.id.clone());
     }
     match project_id {
-        Some(project_id) => Ok(ws.insert_label(tx, ctx, Some(project_id.to_owned()), wanted, None)?.id),
+        Some(project_id) if ctx.is_human() && ctx.is_admin => {
+            Ok(ws.insert_label(tx, ctx, Some(project_id.to_owned()), wanted, None)?.id)
+        }
+        Some(_) => Err(Error::invalid(
+            "labels",
+            format!("unknown label `{wanted}`: only an administrator creates a label"),
+        )),
         None => Err(Error::invalid("labels", format!("unknown label `{wanted}`"))),
     }
 }

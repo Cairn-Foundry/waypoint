@@ -114,6 +114,7 @@ fn human(state: &AppState, handle: &str) -> ActorCtx {
     ActorCtx {
         actor_id: actor.id,
         kind: ActorKind::Human,
+        is_admin: false,
     }
 }
 

@@ -6,8 +6,10 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use waypoint_api::{Category, DorRule, ErrorCode, FieldType, NewCustomField, NewSelectOption, NewStatus, TicketFilter};
-use waypoint_core::{Error, Workspace};
+use waypoint_api::{
+    Category, DorRule, ErrorCode, FieldType, NewCustomField, NewSelectOption, NewStatus, TicketFilter, TicketPatch,
+};
+use waypoint_core::{ActorCtx, Error, Workspace};
 
 use super::{code, empty_patch, project, ready_ticket, ticket, workspace};
 use crate::SqliteStore;
@@ -648,6 +650,60 @@ fn label(project: Option<&str>, name: &str) -> waypoint_api::NewLabel {
         name: name.into(),
         color: None,
     }
+}
+
+#[test]
+fn only_an_administrator_creates_a_label_by_naming_it_on_a_ticket() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    let member = ActorCtx {
+        is_admin: false,
+        ..me.clone()
+    };
+    let named = |labels: &[&str]| waypoint_api::NewTicket {
+        labels: Some(labels.iter().map(|l| (*l).to_owned()).collect()),
+        ..ticket("Tagged")
+    };
+    let add = |label: &str| -> TicketPatch { serde_json::from_value(json!({ "add_labels": [label] })).expect("patch") };
+    for caller in [&agent, &member] {
+        assert_eq!(
+            code(
+                ws.create_tickets(caller, "DEMO", vec![named(&["fresh"])])
+                    .expect_err("create")
+            ),
+            ErrorCode::ValidationFailed
+        );
+    }
+    ws.create_tickets(&me, "DEMO", vec![ticket("Plain")]).expect("ticket");
+    for caller in [&agent, &member] {
+        assert_eq!(
+            code(ws.update_ticket(caller, "DEMO-1", add("fresh")).expect_err("update")),
+            ErrorCode::ValidationFailed
+        );
+    }
+    assert!(
+        ws.configuration()
+            .expect("config")
+            .labels
+            .iter()
+            .all(|l| l.name != "fresh")
+    );
+    // An existing label stays free to use; the administrator still creates one on the way.
+    ws.create_label(&me, label(Some("DEMO"), "known")).expect("label");
+    ws.create_tickets(&agent, "DEMO", vec![named(&["known"])])
+        .expect("agent names it");
+    ws.update_ticket(&member, "DEMO-1", add("known"))
+        .expect("member names it");
+    ws.update_ticket(&me, "DEMO-1", add("fresh"))
+        .expect("administrator creates it");
+    assert!(
+        ws.configuration()
+            .expect("config")
+            .labels
+            .iter()
+            .any(|l| l.name == "fresh")
+    );
 }
 
 #[test]

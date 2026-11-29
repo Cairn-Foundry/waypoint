@@ -26,6 +26,7 @@ impl Workspace {
             .map(|actor| ActorCtx {
                 actor_id: actor.id,
                 kind: ActorKind::Human,
+                is_admin: true,
             })
             .ok_or_else(|| Error::Conflict("the workspace is not initialized".into()))
     }
@@ -79,6 +80,7 @@ impl Workspace {
                         return Ok(ActorCtx {
                             actor_id: actor.id.clone(),
                             kind: ActorKind::Agent,
+                            is_admin: false,
                         });
                     }
                     None => break,
@@ -99,6 +101,7 @@ impl Workspace {
             Ok(ActorCtx {
                 actor_id: actor.id,
                 kind: ActorKind::Agent,
+                is_admin: false,
             })
         })
     }

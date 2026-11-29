@@ -12,8 +12,8 @@ use crate::store::Tx;
 use crate::{ActorCtx, Error, Result, Workspace, new_id};
 
 impl Workspace {
-    /// Labels are configuration every member shares: only a person manages them. A ticket may still name a
-    /// new label of its project, which `insert_label` creates on the way.
+    /// Labels are configuration every member shares: only a person manages them. A ticket of an
+    /// administrator may still name a new label of its project, which `insert_label` creates on the way.
     pub fn create_label(&self, ctx: &ActorCtx, input: NewLabel) -> Result<Label> {
         require_human(ctx, "change the labels")?;
         self.write(|tx| {

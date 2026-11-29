@@ -24,6 +24,9 @@ pub use store::{Store, Tx};
 pub struct ActorCtx {
     pub actor_id: String,
     pub kind: ActorKind,
+    /// Whether this caller administers the workspace: the one person of a desktop, an administrator of
+    /// a server. An agent never does, whatever token it carries.
+    pub is_admin: bool,
 }
 
 impl ActorCtx {

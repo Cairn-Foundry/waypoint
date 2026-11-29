@@ -18,6 +18,7 @@ fn ctx(actor_id: &str) -> ActorCtx {
     ActorCtx {
         actor_id: actor_id.into(),
         kind: ActorKind::Human,
+        is_admin: false,
     }
 }
 
@@ -71,6 +72,7 @@ fn the_migration_gives_every_human_the_shared_theme_and_language() {
     let agent = ActorCtx {
         actor_id: "bot".into(),
         kind: ActorKind::Agent,
+        is_admin: false,
     };
     assert_eq!(ws.my_preferences(&agent).expect("agent"), Preferences::default());
     let settings = ws.configuration().expect("configuration").settings;

@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use chrono::{DateTime, Duration, Utc};
 use serde_json::json;
 use waypoint_api::{
-    CaptureInput, ChecklistKind, FieldType, LinkKind, NewCustomField, NewMilestone, NewProject, NewRepository,
-    NewSelectOption, NewTicket,
+    CaptureInput, ChecklistKind, FieldType, LinkKind, NewCustomField, NewLabel, NewMilestone, NewProject,
+    NewRepository, NewSelectOption, NewTicket,
 };
 use waypoint_core::Workspace;
 use waypoint_export::{ExportOptions, export, render};
@@ -117,6 +117,16 @@ fn fixture() -> Workspace {
         "An impatient table moves up".into(),
     ]);
     queue.subtasks = Some(vec!["Queue model".into()]);
+    // Only a person who administers creates a label: the agent names the one Sam made.
+    ws.create_label(
+        &me,
+        NewLabel {
+            project: Some("DEMO".into()),
+            name: "gameplay".into(),
+            color: None,
+        },
+    )
+    .expect("label");
     queue.labels = Some(vec!["gameplay".into()]);
     queue.custom_fields = Some([("effort".to_owned(), json!("M"))].into());
     let mut save = ticket("Save at the end of service");
