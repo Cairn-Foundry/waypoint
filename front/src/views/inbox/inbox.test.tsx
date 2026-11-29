@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createFakeClient, fullTicket, project, summary } from '@/test/fake-client';
+import { TicketPanel } from '@/components/TicketPanel';
 import { renderWithApp } from '@/test/render';
 import { CaptureForm, taggedKey } from '@/views/inbox/CaptureForm';
 import { groupCaptures, groupOf } from '@/views/inbox/grouping';
@@ -157,5 +158,26 @@ describe('InboxView', () => {
     fireEvent.keyDown(window, { key: '1' });
     await waitFor(() => expect(updateTicket).toHaveBeenCalledWith('INBOX-2', { project: 'DEMO' }));
     await waitFor(() => expect(document.querySelector('[aria-current="true"]')?.getAttribute('data-ticket-key')).toBe('DEMO-14'));
+  });
+
+  it('leaves the picker keys to the open ticket panel', async () => {
+    const updateTicket = vi.fn(async (key: string) => fullTicket({ key }));
+    const { client } = createFakeClient({
+      updateTicket,
+      listTickets: async () => ({ items: [capture('INBOX-1', new Date().toISOString(), 'Night mode')], next_cursor: null, total: 1 }),
+    });
+    renderWithApp(
+      <>
+        <InboxView />
+        <TicketPanel ticketKey="INBOX-1" onClose={() => {}} />
+      </>,
+      client,
+      '/?ticket=INBOX-1',
+    );
+    await screen.findAllByText('Night mode');
+    await screen.findByRole('complementary');
+    fireEvent.keyDown(window, { key: 't' });
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(updateTicket).not.toHaveBeenCalled();
   });
 });

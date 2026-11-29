@@ -13,6 +13,7 @@ import { Kbd, ProjectSquare, ShortcutHint } from '@/components/bits';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { useChangeStatus } from '@/components/StatusGate';
+import { PICKER_KEYS } from '@/components/ticket/pickers';
 import { Button } from '@/components/ui/button';
 import { useWindowKeydown } from '@/lib/hooks';
 import { isTyping, moveCursor, useCaptureShortcut } from '@/lib/keyboard';
@@ -29,7 +30,7 @@ export function InboxView() {
   const { t } = useTranslation();
   const { data: tickets = [], isPending } = useTickets(FILTER);
   const { data: projects = [] } = useProjects();
-  const { open } = useOpenTicket();
+  const { openKey, open } = useOpenTicket();
   const changeStatus = useChangeStatus();
   const shortcut = useCaptureShortcut();
   const [query, setQuery] = useState('');
@@ -73,6 +74,8 @@ export function InboxView() {
       return;
     }
     if (event.metaKey || event.ctrlKey) return;
+    // An open ticket panel answers its own picker keys (T, P, M among them): the inbox stands down for those.
+    if (openKey && PICKER_KEYS[key.toLowerCase()]) return;
     if (key === 'j' || key === 'k') {
       event.preventDefault();
       setCursor(moveCursor(ids, current.id, key === 'j' ? 1 : -1));
