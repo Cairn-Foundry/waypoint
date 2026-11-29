@@ -369,6 +369,15 @@ fn pages_through_long_lists() {
         .expect("page");
     assert_eq!(last.items.len(), 5);
     assert!(last.next_cursor.is_none());
+    // A cursor at the edge of the integer range ends the list instead of overflowing.
+    let beyond = ws
+        .list_tickets(&TicketFilter {
+            limit: Some(10),
+            cursor: Some(usize::MAX.to_string()),
+            ..TicketFilter::default()
+        })
+        .expect("page");
+    assert!(beyond.items.is_empty() && beyond.next_cursor.is_none());
 }
 
 #[test]

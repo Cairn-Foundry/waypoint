@@ -238,7 +238,9 @@ impl Workspace {
             });
             let total = rows.len();
             let page: Vec<TicketListRow> = rows.into_iter().skip(offset).take(limit).collect();
-            let next_cursor = (offset + limit < total).then(|| (offset + limit).to_string());
+            // A cursor is text from the caller: a huge one must end the list, not overflow.
+            let end = offset.saturating_add(limit);
+            let next_cursor = (end < total).then(|| end.to_string());
             Ok(Page {
                 items: self.summaries(tx, &loaded, page)?,
                 next_cursor,
