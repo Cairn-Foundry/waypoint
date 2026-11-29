@@ -4,7 +4,7 @@
 //! Remote profiles seen from the shell: the front names a profile, the shell carries its calls to the
 //! server with the token, so a token never reaches the page and the CSP keeps every remote origin out.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -50,16 +50,18 @@ fn load() -> Result<Profiles, ErrorBody> {
     profiles::load().map_err(|message| ErrorBody::new(ErrorCode::Internal, message))
 }
 
-/// Changes the profiles file as one step. Each command runs on its own thread: two loads, two
-/// changes and two saves at once would otherwise keep only the last change.
+/// Changes the profiles file as one step, under the lock the CLI takes too: two commands, threads or
+/// processes, changing it at once would otherwise keep only the last change.
 fn update<T>(change: impl FnOnce(&mut Profiles) -> Result<T, ErrorBody>) -> Result<T, ErrorBody> {
-    static LOCK: Mutex<()> = Mutex::new(());
-    // A panic mid change leaves the file as it was: the lock it poisoned still guards it.
-    let _held = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let mut all = load()?;
-    let out = change(&mut all)?;
-    profiles::save(&all).map_err(|message| ErrorBody::new(ErrorCode::Internal, message))?;
-    Ok(out)
+    let mut refused = None;
+    profiles::update(|all| {
+        change(all).map_err(|body| {
+            let message = body.message.clone();
+            refused = Some(body);
+            message
+        })
+    })
+    .map_err(|message| refused.unwrap_or_else(|| ErrorBody::new(ErrorCode::Internal, message)))
 }
 
 fn profile(name: &str) -> Result<Profile, ErrorBody> {
