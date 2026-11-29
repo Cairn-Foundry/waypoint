@@ -246,4 +246,14 @@ UPDATE setting SET value = json_set(value, '$.capture_shortcut', 'CommandOrContr
 WHERE key = 'settings' AND json_valid(value)
   AND json_extract(value, '$.capture_shortcut') = 'CommandOrControl+Shift+Space';
 "#,
+    // 4: every write of a ticket sets its title and description, so `UPDATE OF` alone rewrote the
+    // full-text index on each move, reorder or comment. The index now follows a real change of the text.
+    r#"
+DROP TRIGGER ticket_fts_update;
+CREATE TRIGGER ticket_fts_update AFTER UPDATE OF title, description ON ticket
+WHEN old.title IS NOT new.title OR old.description IS NOT new.description BEGIN
+  INSERT INTO ticket_fts(ticket_fts, rowid, title, description) VALUES ('delete', old.rowid, old.title, old.description);
+  INSERT INTO ticket_fts(rowid, title, description) VALUES (new.rowid, new.title, new.description);
+END;
+"#,
 ];
