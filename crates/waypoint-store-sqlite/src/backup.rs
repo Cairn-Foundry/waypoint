@@ -94,7 +94,10 @@ pub fn create(store: &SqliteStore, dir: &Path, stamp: &str) -> Result<BackupInfo
     // before the others, must not remove it before the caller hands out its path.
     let others = list(dir).into_iter().filter(|old| Path::new(&old.path) != target);
     for old in others.skip(KEEP - 1) {
-        let _ = std::fs::remove_file(old.path);
+        // A copy kept aside as it was by a restore may carry its WAL beside it.
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(crate::side_file(Path::new(&old.path), suffix));
+        }
     }
     let size_bytes = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
     Ok(BackupInfo {
@@ -174,6 +177,26 @@ fn written_version(path: &Path) -> Result<usize> {
         .map_err(crate::storage)
 }
 
+/// Refuses while another connection, of this process or another, has `database` open. The file is about
+/// to be replaced and its WAL removed: the application or `waypoint mcp` would go on writing to a file
+/// nobody reads again. Every WAL connection holds a shared lock on the file for as long as it is open, so
+/// an exclusive lock taken without waiting tells. A file that is not a readable database cannot be open
+/// as a workspace, and is left to the restore it needs.
+pub fn ensure_closed(database: &Path) -> Result<()> {
+    if !database.exists() {
+        return Ok(());
+    }
+    let connection = rusqlite::Connection::open_with_flags(database, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(crate::storage)?;
+    match connection.execute_batch("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;") {
+        Err(error) if crate::is_busy(&error) => Err(Error::Conflict(
+            "the workspace is open in another program: close the application and every MCP client, then restore again"
+                .into(),
+        )),
+        _ => Ok(()),
+    }
+}
+
 impl Candidate {
     fn discard(&self) {
         for suffix in ["", "-wal", "-shm"] {
@@ -181,8 +204,9 @@ impl Candidate {
         }
     }
 
-    /// Puts the checked copy in place of `database`. The caller makes sure nothing has it open.
+    /// Puts the checked copy in place of `database`, unless another connection still has it open.
     pub fn replace(self, database: &Path) -> Result<()> {
+        ensure_closed(database)?;
         for suffix in ["-wal", "-shm"] {
             let side = crate::side_file(database, suffix);
             if side.exists() {

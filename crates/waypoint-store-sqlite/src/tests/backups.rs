@@ -37,6 +37,24 @@ fn backups_rotate_and_restore() {
     assert_eq!(back.configuration().expect("config").types.len(), 3);
 }
 
+/// A copy a restore kept aside as it was may carry its WAL: the rotation removes both together.
+#[test]
+fn the_rotation_removes_the_wal_of_a_raw_copy_with_it() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    let store = SqliteStore::open(&path).expect("store");
+    let backups = crate::backup::backup_dir(&path);
+    std::fs::create_dir_all(&backups).expect("dir");
+    let raw = backups.join("waypoint-2026-10-01T09-00-00-before-restore.db");
+    std::fs::write(&raw, b"not a database at all").expect("raw");
+    std::fs::write(crate::side_file(&raw, "-wal"), b"frames").expect("wal");
+    for day in 1..=crate::backup::KEEP {
+        crate::backup::create(&store, &backups, &format!("2026-11-{day:02}")).expect("backup");
+    }
+    assert!(!raw.exists());
+    assert!(!crate::side_file(&raw, "-wal").exists());
+}
+
 #[test]
 fn a_damaged_backup_is_refused_and_leaves_the_workspace_alone() {
     let dir = tempfile::tempdir().expect("dir");
@@ -92,6 +110,31 @@ fn a_backup_with_a_foreign_trigger_is_refused_and_left_untouched() {
     crate::backup::restore(std::path::Path::new(&backup.path), &target).expect("a real backup restores");
 }
 
+/// The application or `waypoint mcp` still has the workspace open: replacing the file under it would let
+/// it write on to a removed file and lose those writes. The restore is refused, and goes through once
+/// the workspace is closed.
+#[test]
+fn a_restore_is_refused_while_the_workspace_is_open() {
+    let dir = tempfile::tempdir().expect("dir");
+    let target = dir.path().join("waypoint.db");
+    let store = Arc::new(SqliteStore::open(&target).expect("store"));
+    let ws = Workspace::new(store.clone());
+    ws.initialize("en", "Sam Example").expect("init");
+    let backup = crate::backup::create(&store, &crate::backup::backup_dir(&target), "2026-11-01").expect("backup");
+    let backup = std::path::Path::new(&backup.path);
+    let before = std::fs::read(&target).expect("read");
+
+    let refused = crate::backup::restore(backup, &target).expect_err("refused while open");
+    assert!(refused.to_string().contains("close"), "{refused}");
+    assert_eq!(std::fs::read(&target).expect("read"), before);
+    assert!(crate::side_file(&target, "-wal").exists(), "the live WAL is left alone");
+    ws.configuration().expect("the open workspace still works");
+
+    drop(ws);
+    drop(store);
+    crate::backup::restore(backup, &target).expect("restores once closed");
+}
+
 /// Everything the first session writes sits in the WAL until a checkpoint: the WAL, the SHM and the
 /// backups are as private as the workspace itself, from the first launch on.
 #[cfg(unix)]
@@ -132,6 +175,27 @@ fn the_database_of_another_program_is_refused_and_left_alone() {
     assert!(!crate::side_file(&other, "-wal").exists());
 }
 
+/// Many programs set `user_version` too: a foreign file at version 1 or above is refused just the same,
+/// before its journal mode changes.
+#[test]
+fn the_database_of_another_program_at_a_user_version_is_refused_and_left_alone() {
+    let dir = tempfile::tempdir().expect("dir");
+    for version in [1, 3, 99] {
+        let other = dir.path().join(format!("notes-{version}.db"));
+        rusqlite::Connection::open(&other)
+            .expect("open")
+            .execute_batch(&format!(
+                "CREATE TABLE note (text TEXT); INSERT INTO note VALUES ('Sam Example'); PRAGMA user_version = {version};"
+            ))
+            .expect("other program");
+        let before = std::fs::read(&other).expect("read");
+        let refused = SqliteStore::open(&other).err().expect("refused");
+        assert!(refused.to_string().contains("another program"), "{version}: {refused}");
+        assert_eq!(std::fs::read(&other).expect("read"), before, "{version}");
+        assert!(!crate::side_file(&other, "-wal").exists(), "{version}");
+    }
+}
+
 /// A copy that fails leaves nothing behind: no half-written file stands as a backup or as today's one.
 #[test]
 fn a_failed_snapshot_leaves_no_file_behind() {
@@ -146,9 +210,24 @@ fn a_failed_snapshot_leaves_no_file_behind() {
     let target = backups.join("waypoint-2026-11-28.db");
     std::fs::create_dir_all(target.join("in-the-way")).expect("dir");
     assert!(store.snapshot_to(&target).is_err());
-    assert!(!crate::side_file(&target, ".partial").exists());
     let entries: Vec<_> = std::fs::read_dir(&backups).expect("read").collect();
     assert_eq!(entries.len(), 1, "only the folder in the way");
+}
+
+/// SQLite takes a path as UTF-8 text: a name that is not UTF-8 would send the copy elsewhere and leave
+/// an empty file reported as a backup. It is refused with a clear error, and nothing is written.
+#[cfg(unix)]
+#[test]
+fn a_backup_path_that_is_not_utf8_is_refused() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = tempfile::tempdir().expect("dir");
+    let store = SqliteStore::open(&dir.path().join("waypoint.db")).expect("store");
+    let backups = dir.path().join("backups");
+    std::fs::create_dir(&backups).expect("dir");
+    let target = backups.join(std::ffi::OsStr::from_bytes(b"waypoint-\xff.db"));
+    let refused = store.snapshot_to(&target).expect_err("refused");
+    assert!(refused.to_string().contains("UTF-8"), "{refused}");
+    assert_eq!(std::fs::read_dir(&backups).expect("read").count(), 0);
 }
 
 /// An empty file, or a database Waypoint never wrote to, would migrate into a fresh workspace and pass
@@ -285,8 +364,9 @@ fn a_failed_backup_keeps_the_earlier_one_of_the_same_stamp() {
     assert_eq!(again.path, first.path);
     // A folder in the way of the temporary copy: the next copy fails before any rename.
     let target = std::path::Path::new(&first.path);
-    std::fs::create_dir_all(crate::side_file(target, ".partial").join("in-the-way")).expect("dir");
-    assert!(crate::backup::create(&store, &backups, stamp).is_err());
+    let partial = crate::side_file(target, ".partial");
+    std::fs::create_dir_all(partial.join("in-the-way")).expect("dir");
+    assert!(store.snapshot_through(target, &partial).is_err());
     assert!(target.is_file(), "the earlier backup is still there");
     crate::backup::restore(target, &dir.path().join("restored.db")).expect("and still restores");
 }
@@ -318,4 +398,51 @@ fn in_memory_workspaces_are_apart() {
     assert!(second.schema_objects().expect("schema").len() > 1);
     let second = Workspace::new(Arc::new(second));
     assert!(second.configuration().expect("config").statuses.is_empty());
+}
+
+/// The application and `waypoint mcp` both take the daily backup on the same day: each copy is written
+/// under its own temporary name, so every attempt succeeds and today's backup is a whole workspace.
+#[test]
+fn concurrent_backups_of_the_same_day_all_succeed() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    Workspace::new(Arc::new(SqliteStore::open(&path).expect("store")))
+        .initialize("en", "Sam Example")
+        .expect("init");
+    let backups = crate::backup::backup_dir(&path);
+    for round in 1..=10 {
+        let today = format!("2026-11-{round:02}");
+        let stores: Vec<SqliteStore> = (0..4).map(|_| SqliteStore::open(&path).expect("store")).collect();
+        let barrier = std::sync::Barrier::new(stores.len());
+        std::thread::scope(|scope| {
+            let copies: Vec<_> = stores
+                .iter()
+                .map(|store| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        crate::backup::create(store, &backups, &today)
+                    })
+                })
+                .collect();
+            for copy in copies {
+                copy.join().expect("thread").expect("backup");
+            }
+        });
+        let copy = rusqlite::Connection::open_with_flags(
+            backups.join(format!("waypoint-{today}.db")),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("open the copy");
+        let types: i64 = copy
+            .query_row("SELECT count(*) FROM ticket_type", [], |row| row.get(0))
+            .expect("types");
+        assert_eq!(types, 3, "{today}");
+    }
+    let leftovers: Vec<_> = std::fs::read_dir(&backups)
+        .expect("read")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.ends_with(".db"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
 }

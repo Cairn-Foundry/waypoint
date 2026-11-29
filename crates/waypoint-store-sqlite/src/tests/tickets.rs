@@ -354,6 +354,49 @@ fn full_text_search_finds_words_and_keys() {
     assert!(ws.search("\"*(", false, 10).expect("odd text").is_empty());
 }
 
+/// Every write of a ticket sets its title and description: the full-text index is rewritten only when
+/// one of them really changes, not on each move, priority or reorder.
+#[test]
+fn the_search_index_is_rewritten_only_when_the_text_changes() {
+    let store = std::sync::Arc::new(crate::SqliteStore::in_memory().expect("store"));
+    let ws = waypoint_core::Workspace::new(store.clone());
+    ws.initialize("en", "Sam Example").expect("init");
+    let me = ws.human_ctx().expect("human");
+    project(&ws, &me, "DEMO", false);
+    let mut described = ticket("Order queue");
+    described.description = Some("Tables lose patience over time".into());
+    ws.create_tickets(&me, "DEMO", vec![described]).expect("tickets");
+    let index = || -> Vec<(i64, Vec<u8>)> {
+        let connection = store.writer.lock().expect("writer");
+        let mut statement = connection
+            .prepare("SELECT id, block FROM ticket_fts_data ORDER BY id")
+            .expect("index");
+        statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("index")
+            .collect::<rusqlite::Result<_>>()
+            .expect("index")
+    };
+    let before = index();
+    ws.update_ticket(
+        &me,
+        "DEMO-1",
+        serde_json::from_value(json!({ "priority": "high" })).expect("patch"),
+    )
+    .expect("priority");
+    assert_eq!(index(), before, "the text did not change");
+    ws.update_ticket(
+        &me,
+        "DEMO-1",
+        serde_json::from_value(json!({ "title": "Kitchen queue" })).expect("patch"),
+    )
+    .expect("title");
+    assert_ne!(index(), before);
+    let found = ws.search("kitchen", false, 10).expect("search");
+    assert_eq!(found.iter().map(|t| t.key.as_str()).collect::<Vec<_>>(), ["DEMO-1"]);
+    assert!(ws.search("order", false, 10).expect("search").is_empty());
+}
+
 #[test]
 fn deleted_tickets_leave_lists_and_come_back() {
     let (ws, me) = workspace();
