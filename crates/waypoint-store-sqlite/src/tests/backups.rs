@@ -132,6 +132,27 @@ fn the_database_of_another_program_is_refused_and_left_alone() {
     assert!(!crate::side_file(&other, "-wal").exists());
 }
 
+/// Many programs set `user_version` too: a foreign file at version 1 or above is refused just the same,
+/// before its journal mode changes.
+#[test]
+fn the_database_of_another_program_at_a_user_version_is_refused_and_left_alone() {
+    let dir = tempfile::tempdir().expect("dir");
+    for version in [1, 3, 99] {
+        let other = dir.path().join(format!("notes-{version}.db"));
+        rusqlite::Connection::open(&other)
+            .expect("open")
+            .execute_batch(&format!(
+                "CREATE TABLE note (text TEXT); INSERT INTO note VALUES ('Sam Example'); PRAGMA user_version = {version};"
+            ))
+            .expect("other program");
+        let before = std::fs::read(&other).expect("read");
+        let refused = SqliteStore::open(&other).err().expect("refused");
+        assert!(refused.to_string().contains("another program"), "{version}: {refused}");
+        assert_eq!(std::fs::read(&other).expect("read"), before, "{version}");
+        assert!(!crate::side_file(&other, "-wal").exists(), "{version}");
+    }
+}
+
 /// A copy that fails leaves nothing behind: no half-written file stands as a backup or as today's one.
 #[test]
 fn a_failed_snapshot_leaves_no_file_behind() {

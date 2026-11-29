@@ -53,16 +53,23 @@ fn configure(connection: &Connection) -> Result<()> {
 
 /// Waypoint sets `user_version` in the transaction that creates its first table, so a file at version 0
 /// that already holds tables belongs to another program: `WAYPOINT_DB` pointed at it by mistake must not
-/// migrate it into a workspace. Only reads, so the file is left as it was.
+/// migrate it into a workspace. Other programs set `user_version` too, so a file at a later version must
+/// also hold the tables every Waypoint schema starts with. Only reads, so the file is left as it was.
 fn refuse_foreign(connection: &Connection, path: &Path) -> Result<()> {
-    let (version, objects): (i64, i64) = connection
+    let (version, objects, workspace_tables): (i64, i64, i64) = connection
         .query_row(
-            "SELECT (SELECT user_version FROM pragma_user_version), (SELECT count(*) FROM sqlite_master)",
+            "SELECT (SELECT user_version FROM pragma_user_version), (SELECT count(*) FROM sqlite_master),
+                    (SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('setting', 'ticket'))",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .map_err(storage)?;
-    if version == 0 && objects > 0 {
+    let is_foreign = if version == 0 {
+        objects > 0
+    } else {
+        workspace_tables < 2
+    };
+    if is_foreign {
         return Err(Error::Conflict(format!(
             "{} is a database of another program, not a Waypoint workspace",
             path.display()
