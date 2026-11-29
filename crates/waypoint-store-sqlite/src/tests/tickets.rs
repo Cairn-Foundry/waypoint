@@ -260,6 +260,50 @@ fn a_move_after_nothing_goes_on_top_and_before_nothing_at_the_bottom() {
 }
 
 #[test]
+fn a_move_takes_its_neighbours_in_its_own_column_and_keeps_the_trashed_ones_apart() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    project(&ws, &me, "SAMPLE", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("A"), ticket("B"), ticket("C")])
+        .expect("tickets");
+    ws.create_tickets(&me, "SAMPLE", vec![ticket("Elsewhere")]).expect("ticket");
+    let place = |key: &str, after: Option<Option<&str>>, before: Option<Option<&str>>| {
+        ws.move_ticket(
+            &me,
+            MoveTicket {
+                key: key.into(),
+                status: None,
+                after: after.map(|k| k.map(str::to_owned)),
+                before: before.map(|k| k.map(str::to_owned)),
+                force: None,
+            },
+        )
+    };
+    for (after, before) in [
+        (Some(Some("SAMPLE-1")), None),
+        (None, Some(Some("DEMO-3"))),
+        (Some(Some("DEMO-1")), Some(Some("SAMPLE-1"))),
+    ] {
+        assert_eq!(
+            code(place("DEMO-3", after, before).expect_err("foreign neighbour")),
+            ErrorCode::ValidationFailed,
+            "{after:?} {before:?}"
+        );
+    }
+    ws.set_status(&me, "DEMO-2", "Cancelled", false, Some("Not needed")).expect("cancel");
+    assert_eq!(
+        code(place("DEMO-1", Some(Some("DEMO-2")), None).expect_err("another status")),
+        ErrorCode::ValidationFailed
+    );
+    // A trashed ticket keeps its place: a move to the bottom goes under it, so its restore ties with nobody.
+    ws.delete_ticket(&me, "DEMO-3").expect("trash");
+    place("DEMO-1", None, Some(None)).expect("bottom");
+    ws.restore_ticket(&me, "DEMO-3").expect("restore");
+    let position = |key: &str| ws.get_ticket(key).expect("ticket").position;
+    assert!(position("DEMO-1") > position("DEMO-3"));
+}
+
+#[test]
 fn moves_keep_their_order() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);

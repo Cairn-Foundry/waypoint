@@ -51,14 +51,24 @@ impl Workspace {
                     None,
                 )?;
             }
-            let neighbour = |key: &Option<Option<String>>| -> Result<Option<String>> {
+            // A neighbour of another column orders nothing here: its key would tie with a ticket of this one.
+            let neighbour = |field: &str, key: &Option<Option<String>>| -> Result<Option<String>> {
                 match key {
-                    Some(Some(key)) => Ok(Some(find_ticket(tx, key)?.position)),
+                    Some(Some(key)) => {
+                        let other = find_ticket(tx, key)?;
+                        if other.id == ticket.id
+                            || other.project_id != ticket.project_id
+                            || other.status_id != ticket.status_id
+                        {
+                            return Err(Error::invalid(field, format!("`{key}` is not another ticket of this column")));
+                        }
+                        Ok(Some(other.position))
+                    }
                     _ => Ok(None),
                 }
             };
-            let mut lower = neighbour(&input.after)?;
-            let mut upper = neighbour(&input.before)?;
+            let mut lower = neighbour("after", &input.after)?;
+            let mut upper = neighbour("before", &input.before)?;
             // `after: null` means the top and `before: null` the bottom: with no key on either side they name an
             // end of the column, never the empty range, whose midpoint would tie with another ticket.
             if lower.is_none() && upper.is_none() && (input.after.is_some() || input.before.is_some()) {
@@ -67,6 +77,8 @@ impl Workspace {
                         project_id: ticket.project_id.clone(),
                         without_project: ticket.project_id.is_none(),
                         status_id: Some(ticket.status_id.clone()),
+                        // A trashed ticket keeps its place to come back to, as `last_position` counts it.
+                        include_deleted: true,
                         ..Default::default()
                     })?
                     .into_iter()
