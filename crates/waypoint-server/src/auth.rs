@@ -87,7 +87,13 @@ pub enum Credential {
 }
 
 fn now() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    stamp(chrono::Utc::now())
+}
+
+/// One text form for every date of this file: expiries are compared as text, so two forms of one instant
+/// would not sort as the instants do.
+fn stamp(at: chrono::DateTime<chrono::Utc>) -> String {
+    at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 fn random_bytes<const N: usize>() -> [u8; N] {
@@ -350,12 +356,7 @@ impl AuthStore {
             .map_err(db)?;
         conn.execute(
             "INSERT INTO session (hash, actor_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)",
-            params![
-                hash_secret(&secret),
-                actor_id,
-                created.to_rfc3339(),
-                expires.to_rfc3339()
-            ],
+            params![hash_secret(&secret), actor_id, stamp(created), stamp(expires)],
         )
         .map_err(db)?;
         Ok(secret)
@@ -375,7 +376,7 @@ impl AuthStore {
         let found: Option<(String, String, Option<String>)> = if secret.starts_with(SESSION_PREFIX) {
             conn.query_row(
                 "SELECT hash, actor_id, NULL FROM session WHERE hash = ?1 AND expires_at > ?2",
-                params![hash, chrono::Utc::now().to_rfc3339()],
+                params![hash, now()],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
@@ -474,6 +475,26 @@ impl AuthStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_expired_session_opens_nothing_and_is_cleared() {
+        let auth = AuthStore::in_memory().expect("auth");
+        auth.add_user("a1", "sam", "a long enough secret", false).expect("user");
+        let session = auth.create_session("a1").expect("session");
+        let past = stamp(chrono::Utc::now() - chrono::Duration::seconds(1));
+        auth.conn()
+            .expect("conn")
+            .execute("UPDATE session SET expires_at = ?1", [&past])
+            .expect("expire");
+        assert!(auth.resolve(&session).expect("resolve").is_none());
+        auth.create_session("a1").expect("another");
+        let left: i64 = auth
+            .conn()
+            .expect("conn")
+            .query_row("SELECT count(*) FROM session", [], |r| r.get(0))
+            .expect("count");
+        assert_eq!(left, 1, "a new session clears the expired ones");
+    }
 
     #[test]
     fn passwords_sessions_and_tokens() {
