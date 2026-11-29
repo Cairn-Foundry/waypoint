@@ -28,10 +28,23 @@ describe('RoadmapView', () => {
     await waitFor(() =>
       expect(calls).toContainEqual(['updateMilestone', ['m-first', { start_date: '2026-11-08', target_date: '2026-12-22' }]]),
     );
+    // The stored dates have not caught up: the next press builds on the span sent.
     fireEvent.keyDown(bar, { key: 'ArrowLeft', shiftKey: true });
     await waitFor(() =>
-      expect(calls).toContainEqual(['updateMilestone', ['m-first', { start_date: '2026-11-01', target_date: '2026-12-08' }]]),
+      expect(calls).toContainEqual(['updateMilestone', ['m-first', { start_date: '2026-11-08', target_date: '2026-12-15' }]]),
     );
+  });
+
+  it('adds up quick presses into one write', async () => {
+    const { client, calls } = createFakeClient({ listMilestones: async () => [milestone] });
+    renderWithApp(<RoadmapView />, client);
+    const bar = await screen.findByRole('button', { name: /^First cut, Demo app, from/ });
+    fireEvent.keyDown(bar, { key: 'ArrowRight' });
+    fireEvent.keyDown(bar, { key: 'ArrowRight' });
+    await waitFor(() =>
+      expect(calls).toContainEqual(['updateMilestone', ['m-first', { start_date: '2026-11-15', target_date: '2026-12-29' }]]),
+    );
+    expect(calls.filter(([method]) => method === 'updateMilestone')).toHaveLength(1);
   });
 
   it('switches the zoom', async () => {

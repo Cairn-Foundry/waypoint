@@ -42,7 +42,7 @@ export function RoadmapView() {
   );
 
   const update = useAction((client, id: string, patch: MilestonePatch) => client.updateMilestone(id, patch));
-  const onChange = useCallback((id: string, patch: MilestonePatch) => void update.run(id, patch), [update]);
+  const onChange = useCallback((id: string, patch: MilestonePatch) => update.run(id, patch), [update]);
 
   const opened = milestones.find((m) => m.id === openId) ?? null;
   const last = addDays(range.end, -1);

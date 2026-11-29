@@ -38,6 +38,20 @@ export const MILESTONE_MIME = 'application/x-waypoint-milestone';
 
 type DragMode = 'move' | 'start' | 'end';
 
+type Span = { start: string; end: string };
+
+/** Arrow keys send once the person pauses: holding a key makes one write, not one per repeat. */
+const NUDGE_DELAY = 400;
+
+/**
+ * The span the arrow keys gave a milestone, shown and built on until the stored dates catch up:
+ * `sentFrom` is the milestone as it was when the write left, `null` while the keys still move it.
+ */
+interface Nudge {
+  span: Span;
+  sentFrom: Milestone | null;
+}
+
 interface Drag {
   id: string;
   mode: DragMode;
@@ -60,7 +74,7 @@ export function Timeline({
   zoom: Zoom;
   range: Window;
   today: string;
-  onChange: (id: string, patch: MilestonePatch) => void;
+  onChange: (id: string, patch: MilestonePatch) => Promise<unknown>;
   onOpen: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -70,6 +84,8 @@ export function Timeline({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [dropLane, setDropLane] = useState<string | null>(null);
   const moved = useRef(false);
+  const [nudges, setNudges] = useState<Record<string, Nudge>>({});
+  const nudgeTimers = useRef(new Map<string, number>());
   const [scrollLeft, setScrollLeft] = useState(0);
 
   const columns = useMemo(() => ticks(zoom, range), [zoom, range]);
@@ -118,7 +134,7 @@ export function Timeline({
     const onUp = () => {
       if (drag.days !== 0) {
         const next = dragSpan(drag.span, drag.mode, drag.days);
-        onChange(drag.id, { start_date: next.start, target_date: next.end });
+        void onChange(drag.id, { start_date: next.start, target_date: next.end });
       }
       setDrag(null);
     };
@@ -130,6 +146,24 @@ export function Timeline({
     };
   }, [drag, zoom, onChange]);
 
+  // A sent nudge gives way once the read of the milestones changed it: to the dates sent, or to
+  // whatever the core kept.
+  useEffect(() => {
+    setNudges((current) => {
+      const kept = Object.entries(current).filter(([id, nudge]) => {
+        if (!nudge.sentFrom) return true;
+        const stored = milestones.find((m) => m.id === id);
+        return stored === nudge.sentFrom;
+      });
+      return kept.length === Object.keys(current).length ? current : Object.fromEntries(kept);
+    });
+  }, [milestones]);
+
+  useEffect(() => {
+    const timers = nudgeTimers.current;
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, []);
+
   const startDrag = (event: React.PointerEvent, milestone: Milestone, mode: DragMode) => {
     const span = spanOf(milestone.start_date, milestone.target_date);
     if (!span || event.button !== 0) return;
@@ -138,13 +172,29 @@ export function Timeline({
     setDrag({ id: milestone.id, mode, originX: event.clientX, span, days: 0 });
   };
 
+  const dropNudge = (id: string) =>
+    setNudges((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)));
+
   const onKey = (event: React.KeyboardEvent, milestone: Milestone) => {
-    const span = spanOf(milestone.start_date, milestone.target_date);
+    // Built on the span not yet stored: two quick presses move two steps.
+    const span = nudges[milestone.id]?.span ?? spanOf(milestone.start_date, milestone.target_date);
     if (!span || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
     event.preventDefault();
     const step = STEP_DAYS[zoom] * (event.key === 'ArrowRight' ? 1 : -1);
     const next = dragSpan(span, event.shiftKey ? 'end' : event.altKey ? 'start' : 'move', step);
-    onChange(milestone.id, { start_date: next.start, target_date: next.end });
+    setNudges((current) => ({ ...current, [milestone.id]: { span: next, sentFrom: null } }));
+    const timers = nudgeTimers.current;
+    window.clearTimeout(timers.get(milestone.id));
+    timers.set(
+      milestone.id,
+      window.setTimeout(() => {
+        timers.delete(milestone.id);
+        setNudges((current) => ({ ...current, [milestone.id]: { span: next, sentFrom: milestone } }));
+        void onChange(milestone.id, { start_date: next.start, target_date: next.end }).then((result) => {
+          if (result === undefined) dropNudge(milestone.id);
+        });
+      }, NUDGE_DELAY),
+    );
   };
 
   const dateAt = (clientX: number) => {
@@ -216,7 +266,7 @@ export function Timeline({
                   if (!id) return;
                   event.preventDefault();
                   const start = dateAt(event.clientX);
-                  onChange(id, { start_date: start, target_date: addDays(start, DROP_LENGTH[zoom] - 1) });
+                  void onChange(id, { start_date: start, target_date: addDays(start, DROP_LENGTH[zoom] - 1) });
                 }}
               >
                 <Link
@@ -232,7 +282,7 @@ export function Timeline({
                   {(byProject.get(project.id) ?? []).map((milestone) => {
                     const base = spanOf(milestone.start_date, milestone.target_date);
                     if (!base) return null;
-                    const span = drag?.id === milestone.id ? dragSpan(drag.span, drag.mode, drag.days) : base;
+                    const span = drag?.id === milestone.id ? dragSpan(drag.span, drag.mode, drag.days) : (nudges[milestone.id]?.span ?? base);
                     const { offset, length } = place(range, span.start, span.end);
                     const { done, total } = milestone.progress;
                     // The name follows the scroll: a bar that starts off the left edge keeps it readable.
