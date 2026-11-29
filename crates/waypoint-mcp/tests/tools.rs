@@ -477,6 +477,28 @@ fn serves_lines_and_survives_garbage() {
     assert_eq!(lines[1]["error"]["code"], -32700);
 }
 
+/// A line that is not UTF-8 is a parse error, as over HTTP: it is never read with a replacement
+/// character and run.
+#[test]
+fn a_line_that_is_not_utf8_runs_nothing() {
+    let ws = Workspace::new(Arc::new(SqliteStore::in_memory().expect("store")));
+    ws.initialize("en", "Sam Example").expect("init");
+    let mut server = Server::new(ws.clone(), Some("demo-agent".into()));
+    let mut input =
+        br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"capture","arguments":{"title":"Idea "#
+            .to_vec();
+    input.extend_from_slice(b"\xff\"}}}\n");
+    let mut output = Vec::new();
+    waypoint_mcp::serve(&mut server, &input[..], &mut output).expect("serve");
+    let answer: Value = serde_json::from_slice(&output).expect("json");
+    assert_eq!(answer["error"]["code"], -32700, "{answer}");
+    assert_eq!(answer["id"], Value::Null);
+    let inbox = ws
+        .list_tickets(&waypoint_api::TicketFilter::default())
+        .expect("tickets");
+    assert_eq!(inbox.total, 0);
+}
+
 #[test]
 fn an_empty_or_nested_batch_is_an_invalid_request() {
     let mut session = Session::new("demo-agent");
