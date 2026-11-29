@@ -95,6 +95,15 @@ describe('NewTicketDialog', () => {
       ]);
     });
   });
+  it('creates one ticket on Cmd+Enter inside the description editor', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(<NewTicketDialog defaults={{ project: 'DEMO' }} onClose={noop} />, client);
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Night mode' } });
+    const editor = await screen.findByRole('textbox', { name: 'Description' });
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter', keyCode: 13, ctrlKey: true });
+    await waitFor(() => expect(calls.some(([method]) => method === 'createTickets')).toBe(true));
+    expect(calls.filter(([method]) => method === 'createTickets')).toHaveLength(1);
+  });
 });
 
 describe('the template of a new ticket', () => {

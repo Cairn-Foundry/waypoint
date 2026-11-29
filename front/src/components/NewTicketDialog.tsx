@@ -150,7 +150,8 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">{t('ticket.description')}</span>
-            <MarkdownField value={text} onChange={setDescription} onSubmit={submit} label={t('ticket.description')} />
+            {/* No onSubmit: Cmd+Enter bubbles up to the form, which would create the ticket a second time. */}
+            <MarkdownField value={text} onChange={setDescription} label={t('ticket.description')} />
             {type?.template && text === type.template && (
               <span className="text-xs text-muted-foreground">{t('ticket.new.templateApplied', { name: type.name })}</span>
             )}
