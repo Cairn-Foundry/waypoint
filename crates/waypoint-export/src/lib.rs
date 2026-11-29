@@ -207,9 +207,18 @@ fn map_lines(body: &str, mut rewrite: impl FnMut(&str, bool) -> String) -> Strin
     out.join("\n")
 }
 
+/// The level of an ATX heading, its indentation removed: one to six `#` followed by a space, a tab or
+/// the end of the line. `#123 fixed` or `#hashtag` is a paragraph, and stays one.
+fn heading_level(trimmed: &str) -> Option<usize> {
+    let level = trimmed.len() - trimmed.trim_start_matches('#').len();
+    let is_heading = (1..=6).contains(&level) && matches!(trimmed[level..].chars().next(), None | Some(' ' | '\t'));
+    is_heading.then_some(level)
+}
+
 /// A description or a goal keeps its markdown, its headings one level down: none of its lines passes
 /// for a `##` section of the file, such as a forged list of checked acceptance criteria. Code blocks
-/// stay as written.
+/// stay as written. A level 6 heading stays at 6: a seventh `#` would turn it into a paragraph that
+/// shows its hashes, and at 6 it cannot pass for a section anyway.
 fn nested_markdown(body: &str) -> String {
     let mut previous_is_text = false;
     map_lines(body, |line, is_code| {
@@ -217,7 +226,7 @@ fn nested_markdown(body: &str) -> String {
         let trimmed = line.trim_start_matches(' ');
         let rendered = if is_code {
             line.to_owned()
-        } else if indent < 4 && trimmed.starts_with('#') {
+        } else if indent < 4 && heading_level(trimmed).is_some_and(|level| level < 6) {
             format!("#{trimmed}")
         } else if indent < 4
             && previous_is_text
@@ -724,6 +733,16 @@ mod tests {
             "```sh\n## not a heading\n```\n## Title"
         );
         assert_eq!(nested_markdown("    # code"), "    # code");
+    }
+
+    /// Only a real heading goes one level down: a paragraph that starts with `#` stays as written, and
+    /// a level 6 heading stays a heading.
+    #[test]
+    fn only_real_headings_go_one_level_down() {
+        assert_eq!(nested_markdown("#123 fixed\n#hashtag"), "#123 fixed\n#hashtag");
+        assert_eq!(nested_markdown("#\n# One\n##\tTab"), "##\n## One\n###\tTab");
+        assert_eq!(nested_markdown("##### Five\n###### Six"), "###### Five\n###### Six");
+        assert_eq!(nested_markdown("####### Seven"), "####### Seven");
     }
 
     /// The code blocks are read as CommonMark reads them, so no line of a description slips out of a
