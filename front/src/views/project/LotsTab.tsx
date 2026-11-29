@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { formatDay } from '@/lib/dates';
 import { useAction, useConfiguration, useTickets } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
 
@@ -136,7 +137,7 @@ function MilestoneItem({
   const [isConfirmingArchive, setConfirmingArchive] = useState(false);
   const live = tickets.filter((ticket) => ticket.category !== 'cancelled');
   const percent = milestone.progress.total > 0 ? Math.round((milestone.progress.done / milestone.progress.total) * 100) : 0;
-  const format = (date: string) => new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short' }).format(Date.parse(date));
+  const format = (date: string) => formatDay(date, i18n.language, { day: 'numeric', month: 'short' });
   const dates =
     milestone.start_date || milestone.target_date
       ? `${milestone.start_date ? format(milestone.start_date) : '...'} - ${milestone.target_date ? format(milestone.target_date) : '...'}`

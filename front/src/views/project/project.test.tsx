@@ -77,6 +77,12 @@ describe('LotsTab', () => {
     expect(screen.getByText('1 / 3 done')).toBeTruthy();
   });
 
+  it('shows the calendar days of a milestone whatever the time zone', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(<LotsTab detail={detail} />, client);
+    expect(await screen.findByText('Nov 1 - Dec 15')).toBeTruthy();
+  });
+
   it('asks before archiving a milestone, whose tickets lose it', async () => {
     const { client, calls } = createFakeClient();
     renderWithApp(<LotsTab detail={detail} />, client);
