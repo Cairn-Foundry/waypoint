@@ -36,12 +36,6 @@
             "items": {
               "type": "object",
               "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "project_id": {
-                  "type": "string"
-                },
                 "name": {
                   "type": "string"
                 },
@@ -49,6 +43,7 @@
                   "type": "string"
                 },
                 "local_path": {
+                  "description": "The checkout on this machine, when known.",
                   "type": [
                     "string",
                     "null"
@@ -59,8 +54,6 @@
                 }
               },
               "required": [
-                "id",
-                "project_id",
                 "name",
                 "remote_url",
                 "default_branch"

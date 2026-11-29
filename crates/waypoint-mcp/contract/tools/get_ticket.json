@@ -74,12 +74,6 @@
           "null"
         ],
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "project_id": {
-            "type": "string"
-          },
           "name": {
             "type": "string"
           },
@@ -90,15 +84,14 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The checkout on this machine, when known."
           },
           "default_branch": {
             "type": "string"
           }
         },
         "required": [
-          "id",
-          "project_id",
           "name",
           "remote_url",
           "default_branch"
@@ -243,9 +236,6 @@
         "items": {
           "type": "object",
           "properties": {
-            "id": {
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "enum": [
@@ -262,7 +252,6 @@
             }
           },
           "required": [
-            "id",
             "kind",
             "url",
             "title"

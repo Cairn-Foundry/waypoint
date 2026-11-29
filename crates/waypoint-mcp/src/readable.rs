@@ -9,8 +9,9 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 use waypoint_api::{
-    Actor, ActorKind, Category, CategoryCounts, ChecklistKind, Configuration, DorReport, DorRule, Link, Milestone,
-    MilestoneState, Overview, Priority, Progress, Project, Repository, Ticket, TicketRef, TicketSummary, WatchItem,
+    Actor, ActorKind, Category, CategoryCounts, ChecklistKind, Configuration, DorReport, DorRule, Link, LinkKind,
+    Milestone, MilestoneState, Overview, Priority, Progress, Project, Repository, Ticket, TicketRef, TicketSummary,
+    WatchItem,
 };
 use waypoint_core::{Result, Workspace};
 
@@ -57,6 +58,45 @@ pub struct CommentLine {
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
+pub struct RepositoryView {
+    pub name: String,
+    pub remote_url: String,
+    /// The checkout on this machine, when known.
+    pub local_path: Option<String>,
+    pub default_branch: String,
+}
+
+impl From<Repository> for RepositoryView {
+    fn from(r: Repository) -> Self {
+        RepositoryView {
+            name: r.name,
+            remote_url: r.remote_url,
+            local_path: r.local_path,
+            default_branch: r.default_branch,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LinkView {
+    pub kind: LinkKind,
+    pub url: String,
+    pub title: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct WatchView {
+    /// `stale_ticket`, `blocked_ticket`, `stale_project` or `late_milestone`.
+    pub kind: String,
+    pub project_key: Option<String>,
+    pub ticket_key: Option<String>,
+    /// The name of the late milestone.
+    pub milestone: Option<String>,
+    pub title: String,
+    pub days: u32,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct TicketView {
     pub key: String,
     pub title: String,
@@ -68,7 +108,7 @@ pub struct TicketView {
     pub priority: Priority,
     pub milestone: Option<String>,
     /// The target repository, with its remote and, when known, its local checkout.
-    pub repository: Option<Repository>,
+    pub repository: Option<RepositoryView>,
     pub assignees: Vec<String>,
     pub labels: Vec<String>,
     /// True when blocked by hand or by a dependency that is neither done nor cancelled.
@@ -79,7 +119,7 @@ pub struct TicketView {
     pub blocks: Vec<TicketRef>,
     pub acceptance_criteria: Vec<ChecklistLine>,
     pub subtasks: Vec<ChecklistLine>,
-    pub links: Vec<Link>,
+    pub links: Vec<LinkView>,
     /// Values by field key: option names for selects, actor handles for actor fields.
     pub custom_fields: BTreeMap<String, Value>,
     /// The Definition of Ready, rule by rule.
@@ -116,7 +156,7 @@ pub struct ProjectView {
     pub key: String,
     pub name: String,
     pub description: String,
-    pub repositories: Vec<Repository>,
+    pub repositories: Vec<RepositoryView>,
     /// Tickets per category, deleted ones left out.
     pub counts: CategoryCounts,
     pub last_activity_at: Option<String>,
@@ -139,7 +179,7 @@ pub struct OverviewView {
     pub ready: Vec<TicketLine>,
     pub in_progress: Vec<TicketLine>,
     /// Stagnant tickets and projects, blocked tickets, late milestones.
-    pub watch: Vec<WatchItem>,
+    pub watch: Vec<WatchView>,
     /// Tickets waiting in triage.
     pub inbox_count: u32,
 }
@@ -281,13 +321,21 @@ impl Names {
             project: t.project_key,
             category: t.category,
             priority: t.priority,
-            repository: t.repository,
+            repository: t.repository.map(RepositoryView::from),
             is_blocked: t.is_blocked,
             blocked_manual: t.blocked_manual,
             blocked_reason: t.blocked_reason,
             depends_on: t.depends_on,
             blocks: t.blocks,
-            links: t.links,
+            links: t
+                .links
+                .into_iter()
+                .map(|l: Link| LinkView {
+                    kind: l.kind,
+                    url: l.url,
+                    title: l.title,
+                })
+                .collect(),
             dor: t.dor,
             created_at: t.created_at,
             updated_at: t.updated_at,
@@ -315,7 +363,7 @@ impl Names {
             key: p.key,
             name: p.name,
             description: p.description,
-            repositories: p.repositories,
+            repositories: p.repositories.into_iter().map(RepositoryView::from).collect(),
             counts: p.counts,
             last_activity_at: p.last_activity_at,
             is_stale: p.is_stale,
@@ -341,6 +389,17 @@ impl Names {
         }
     }
 
+    fn watch(&self, w: WatchItem) -> WatchView {
+        WatchView {
+            milestone: self.milestone(w.milestone_id.as_deref()),
+            kind: w.kind,
+            project_key: w.project_key,
+            ticket_key: w.ticket_key,
+            title: w.title,
+            days: w.days,
+        }
+    }
+
     pub fn overview(&self, o: Overview) -> OverviewView {
         OverviewView {
             projects: o
@@ -354,7 +413,7 @@ impl Names {
                 .collect(),
             ready: o.ready.iter().map(|t| self.line(t)).collect(),
             in_progress: o.in_progress.iter().map(|t| self.line(t)).collect(),
-            watch: o.watch,
+            watch: o.watch.into_iter().map(|w| self.watch(w)).collect(),
             inbox_count: o.inbox_count,
         }
     }

@@ -498,6 +498,49 @@ fn an_administrator_token_creates_no_label_through_the_mcp() {
     assert!(labels.iter().all(|label| label.name != "fresh"));
 }
 
+/// The answers name repositories, links and milestones: no internal id a tool never takes as input.
+#[test]
+fn no_answer_leaks_an_internal_id() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    session.ok(
+        "create_milestone",
+        json!({ "project": "DEMO", "name": "First cut", "goal": "Serve one table", "target_date": "2020-01-01" }),
+    );
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Order queue", "milestone": "First cut", "repository": "demo-game" }] }),
+    );
+    let linked = session.ok(
+        "add_link",
+        json!({ "key": "DEMO-1", "url": "https://git.example.com/demo/game/merge_requests/1", "kind": "merge_request" }),
+    );
+    assert_eq!(
+        linked["repository"],
+        json!({ "name": "demo-game", "remote_url": "https://git.example.com/demo/game.git", "local_path": "/tmp/demo-game", "default_branch": "main" })
+    );
+    assert_eq!(
+        linked["links"],
+        json!([{ "kind": "merge_request", "url": "https://git.example.com/demo/game/merge_requests/1", "title": "" }])
+    );
+    let project = session.ok("get_project", json!({ "key": "DEMO" }));
+    assert!(project["project"]["repositories"][0].get("id").is_none(), "{project}");
+    assert!(
+        project["project"]["repositories"][0].get("project_id").is_none(),
+        "{project}"
+    );
+    let overview = session.ok("get_overview", json!({}));
+    let late = overview["watch"]
+        .as_array()
+        .expect("watch")
+        .iter()
+        .find(|item| item["kind"] == "late_milestone")
+        .expect("late milestone")
+        .clone();
+    assert_eq!(late["milestone"], "First cut", "{late}");
+    assert!(late.get("milestone_id").is_none(), "{late}");
+}
+
 /// A ticket in the trash is still read by key, but never passes for live work.
 #[test]
 fn a_ticket_in_the_trash_says_so() {
