@@ -49,6 +49,18 @@ fn database() -> Result<PathBuf, Failure> {
     paths::database_path().ok_or_else(|| fail("cannot find the data folder: set WAYPOINT_DB to the workspace file"))
 }
 
+/// Opens a workspace that must exist already: a mistyped `WAYPOINT_DB` must not create an empty one, which
+/// an export would then write over the earlier one.
+fn open_existing(path: &Path) -> Result<(Arc<SqliteStore>, Workspace), Failure> {
+    if !path.is_file() {
+        return Err(fail(format!(
+            "no workspace at {}: check WAYPOINT_DB, or open the application once",
+            path.display()
+        )));
+    }
+    open(path)
+}
+
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.trim().is_empty())
 }
@@ -118,7 +130,7 @@ fn export(args: &[String]) -> Result<(), Failure> {
         }
     }
     let target = target.ok_or_else(|| usage("export needs a folder"))?;
-    let (_, ws) = open(&database()?)?;
+    let (_, ws) = open_existing(&database()?)?;
     let result = waypoint_export::export(&ws, &target, &options).map_err(fail)?;
     println!("{} files written to {}", result.files, result.directory);
     Ok(())
@@ -129,7 +141,7 @@ fn backup_now(args: &[String]) -> Result<(), Failure> {
         return Err(usage("backup takes no argument"));
     }
     let path = database()?;
-    let (store, _) = open(&path)?;
+    let (store, _) = open_existing(&path)?;
     let info = backup::create(&store, &backup::backup_dir(&path), &now_stamp(true)).map_err(fail)?;
     println!("backup written to {} ({} bytes)", info.path, info.size_bytes);
     Ok(())

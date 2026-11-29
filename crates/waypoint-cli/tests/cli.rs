@@ -157,6 +157,25 @@ fn works_with_the_app_closed_and_exports_backs_up_and_doctors() {
     );
 }
 
+/// A mistyped `WAYPOINT_DB` creates no workspace, and the export it would write leaves the earlier one alone.
+#[test]
+fn export_and_backup_refuse_a_workspace_that_does_not_exist() {
+    let dir = tempfile::tempdir().expect("dir");
+    let db = dir.path().join("data").join("waypoint.db");
+    seed(&db, 1);
+    let out = dir.path().join("out");
+    let first = waypoint(&db).arg("export").arg(&out).output().expect("export");
+    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    let typo = dir.path().join("data").join("typo.db");
+    let export = waypoint(&typo).arg("export").arg(&out).output().expect("export");
+    assert!(!export.status.success());
+    assert!(String::from_utf8_lossy(&export.stderr).contains("no workspace"));
+    assert!(out.join("waypoint-export/DEMO/project.md").is_file());
+    let backup = waypoint(&typo).arg("backup").output().expect("backup");
+    assert!(!backup.status.success());
+    assert!(!typo.exists());
+}
+
 /// The case a restore exists for: the workspace no longer opens. It is kept aside as it is, and the
 /// backup takes its place.
 #[test]
