@@ -237,6 +237,10 @@ impl Workspace {
         require_human(ctx, "archive a project")?;
         let id = self.write(|tx| {
             let mut project = find_project(tx, key)?;
+            // Asked twice, the second asks nothing: the history tells only real changes.
+            if project.archived_at.is_some() == archived {
+                return Ok(project.id);
+            }
             project.archived_at = if archived {
                 project.archived_at.or_else(|| Some(self.now()))
             } else {

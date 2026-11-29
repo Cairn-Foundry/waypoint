@@ -175,6 +175,10 @@ impl Workspace {
         require_human(ctx, "archive a milestone")?;
         self.write(|tx| {
             let mut milestone = find_milestone(tx, id)?;
+            // Asked twice, the second asks nothing: the history tells only real changes.
+            if milestone.archived_at.is_some() == archived {
+                return Ok(());
+            }
             // A restored milestone takes its name back only if no active one took it meanwhile.
             if !archived
                 && milestone.archived_at.is_some()

@@ -17,6 +17,9 @@ impl Workspace {
         let id = self.write(|tx| {
             let loaded = Loaded::load(tx)?;
             let mut ticket = find_ticket(tx, key)?;
+            let before = ticket.clone();
+            // Assignees and checklist items write entries of their own, so `changes` does not tell of them.
+            let mut is_touched = false;
             let mut changes = serde_json::Map::new();
             fn note(changes: &mut serde_json::Map<String, Value>, field: &str, from: Value, to: Value) {
                 if from != to {
@@ -182,6 +185,7 @@ impl Workspace {
                     .ok_or_else(|| Error::invalid("add_assignees", format!("unknown actor `{handle}`")))?;
                 if !tx.assignees(&ticket.id)?.contains(&actor.id) {
                     tx.insert_assignee(&ticket.id, &actor.id, &ctx.actor_id, &now)?;
+                    is_touched = true;
                     self.log(
                         tx,
                         ctx,
@@ -198,6 +202,7 @@ impl Workspace {
                 if tx.assignees(&ticket.id)?.contains(&actor.id) {
                     require_may_unassign(ctx, &actor.id)?;
                     tx.delete_assignee(&ticket.id, &actor.id)?;
+                    is_touched = true;
                     self.log(
                         tx,
                         ctx,
@@ -234,12 +239,17 @@ impl Workspace {
             for (kind, texts) in items {
                 for text in texts.iter().flatten() {
                     self.append_checklist_item(tx, ctx, &ticket, kind, text)?;
+                    is_touched = true;
                 }
             }
             if let Some(values) = &patch.custom_fields {
                 for key in apply_fields(tx, &loaded, &ticket.id, &ticket.type_id, values, "")? {
                     changes.insert(format!("field:{key}"), json!({ "edited": true }));
                 }
+            }
+            // An idle patch writes nothing: `updated_at` also dates how long a ticket has been blocked.
+            if !is_touched && changes.is_empty() && ticket == before {
+                return Ok(ticket.id);
             }
             ticket.updated_at = now;
             tx.update_ticket(&ticket)?;

@@ -6,7 +6,7 @@
 use chrono::Duration;
 use waypoint_api::{ChecklistKind, ErrorCode, NewMilestone, SettingsPatch};
 
-use super::{code, project, ready_ticket, ticket, timed, workspace};
+use super::{code, empty_patch, project, ready_ticket, ticket, timed, workspace};
 
 #[test]
 fn stagnation_and_lateness_show_on_the_overview() {
@@ -173,4 +173,37 @@ fn a_client_named_like_the_human_stays_an_agent() {
     let impostor = ws.ensure_agent("Sam Example").expect("agent");
     assert_ne!(impostor.actor_id, me.actor_id);
     assert!(!impostor.is_human());
+}
+
+#[test]
+fn an_idle_request_writes_nothing_and_logs_nothing() {
+    let (ws, me, now) = timed();
+    project(&ws, &me, "DEMO", false);
+    let milestone = ws
+        .create_milestone(
+            &me,
+            NewMilestone {
+                project: "DEMO".into(),
+                name: "First cut".into(),
+                goal: None,
+                start_date: None,
+                target_date: None,
+            },
+        )
+        .expect("milestone");
+    ws.create_tickets(&me, "DEMO", vec![ticket("Quiet")]).expect("ticket");
+    let updated_at = ws.get_ticket("DEMO-1").expect("ticket").updated_at;
+    let last = ws.last_activity_id().expect("last");
+    *now.lock().expect("clock") += Duration::hours(1);
+    ws.update_ticket(&me, "DEMO-1", empty_patch()).expect("empty patch");
+    let mut same = empty_patch();
+    same.title = Some("Quiet".into());
+    ws.update_ticket(&me, "DEMO-1", same).expect("same title");
+    assert_eq!(ws.get_ticket("DEMO-1").expect("ticket").updated_at, updated_at);
+    ws.archive_project(&me, "DEMO", false).expect("never archived");
+    ws.archive_milestone(&me, &milestone.id, false).expect("never archived");
+    assert_eq!(ws.last_activity_id().expect("last"), last);
+    ws.archive_project(&me, "DEMO", true).expect("archive");
+    ws.archive_project(&me, "DEMO", true).expect("again");
+    assert_eq!(ws.last_activity_id().expect("last"), last + 1);
 }
