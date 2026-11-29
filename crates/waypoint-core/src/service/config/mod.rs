@@ -239,8 +239,30 @@ fn seed_language(language: &str) -> &'static str {
     if language.starts_with("fr") { "fr" } else { "en" }
 }
 
-/// A handle from a display name: lower case, letters, digits and dashes.
+/// The handle every name without a latin letter or digit took before such names got one of their own.
+pub(crate) const FALLBACK_HANDLE: &str = "me";
+
+/// A handle from a display name: lower case, letters, digits and dashes. A name with none of them (all
+/// Cyrillic, say) gets `actor-` and a hash of the name, so two such names never share an actor.
 pub(crate) fn handle_from(name: &str) -> String {
+    if is_hashed_handle(name) {
+        let name = name.trim();
+        // FNV-1a: stable across builds and platforms, unlike the hasher of the standard library.
+        let hash = name.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+        });
+        return format!("actor-{hash:08x}");
+    }
+    let base = ascii_handle(name);
+    if base.is_empty() { FALLBACK_HANDLE.into() } else { base }
+}
+
+/// Whether a name holds no latin letter or digit, and so takes a hashed handle.
+pub(crate) fn is_hashed_handle(name: &str) -> bool {
+    ascii_handle(name).is_empty() && !name.trim().is_empty()
+}
+
+fn ascii_handle(name: &str) -> String {
     let mut handle = String::new();
     for c in name.chars().flat_map(char::to_lowercase) {
         if c.is_ascii_alphanumeric() {
@@ -249,6 +271,5 @@ pub(crate) fn handle_from(name: &str) -> String {
             handle.push('-');
         }
     }
-    let handle = handle.trim_matches('-').chars().take(40).collect::<String>();
-    if handle.is_empty() { "me".into() } else { handle }
+    handle.trim_matches('-').chars().take(40).collect()
 }

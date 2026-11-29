@@ -6,7 +6,7 @@
 use serde_json::json;
 use waypoint_api::{Actor, ActorKind, Preferences, PreferencesPatch};
 
-use super::config::handle_from;
+use super::config::{FALLBACK_HANDLE, handle_from, is_hashed_handle};
 use super::{Entity, require_human};
 use crate::rules::NAME_MAX;
 use crate::{ActorCtx, Error, Result, Workspace, new_id};
@@ -64,6 +64,22 @@ impl Workspace {
         let display_name: String = name.trim().chars().take(NAME_MAX).collect();
         self.write(|tx| {
             let actors = tx.actors()?;
+            // An agent recorded when such a name still fell back to `me` keeps its actor and its history.
+            let legacy = actors.iter().find(|actor| {
+                actor.kind == ActorKind::Agent
+                    && actor.display_name == display_name
+                    && (actor.handle == FALLBACK_HANDLE
+                        || actor.handle.starts_with(&format!("{FALLBACK_HANDLE}-agent")))
+            });
+            if is_hashed_handle(name)
+                && let Some(actor) = legacy
+            {
+                return Ok(ActorCtx {
+                    actor_id: actor.id.clone(),
+                    kind: ActorKind::Agent,
+                    is_admin: false,
+                });
+            }
             // A client named like a person never borrows their rights: it takes the first handle of the
             // series `name`, `name-agent`, `name-agent-2`... that no person holds, the same on every call.
             let mut handle = base.clone();

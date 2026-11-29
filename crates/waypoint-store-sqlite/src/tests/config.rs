@@ -302,6 +302,36 @@ fn a_server_seeds_without_human_and_adds_members() {
 }
 
 #[test]
+fn agents_named_without_latin_letters_stay_apart() {
+    use waypoint_core::store::Store;
+    let store = Arc::new(SqliteStore::in_memory().expect("store"));
+    // An agent recorded by an earlier version, when every such name fell back to the handle `me`.
+    store
+        .write(&mut |tx| {
+            tx.insert_actor(&waypoint_api::Actor {
+                id: "legacy-agent".into(),
+                kind: waypoint_api::ActorKind::Agent,
+                handle: "me".into(),
+                display_name: "Демо".into(),
+                created_at: "2026-11-02T09:00:00Z".into(),
+            })
+        })
+        .expect("legacy");
+    let ws = Workspace::new(store);
+    ws.initialize("en", "Sam Example").expect("init");
+    let first = ws.ensure_agent("Агент").expect("agent");
+    let second = ws.ensure_agent("エージェント").expect("agent");
+    assert_ne!(first.actor_id, second.actor_id);
+    assert_eq!(ws.ensure_agent("Агент").expect("again").actor_id, first.actor_id);
+    assert_eq!(ws.ensure_agent("Демо").expect("legacy").actor_id, "legacy-agent");
+    let actors = ws.actors().expect("actors");
+    let handle = |id: &str| actors.iter().find(|a| a.id == id).expect("actor").handle.clone();
+    assert_ne!(handle(&first.actor_id), handle(&second.actor_id));
+    assert_ne!(handle(&first.actor_id), "me");
+    assert_eq!(handle("legacy-agent"), "me");
+}
+
+#[test]
 fn an_import_never_moves_or_archives_a_status_that_holds_tickets() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);
