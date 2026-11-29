@@ -34,4 +34,21 @@ describe('showReadError', () => {
     expect(calls).toHaveLength(2);
     expect(calls.map(([, options]) => options?.id)).toEqual(['read:offline', 'read:offline']);
   });
+
+  it('leaves a ticket or a project that is gone to the screen that says so', async () => {
+    vi.mocked(toast.error).mockClear();
+    const queryClient = new QueryClient({
+      queryCache: new QueryCache({ onError: showReadError }),
+      defaultOptions: { queries: { retry: false } },
+    });
+    const gone = () => Promise.reject(new WaypointError({ code: 'not_found', message: 'DEMO-9 is in the trash' }));
+    await Promise.allSettled([
+      queryClient.fetchQuery({ queryKey: ['ticket', 'DEMO-9'], queryFn: gone }),
+      queryClient.fetchQuery({ queryKey: ['activity', 'DEMO-9'], queryFn: gone }),
+      queryClient.fetchQuery({ queryKey: ['project', 'DEMO'], queryFn: gone }),
+    ]);
+    expect(toast.error).not.toHaveBeenCalled();
+    await queryClient.fetchQuery({ queryKey: ['milestones', 'DEMO'], queryFn: gone }).catch(() => {});
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
 });

@@ -23,11 +23,16 @@ export function showError(error: unknown) {
   toast.error(errorMessage(error));
 }
 
+// The reads whose screen already says the thing is gone: a toast would repeat it, typically right
+// after a delete, when the refresh re-reads what no longer exists.
+const SCREENS_THAT_SAY_GONE = new Set(['ticket', 'activity', 'project']);
+
 /**
  * The toast of a failed read. Reads fail together (the server is down, the session ended): one toast
  * per distinct message, however many queries share it.
  */
-export function showReadError(error: unknown) {
+export function showReadError(error: unknown, query?: { queryKey: readonly unknown[] }) {
+  if (isNotFound(error) && SCREENS_THAT_SAY_GONE.has(String(query?.queryKey[0]))) return;
   const message = errorMessage(error);
   toast.error(message, { id: `read:${message}` });
 }
