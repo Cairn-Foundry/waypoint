@@ -3,7 +3,7 @@
 
 //! Invented data at scale: neutral project names, lorem-free titles built from a small vocabulary.
 
-use waypoint_api::{NewMilestone, NewProject, NewRepository, NewTicket, Priority};
+use waypoint_api::{NewLabel, NewMilestone, NewProject, NewRepository, NewTicket, Priority};
 use waypoint_core::Workspace;
 
 const NOUNS: [&str; 12] = [
@@ -23,6 +23,7 @@ const NOUNS: [&str; 12] = [
 const VERBS: [&str; 8] = [
     "Build", "Fix", "Refine", "Document", "Speed up", "Test", "Split", "Review",
 ];
+const LABELS: [&str; 3] = ["backend", "frontend", "docs"];
 const PRIORITIES: [Priority; 5] = [
     Priority::None,
     Priority::Low,
@@ -73,6 +74,18 @@ pub fn seed(ws: &Workspace, projects: usize, tickets_per_project: usize) {
             )
             .expect("milestone");
         }
+        // Only an administrator creates a label: the agent's batches name the ones made here.
+        for name in LABELS {
+            ws.create_label(
+                &me,
+                NewLabel {
+                    project: Some(key.clone()),
+                    name: name.into(),
+                    color: None,
+                },
+            )
+            .expect("label");
+        }
         let batch: Vec<NewTicket> = (0..tickets_per_project)
             .map(|t| NewTicket {
                 title: format!(
@@ -89,7 +102,7 @@ pub fn seed(ws: &Workspace, projects: usize, tickets_per_project: usize) {
                 repository: None,
                 acceptance_criteria: Some(vec!["It behaves as described".into(), "It is tested".into()]),
                 subtasks: Some(vec!["Write it".into()]),
-                labels: Some(vec![["backend", "frontend", "docs"][t % 3].into()]),
+                labels: Some(vec![LABELS[t % LABELS.len()].into()]),
                 custom_fields: None,
                 depends_on: (t % 7 == 6).then(|| vec![format!("#{}", t)]),
                 assignees: None,
