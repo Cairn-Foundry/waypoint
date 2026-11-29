@@ -198,6 +198,26 @@ fn moves_keep_their_order() {
 }
 
 #[test]
+fn tickets_created_ready_line_up_in_their_column() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", true);
+    for title in ["First", "Second"] {
+        let mut ready = super::ready_ticket(title);
+        ready.status = Some("Ready".into());
+        ws.create_tickets(&me, "DEMO", vec![ready]).expect("ready ticket");
+    }
+    let first = ws.get_ticket("DEMO-1").expect("first");
+    let second = ws.get_ticket("DEMO-2").expect("second");
+    assert_eq!(first.category, Category::Ready);
+    assert!(
+        first.position < second.position,
+        "{} then {}",
+        first.position,
+        second.position
+    );
+}
+
+#[test]
 fn full_text_search_finds_words_and_keys() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);

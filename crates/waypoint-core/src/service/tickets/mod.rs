@@ -189,6 +189,9 @@ impl Workspace {
         }
         let from = loaded.status(&ticket.status_id)?.clone();
         let now = self.now();
+        // A position only orders a column: the ticket enters its new one at the end, never on a sibling's key.
+        ticket.position =
+            rules::position::after(tx.last_position(ticket.project_id.as_deref(), &target.id)?.as_deref());
         ticket.status_id = target.id.clone();
         ticket.status_changed_at = now.clone();
         ticket.updated_at = now.clone();
