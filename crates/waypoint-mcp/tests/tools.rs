@@ -215,6 +215,35 @@ fn the_dor_refusal_names_the_missing_rule() {
 }
 
 #[test]
+fn an_unknown_field_is_refused_not_ignored() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    let typo = session.err(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Typo", "dependencies": ["DEMO-9"] }] }),
+    );
+    assert_eq!(typo["code"], "validation_failed");
+    assert_eq!(typo["fields"][0]["field"], "tickets[0].dependencies", "{typo}");
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Kept", "labels": ["gameplay"] }] }),
+    );
+    let update = session.err("update_ticket", json!({ "key": "DEMO-1", "labels": ["x"] }));
+    assert_eq!(update["fields"][0]["field"], "labels", "{update}");
+    let capture = session.err("capture", json!({ "title": "Idea", "projet": "DEMO" }));
+    assert_eq!(capture["fields"][0]["field"], "projet", "{capture}");
+    let tools = session.rpc("tools/list", json!({}));
+    let capture_tool = tools["result"]["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .find(|t| t["name"] == "capture")
+        .expect("capture")
+        .clone();
+    assert_eq!(capture_tool["inputSchema"]["additionalProperties"], false);
+}
+
+#[test]
 fn a_refused_update_changes_nothing() {
     let mut session = Session::new("demo-agent");
     demo(&mut session);

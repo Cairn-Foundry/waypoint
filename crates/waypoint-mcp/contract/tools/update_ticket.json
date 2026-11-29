@@ -156,7 +156,8 @@
     },
     "required": [
       "key"
-    ]
+    ],
+    "additionalProperties": false
   },
   "outputSchema": {
     "type": "object",

@@ -139,7 +139,8 @@
           },
           "required": [
             "title"
-          ]
+          ],
+          "additionalProperties": false
         },
         "description": "Created in one transaction: all or none. `depends_on` takes existing keys or `#n`, the n-th ticket of this list."
       }

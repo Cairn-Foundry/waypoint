@@ -53,7 +53,8 @@
           "required": [
             "name",
             "remote_url"
-          ]
+          ],
+          "additionalProperties": false
         }
       }
     },

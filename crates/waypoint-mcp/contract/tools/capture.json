@@ -28,7 +28,8 @@
     "required": [
       "title"
     ],
-    "description": "The answer of a capture typed in the quick capture window or sent by the MCP."
+    "description": "The answer of a capture typed in the quick capture window or sent by the MCP.",
+    "additionalProperties": false
   },
   "outputSchema": {
     "type": "object",

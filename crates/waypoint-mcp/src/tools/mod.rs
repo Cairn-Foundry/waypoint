@@ -226,7 +226,7 @@ macro_rules! tool {
             title: $title,
             description: $description,
             is_read_only: $read,
-            input: schema::<$input>,
+            input: input_schema::<$input>,
             output: schema::<$output>,
             run: run::$name,
         }
@@ -374,8 +374,74 @@ pub fn tools() -> Vec<ToolDef> {
     ]
 }
 
-fn params<T: DeserializeOwned>(arguments: Value) -> Result<T> {
+/// The schema of a tool input: every object closed to fields it does not declare, unless it says otherwise.
+pub fn input_schema<T: JsonSchema>() -> Value {
+    fn close(value: &mut Value) {
+        match value {
+            Value::Object(object) => {
+                if object.contains_key("properties") && !object.contains_key("additionalProperties") {
+                    object.insert("additionalProperties".into(), Value::Bool(false));
+                }
+                object.values_mut().for_each(close);
+            }
+            Value::Array(items) => items.iter_mut().for_each(close),
+            _ => {}
+        }
+    }
+    let mut value = schema::<T>();
+    close(&mut value);
+    value
+}
+
+/// The paths of the fields `value` carries that a closed object of `schema` does not declare.
+fn unknown_fields(value: &Value, schema: &Value, path: &str, found: &mut Vec<String>) {
+    match value {
+        Value::Object(object) => {
+            let Some(properties) = schema.get("properties").and_then(Value::as_object) else {
+                return;
+            };
+            let is_closed = schema.get("additionalProperties") == Some(&Value::Bool(false));
+            for (key, child) in object {
+                let child_path = if path.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{path}.{key}")
+                };
+                match properties.get(key) {
+                    Some(child_schema) => unknown_fields(child, child_schema, &child_path, found),
+                    None if is_closed => found.push(child_path),
+                    None => {}
+                }
+            }
+        }
+        Value::Array(items) => {
+            if let Some(item_schema) = schema.get("items") {
+                for (index, item) in items.iter().enumerate() {
+                    unknown_fields(item, item_schema, &format!("{path}[{index}]"), found);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Parses the arguments of a tool. A field the schema does not declare is refused: a model that
+/// guessed a name must not be told its write happened.
+fn params<T: DeserializeOwned + JsonSchema>(arguments: Value) -> Result<T> {
     let arguments = if arguments.is_null() { json!({}) } else { arguments };
+    let mut unknown = Vec::new();
+    unknown_fields(&arguments, &input_schema::<T>(), "", &mut unknown);
+    if !unknown.is_empty() {
+        return Err(Error::Validation(
+            unknown
+                .into_iter()
+                .map(|field| waypoint_api::FieldIssue {
+                    field,
+                    message: "unknown field: see the input schema of this tool".into(),
+                })
+                .collect(),
+        ));
+    }
     serde_json::from_value(arguments).map_err(|error| Error::invalid("arguments", error.to_string()))
 }
 
