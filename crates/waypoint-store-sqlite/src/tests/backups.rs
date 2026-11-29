@@ -92,6 +92,31 @@ fn a_backup_with_a_foreign_trigger_is_refused_and_left_untouched() {
     crate::backup::restore(std::path::Path::new(&backup.path), &target).expect("a real backup restores");
 }
 
+/// The application or `waypoint mcp` still has the workspace open: replacing the file under it would let
+/// it write on to a removed file and lose those writes. The restore is refused, and goes through once
+/// the workspace is closed.
+#[test]
+fn a_restore_is_refused_while_the_workspace_is_open() {
+    let dir = tempfile::tempdir().expect("dir");
+    let target = dir.path().join("waypoint.db");
+    let store = Arc::new(SqliteStore::open(&target).expect("store"));
+    let ws = Workspace::new(store.clone());
+    ws.initialize("en", "Sam Example").expect("init");
+    let backup = crate::backup::create(&store, &crate::backup::backup_dir(&target), "2026-11-01").expect("backup");
+    let backup = std::path::Path::new(&backup.path);
+    let before = std::fs::read(&target).expect("read");
+
+    let refused = crate::backup::restore(backup, &target).expect_err("refused while open");
+    assert!(refused.to_string().contains("close"), "{refused}");
+    assert_eq!(std::fs::read(&target).expect("read"), before);
+    assert!(crate::side_file(&target, "-wal").exists(), "the live WAL is left alone");
+    ws.configuration().expect("the open workspace still works");
+
+    drop(ws);
+    drop(store);
+    crate::backup::restore(backup, &target).expect("restores once closed");
+}
+
 /// Everything the first session writes sits in the WAL until a checkpoint: the WAL, the SHM and the
 /// backups are as private as the workspace itself, from the first launch on.
 #[cfg(unix)]
