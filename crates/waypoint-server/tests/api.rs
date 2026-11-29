@@ -875,6 +875,46 @@ async fn assert_the_stream_closes_when(end: impl AsyncFnOnce(&Setup, &str)) {
 }
 
 #[tokio::test]
+async fn a_logout_ends_the_session_and_clears_its_cookie() {
+    let s = setup();
+    let session = bearer_of(&s.app, "alex").await;
+    assert_eq!(
+        rpc(&s.app, &session, "current_actor", Value::Null).await.status,
+        StatusCode::OK
+    );
+    let logout = post("/api/auth/logout")
+        .header(header::AUTHORIZATION, format!("Bearer {session}"))
+        .body(Body::empty())
+        .expect("request");
+    let answer = send(&s.app, logout).await;
+    assert_eq!(answer.status, StatusCode::NO_CONTENT);
+    let cookie = answer.headers[header::SET_COOKIE].to_str().expect("cookie");
+    assert!(cookie.contains("Max-Age=0"), "{cookie}");
+    assert_eq!(
+        rpc(&s.app, &session, "current_actor", Value::Null).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn a_disabled_member_opens_neither_door() {
+    let s = setup();
+    let session = bearer_of(&s.app, "alex").await;
+    let actor_id = human(&s.state, "alex").actor_id;
+    let (_, token) = s.state.auth.create_token(&actor_id, "demo-agent").expect("token");
+    s.state.auth.disable("alex").expect("disable");
+    assert_eq!(
+        rpc(&s.app, &session, "current_actor", Value::Null).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let mcp = post("/mcp")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(json_body(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })))
+        .expect("request");
+    assert_eq!(send(&s.app, mcp).await.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn the_event_stream_closes_after_logout() {
     assert_the_stream_closes_when(async |s: &Setup, session: &str| {
         let logout = post("/api/auth/logout")
