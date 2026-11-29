@@ -14,20 +14,30 @@ use crate::{ActorCtx, Error, Result, Workspace, new_id};
 fn new_options(options: Vec<waypoint_api::NewSelectOption>) -> Result<Vec<SelectOption>> {
     let mut out: Vec<SelectOption> = Vec::new();
     for option in options {
-        let name = clean_text("options", &option.name, 40, true)?;
-        if out.iter().any(|o| o.name.to_lowercase() == name.to_lowercase()) {
-            return Err(Error::invalid(
-                "options",
-                format!("the option `{name}` is listed twice"),
-            ));
-        }
         out.push(SelectOption {
             id: new_id(),
-            name,
+            name: clean_text("options", &option.name, 40, true)?,
             color: check_color(option.color.as_deref())?,
         });
     }
+    check_option_names(&out, "options")?;
     Ok(out)
+}
+
+/// Two options a person cannot tell apart would make a value given by name ambiguous.
+pub(super) fn check_option_names(options: &[SelectOption], field: &str) -> Result<()> {
+    for (index, option) in options.iter().enumerate() {
+        if options[..index]
+            .iter()
+            .any(|o| o.name.to_lowercase() == option.name.to_lowercase())
+        {
+            return Err(Error::invalid(
+                field,
+                format!("the option `{}` is listed twice", option.name),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn check_type_ids(types: &[TicketType], type_ids: Vec<String>) -> Result<Vec<String>> {
@@ -149,6 +159,7 @@ impl Workspace {
                     slot.name = clean_text("rename_options", &option.name, 40, true)?;
                     slot.color = check_color(Some(&option.color))?;
                 }
+                check_option_names(&field.options, "rename_options")?;
             }
             if let Some(type_ids) = patch.type_ids {
                 field.type_ids = check_type_ids(&types, type_ids)?;
@@ -179,6 +190,18 @@ impl Workspace {
                         return Err(Error::invalid(
                             "archived",
                             format!("{} active custom fields at most", LIMITS.active_custom_fields),
+                        ));
+                    }
+                    if field.show_on_card
+                        && fields
+                            .iter()
+                            .filter(|f| f.id != field.id && f.show_on_card && f.archived_at.is_none())
+                            .count() as u32
+                            >= LIMITS.fields_on_card
+                    {
+                        return Err(Error::invalid(
+                            "show_on_card",
+                            format!("{} fields on a card at most", LIMITS.fields_on_card),
                         ));
                     }
                     field.archived_at = None;

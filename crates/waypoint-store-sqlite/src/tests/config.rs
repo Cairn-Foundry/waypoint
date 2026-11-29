@@ -404,6 +404,72 @@ fn a_new_status_lands_after_the_archived_ones_of_its_category() {
     assert!(restored.position < later.position && later.position < ready.position);
 }
 
+#[test]
+fn a_restored_field_keeps_the_card_limit_and_options_stay_distinct() {
+    let (ws, me) = workspace();
+    let text = |n: usize| NewCustomField {
+        key: format!("field_{n}"),
+        name: format!("Field {n}"),
+        field_type: FieldType::Text,
+        options: None,
+        type_ids: None,
+        required_for_ready: None,
+        show_on_card: Some(true),
+    };
+    let mut ids = Vec::new();
+    for n in 0..4 {
+        ids.push(ws.create_custom_field(&me, text(n)).expect("field").id);
+    }
+    ws.update_custom_field(&me, &ids[0], archived(true)).expect("archive");
+    ws.create_custom_field(&me, text(4)).expect("its place on the card");
+    assert_eq!(
+        code(
+            ws.update_custom_field(&me, &ids[0], archived(false))
+                .expect_err("five on the card")
+        ),
+        ErrorCode::ValidationFailed
+    );
+    let off_card = serde_json::from_value(json!({ "archived": false, "show_on_card": false })).expect("patch");
+    assert!(
+        !ws.update_custom_field(&me, &ids[0], off_card)
+            .expect("restore")
+            .show_on_card
+    );
+
+    let select = ws
+        .create_custom_field(
+            &me,
+            NewCustomField {
+                key: "size".into(),
+                name: "Size".into(),
+                field_type: FieldType::Select,
+                options: Some(vec![
+                    NewSelectOption {
+                        name: "A".into(),
+                        color: None,
+                    },
+                    NewSelectOption {
+                        name: "B".into(),
+                        color: None,
+                    },
+                ]),
+                type_ids: None,
+                required_for_ready: None,
+                show_on_card: None,
+            },
+        )
+        .expect("select");
+    let b = select.options.iter().find(|o| o.name == "B").expect("B");
+    let rename = serde_json::from_value(json!({
+        "rename_options": [{ "id": b.id, "name": "a", "color": "#71717A" }]
+    }))
+    .expect("patch");
+    assert_eq!(
+        code(ws.update_custom_field(&me, &select.id, rename).expect_err("twice")),
+        ErrorCode::ValidationFailed
+    );
+}
+
 fn kind(name: &str) -> waypoint_api::NewTicketType {
     waypoint_api::NewTicketType {
         name: name.into(),
