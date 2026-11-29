@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { CommandPalette } from '@/components/palette/CommandPalette';
 import { createFakeClient, tickets } from '@/test/fake-client';
@@ -29,5 +29,20 @@ describe('CommandPalette', () => {
     fireEvent.change(input, { target: { value: '>inbox' } });
     expect(await screen.findByText('Inbox')).toBeTruthy();
     if (first) await waitFor(() => expect(screen.queryByText(first.key)).toBeNull());
+  });
+
+  it('opens the full page of the selected ticket on Cmd+Enter', async () => {
+    const { client } = createFakeClient();
+    const onOpenChange = vi.fn();
+    const { router } = renderWithApp(<CommandPalette open onOpenChange={onOpenChange} />, client);
+    const input = await screen.findByLabelText('Search a command, a ticket or a project');
+    fireEvent.change(input, { target: { value: 'queue' } });
+    const item = (await screen.findByText('DEMO-2')).closest('[cmdk-item]') as HTMLElement;
+    fireEvent.pointerMove(item);
+    await waitFor(() => expect(item.getAttribute('data-selected')).toBe('true'));
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/tickets/DEMO-2'));
+    expect(router.state.location.search).not.toHaveProperty('ticket');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

@@ -15,11 +15,12 @@ export function renderWithApp(ui: React.ReactNode, client: WaypointClient, path 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rootRoute = createRootRoute({ component: () => <StatusGateProvider>{ui}</StatusGateProvider> });
   const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: [path] }) });
-  return render(
+  const rendered = render(
     <ClientContext.Provider value={client}>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>
     </ClientContext.Provider>,
   );
+  return { ...rendered, router };
 }

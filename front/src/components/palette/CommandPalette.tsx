@@ -4,6 +4,7 @@
 // The command palette (Cmd+K): go anywhere, run an action, find a ticket by key or by text.
 // `>` keeps only the commands, `#` only the projects.
 
+import { useNavigate } from '@tanstack/react-router';
 import { Command as CommandPrimitive } from 'cmdk';
 import { ArrowRight, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -17,12 +18,14 @@ import { useFormatShortcut } from '@/lib/keyboard';
 import { useSearch } from '@/lib/queries';
 
 import { groupEntries, parseQuery, usePaletteEntries } from './entries';
-import { TicketResults } from './TicketResults';
+import { TicketResults, ticketKeyOf } from './TicketResults';
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation();
   const formatKeys = useFormatShortcut();
+  const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState('');
   const [includeClosed, setIncludeClosed] = useState(false);
   const [isCreatingProject, setCreatingProject] = useState(false);
 
@@ -59,7 +62,16 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             shouldFilter={false}
             loop
             label={t('palette.title')}
+            value={selected}
+            onValueChange={setSelected}
             onKeyDown={(event) => {
+              const selectedKey = ticketKeyOf(selected);
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && selectedKey) {
+                // Prevented, cmdk skips its own Enter, which would open the side panel instead.
+                event.preventDefault();
+                go(() => void navigate({ to: '/tickets/$key', params: { key: selectedKey } }))();
+                return;
+              }
               if (event.altKey && event.code === 'KeyT') {
                 event.preventDefault();
                 setIncludeClosed((value) => !value);
