@@ -31,6 +31,20 @@ describe('CommandPalette', () => {
     if (first) await waitFor(() => expect(screen.queryByText(first.key)).toBeNull());
   });
 
+  it('shows no result of the previous search while the new one runs', async () => {
+    const { client } = createFakeClient({
+      search: (text) => (text === 'queue' ? Promise.resolve(tickets.slice(0, 1)) : new Promise(() => {})),
+    });
+    renderWithApp(<CommandPalette open onOpenChange={() => {}} />, client);
+    const input = await screen.findByLabelText('Search a command, a ticket or a project');
+    fireEvent.change(input, { target: { value: 'queue' } });
+    expect(await screen.findByText('DEMO-1')).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'sound' } });
+    expect(screen.queryByText('DEMO-1')).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.queryByText('DEMO-1')).toBeNull();
+  });
+
   it('opens the full page of the selected ticket on Cmd+Enter', async () => {
     const { client } = createFakeClient();
     const onOpenChange = vi.fn();

@@ -35,7 +35,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
   const { mode, text } = parseQuery(query);
   const searchText = useDebounced(mode === 'all' ? text : '', 150);
-  const { data: tickets } = useSearch(searchText, includeClosed);
+  const { data: tickets, isPlaceholderData } = useSearch(searchText, includeClosed);
 
   const close = () => onOpenChange(false);
   const go = (work: () => void) => () => {
@@ -49,7 +49,10 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     toggleClosed: () => setIncludeClosed((value) => !value),
     onNewProject: () => setCreatingProject(true),
   });
-  const ticketResults = mode === 'all' && text ? (tickets ?? []) : [];
+  // Only the answer to the text typed now: the palette stays mounted, and an Enter within the
+  // debounce would otherwise open a result of the previous search.
+  const isCurrentSearch = mode === 'all' && text !== '' && searchText === text && !isPlaceholderData;
+  const ticketResults = isCurrentSearch ? (tickets ?? []) : [];
   const groups = groupEntries(entries, mode, text);
 
   return (
