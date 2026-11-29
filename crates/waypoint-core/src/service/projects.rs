@@ -183,39 +183,51 @@ impl Workspace {
                 project.key = new_key;
             }
             if let Some(name) = patch.name {
-                project.name = clean_text("name", &name, NAME_MAX, true)?;
-                changes.insert("name".into(), json!(project.name));
+                let name = clean_text("name", &name, NAME_MAX, true)?;
+                if name != project.name {
+                    changes.insert("name".into(), json!(name));
+                    project.name = name;
+                }
             }
             if let Some(description) = patch.description {
-                project.description = clean_text("description", &description, TEXT_MAX, false)?;
-                changes.insert("description".into(), json!(true));
+                let description = clean_text("description", &description, TEXT_MAX, false)?;
+                if description != project.description {
+                    changes.insert("description".into(), json!(true));
+                    project.description = description;
+                }
             }
+            // The appearance and the defaults leave no detail in the entry, but they still change the project.
+            let mut is_changed = false;
             if let Some(color) = patch.color {
                 if !is_valid_color(&color) {
                     return Err(Error::invalid("color", "expected a color #RRGGBB"));
                 }
-                project.color = color.to_uppercase();
+                is_changed |= replace_if_new(&mut project.color, color.to_uppercase());
             }
             if let Some(icon) = patch.icon {
-                project.icon = clean_text("icon", &icon, 40, true)?;
+                is_changed |= replace_if_new(&mut project.icon, clean_text("icon", &icon, 40, true)?);
             }
             if let Some(default_type) = patch.default_type_id {
-                project.default_type_id = match default_type {
+                let default_type = match default_type {
                     Some(wanted) => Some(crate::Loaded::load(tx)?.resolve_type(&wanted)?.id.clone()),
                     None => None,
                 };
+                is_changed |= replace_if_new(&mut project.default_type_id, default_type);
             }
             if let Some(is_favorite) = patch.is_favorite {
-                project.is_favorite = is_favorite;
+                is_changed |= replace_if_new(&mut project.is_favorite, is_favorite);
             }
-            tx.upsert_project(&project)?;
-            self.log(
-                tx,
-                ctx,
-                Entity::project(&project),
-                "project.updated",
-                serde_json::Value::Object(changes),
-            )?;
+            // An empty or idle patch writes nothing: the history only tells what happened.
+            if is_changed || !changes.is_empty() {
+                tx.upsert_project(&project)?;
+                self.log(
+                    tx,
+                    ctx,
+                    Entity::project(&project),
+                    "project.updated",
+                    serde_json::Value::Object(changes),
+                )?;
+            }
             Ok(project.id)
         })?;
         self.project_view(&id)
@@ -337,4 +349,11 @@ impl Workspace {
 
 pub(crate) fn project_has_repositories(tx: &dyn Tx, project_id: &str) -> Result<bool> {
     Ok(tx.repositories()?.iter().any(|r| r.project_id == project_id))
+}
+
+/// Puts `value` in `slot` and says whether it differed.
+fn replace_if_new<T: PartialEq>(slot: &mut T, value: T) -> bool {
+    let is_new = *slot != value;
+    *slot = value;
+    is_new
 }

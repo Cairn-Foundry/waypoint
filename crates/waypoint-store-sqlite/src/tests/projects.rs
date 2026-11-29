@@ -245,3 +245,29 @@ fn milestones_move_within_their_project() {
     assert_eq!(code(unknown.expect_err("unknown")), ErrorCode::NotFound);
     assert_eq!(order(), ["Gamma", "Beta", "Alpha"]);
 }
+
+#[test]
+fn a_project_patch_that_changes_nothing_leaves_no_entry() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let current = ws.get_project("DEMO").expect("project").project;
+    let patch =
+        |value: serde_json::Value| -> waypoint_api::ProjectPatch { serde_json::from_value(value).expect("patch") };
+    let last = ws.last_activity_id().expect("last");
+    for idle in [
+        json!({}),
+        json!({ "key": "demo", "name": current.name, "description": current.description }),
+        json!({ "color": current.color.to_lowercase(), "icon": current.icon, "is_favorite": current.is_favorite }),
+        json!({ "default_type_id": null }),
+    ] {
+        ws.update_project(&me, "DEMO", patch(idle.clone())).expect("idle");
+        assert_eq!(ws.last_activity_id().expect("last"), last, "{idle}");
+    }
+    ws.update_project(&me, "DEMO", patch(json!({ "is_favorite": true })))
+        .expect("favorite");
+    let events = ws.activity_since(last, 10).expect("since");
+    assert_eq!(
+        events.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(),
+        ["project.updated"]
+    );
+}
