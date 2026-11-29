@@ -196,7 +196,10 @@ export function ListTab({
   const { openKey, open } = useOpenTicket();
   const [groupBy, setGroupBy] = useState<GroupBy>('status');
   const [sortBy, setSortBy] = useState<SortBy>('position');
-  const selectFields = (config?.custom_fields ?? []).filter((f) => !f.archived_at && f.field_type === 'select');
+  // A list reads the values its cards carry: a field kept off the cards would put every ticket under "no value".
+  const selectFields = (config?.custom_fields ?? []).filter(
+    (f) => !f.archived_at && f.field_type === 'select' && f.show_on_card,
+  );
 
   const groups = useMemo(
     () =>

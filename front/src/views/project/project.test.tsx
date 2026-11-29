@@ -75,6 +75,24 @@ describe('ListTab', () => {
     await waitFor(() => expect(calls.some(([method, args]) => method === 'setStatus' && args[0] === 'DEMO-2')).toBe(true));
   });
 
+  it('offers to group only by the select fields the cards carry', async () => {
+    const offCard = {
+      ...configuration,
+      custom_fields: configuration.custom_fields.map((f) => (f.key === 'effort' ? { ...f, show_on_card: false } : f)),
+    };
+    for (const [config, isOffered] of [
+      [configuration, true],
+      [offCard, false],
+    ] as const) {
+      const { client } = createFakeClient({ configuration: async () => config });
+      const { unmount } = renderWithApp(<ListTab detail={detail} filters={emptyFilters} onFilters={noop} />, client);
+      fireEvent.keyDown(await screen.findByRole('button', { name: 'Group: status' }), { key: 'Enter' });
+      await screen.findByRole('menuitemradio', { name: 'priority' });
+      expect(!!screen.queryByRole('menuitemradio', { name: 'Effort' })).toBe(isOffered);
+      unmount();
+    }
+  });
+
   it('groups tickets by a select field, the empty value last', () => {
     const groups = groupTickets(tickets, 'field:f-effort', configuration, detail, { none: 'None', priority: (p) => p });
     expect(groups.map((g) => [g.name, g.tickets.length])).toEqual([['M', 3]]);
