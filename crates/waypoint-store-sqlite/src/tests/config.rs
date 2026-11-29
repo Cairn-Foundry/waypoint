@@ -711,3 +711,53 @@ fn only_a_person_manages_labels_and_names_stay_distinct() {
             .any(|l| l.id == bug.id)
     );
 }
+
+#[test]
+fn a_status_moves_only_inside_its_category() {
+    let (ws, me) = workspace();
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    let config = ws.configuration().expect("config");
+    let named = |name: &str| config.statuses.iter().find(|s| s.name == name).expect(name).id.clone();
+    let (progress, review, done) = (named("In progress"), named("In review"), named("Done"));
+    let order = || -> Vec<String> {
+        let mut statuses = ws.configuration().expect("config").statuses;
+        statuses.sort_by(|a, b| a.position.cmp(&b.position));
+        statuses.into_iter().map(|s| s.name).collect()
+    };
+    ws.move_status(&me, &review, None).expect("first of its category");
+    assert_eq!(
+        order(),
+        [
+            "Inbox",
+            "To refine",
+            "Ready",
+            "In review",
+            "In progress",
+            "Done",
+            "Cancelled"
+        ]
+    );
+    ws.move_status(&me, &review, Some(&progress)).expect("back after");
+    assert_eq!(
+        order(),
+        [
+            "Inbox",
+            "To refine",
+            "Ready",
+            "In progress",
+            "In review",
+            "Done",
+            "Cancelled"
+        ]
+    );
+    let across = ws.move_status(&me, &review, Some(&done));
+    assert_eq!(code(across.expect_err("other category")), ErrorCode::ValidationFailed);
+    assert_eq!(
+        code(ws.move_status(&agent, &review, None).expect_err("agent")),
+        ErrorCode::Forbidden
+    );
+    assert_eq!(
+        code(ws.move_status(&me, "no-such-status", None).expect_err("unknown")),
+        ErrorCode::NotFound
+    );
+}

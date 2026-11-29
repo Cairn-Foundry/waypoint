@@ -400,3 +400,120 @@ fn completion_and_start_times_keep_their_first_value() {
     assert_eq!(reopened.started_at, started);
     assert!(reopened.completed_at.is_none());
 }
+
+#[test]
+fn only_the_author_edits_a_comment_and_only_a_person_deletes_one() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    ws.create_tickets(&me, "DEMO", vec![ticket("Discussed")])
+        .expect("ticket");
+    let by_agent = ws
+        .add_comment(&agent, "DEMO-1", "Started on it")
+        .expect("agent comment");
+    let agent_comment = by_agent.comments[0].id.clone();
+    let by_me = ws.add_comment(&me, "DEMO-1", "Thanks").expect("my comment");
+    let my_comment = by_me
+        .comments
+        .iter()
+        .find(|c| c.body == "Thanks")
+        .expect("mine")
+        .id
+        .clone();
+
+    assert_eq!(
+        code(ws.edit_comment(&me, &agent_comment, "Rewritten").expect_err("not mine")),
+        ErrorCode::Forbidden
+    );
+    assert_eq!(
+        code(ws.edit_comment(&agent, &agent_comment, " ").expect_err("empty")),
+        ErrorCode::ValidationFailed
+    );
+    let edited = ws.edit_comment(&agent, &agent_comment, "Halfway there").expect("edit");
+    let comment = edited.comments.iter().find(|c| c.id == agent_comment).expect("comment");
+    assert_eq!(comment.body, "Halfway there");
+    assert!(comment.edited_at.is_some());
+    assert_eq!(
+        code(ws.edit_comment(&me, "no-such-comment", "x").expect_err("unknown")),
+        ErrorCode::NotFound
+    );
+
+    assert_eq!(
+        code(ws.delete_comment(&agent, &agent_comment).expect_err("agent")),
+        ErrorCode::Forbidden
+    );
+    assert_eq!(
+        code(ws.delete_comment(&me, &agent_comment).expect_err("not mine")),
+        ErrorCode::Forbidden
+    );
+    let left = ws.delete_comment(&me, &my_comment).expect("delete");
+    assert_eq!(left.comments.len(), 1);
+    let kinds: Vec<String> = ws
+        .ticket_activity("DEMO-1")
+        .expect("activity")
+        .into_iter()
+        .map(|a| a.kind)
+        .collect();
+    assert!(
+        kinds.ends_with(&["comment.edited".into(), "comment.deleted".into()]),
+        "{kinds:?}"
+    );
+}
+
+#[test]
+fn links_dependencies_and_checklist_items_come_off_a_ticket() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    let mut second = ticket("Depends");
+    second.depends_on = Some(vec!["#1".into()]);
+    ws.create_tickets(&me, "DEMO", vec![ticket("Base"), second])
+        .expect("tickets");
+    let link = |url: &str| ws.add_link(&agent, "DEMO-2", url, waypoint_api::LinkKind::MergeRequest, Some("Fix"));
+
+    // Links: web only, once each, removed by id.
+    assert_eq!(
+        code(link("javascript:alert(1)").map(|_| ()).expect_err("not web")),
+        ErrorCode::ValidationFailed
+    );
+    let linked = link("https://git.example.com/demo/app/-/merge_requests/4").expect("link");
+    assert_eq!(linked.links.len(), 1);
+    assert_eq!(
+        code(
+            link("https://git.example.com/demo/app/-/merge_requests/4")
+                .map(|_| ())
+                .expect_err("twice")
+        ),
+        ErrorCode::ValidationFailed
+    );
+    let unlinked = ws.remove_link(&agent, &linked.links[0].id).expect("unlink");
+    assert!(unlinked.links.is_empty());
+    assert_eq!(
+        code(ws.remove_link(&agent, &linked.links[0].id).expect_err("gone")),
+        ErrorCode::NotFound
+    );
+
+    // Dependencies: removing one unblocks the ticket.
+    assert!(ws.get_ticket("DEMO-2").expect("ticket").is_blocked);
+    let freed = ws.remove_dependency(&agent, "DEMO-2", "DEMO-1").expect("remove");
+    assert!(freed.depends_on.is_empty() && !freed.is_blocked);
+    assert_eq!(
+        code(ws.remove_dependency(&agent, "DEMO-2", "DEMO-9").expect_err("unknown")),
+        ErrorCode::NotFound
+    );
+
+    // Checklist items: removed only through the ticket that holds them.
+    let with_item = ws
+        .add_checklist_item(&agent, "DEMO-2", waypoint_api::ChecklistKind::Criterion, "It works")
+        .expect("item");
+    let item = with_item.checklist[0].id.clone();
+    assert_eq!(
+        code(
+            ws.remove_checklist_item(&agent, "DEMO-1", &item)
+                .expect_err("other ticket")
+        ),
+        ErrorCode::NotFound
+    );
+    let emptied = ws.remove_checklist_item(&agent, "DEMO-2", &item).expect("remove");
+    assert!(emptied.checklist.is_empty());
+}

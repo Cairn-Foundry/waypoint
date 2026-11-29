@@ -142,3 +142,106 @@ fn a_restored_milestone_never_shares_an_active_name() {
     let back = ws.archive_milestone(&me, &first.id, false).expect("restore");
     assert!(back.archived_at.is_none());
 }
+
+#[test]
+fn repositories_are_added_edited_and_removed_from_their_tickets() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", true);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    // The single repository of a project is the default target of its tickets.
+    let created = ws
+        .create_tickets(&me, "DEMO", vec![ticket("Targeted")])
+        .expect("ticket");
+    let app = created[0].repository.clone().expect("default target");
+    let docs = ws
+        .add_repository(
+            &agent,
+            "DEMO",
+            from(json!({ "name": "demo-docs", "remote_url": " https://git.example.com/demo/docs.git " })),
+        )
+        .expect("added");
+    assert_eq!(
+        (docs.remote_url.as_str(), docs.default_branch.as_str()),
+        ("https://git.example.com/demo/docs.git", "main")
+    );
+    let refused = ws.add_repository(
+        &me,
+        "DEMO",
+        from(json!({ "name": "DEMO-DOCS", "remote_url": "https://git.example.com/demo/x.git" })),
+    );
+    assert_eq!(code(refused.expect_err("same name")), ErrorCode::ValidationFailed);
+    let missing = ws.add_repository(&me, "SAMPLE", from(json!({ "name": "x", "remote_url": "" })));
+    assert_eq!(code(missing.expect_err("no project")), ErrorCode::NotFound);
+
+    let edited = ws
+        .update_repository(
+            &me,
+            &docs.id,
+            from(json!({ "default_branch": "trunk", "local_path": "/tmp/demo-docs" })),
+        )
+        .expect("edit");
+    assert_eq!(edited.default_branch, "trunk");
+    assert_eq!(edited.local_path.as_deref(), Some("/tmp/demo-docs"));
+    let cleared = ws
+        .update_repository(&me, &docs.id, from(json!({ "local_path": null })))
+        .expect("clear path");
+    assert!(cleared.local_path.is_none());
+    let unknown = ws.update_repository(&me, "no-such-repository", from(json!({ "name": "x" })));
+    assert_eq!(code(unknown.expect_err("unknown")), ErrorCode::NotFound);
+
+    assert_eq!(
+        code(ws.remove_repository(&agent, &app.id).expect_err("agent")),
+        ErrorCode::Forbidden
+    );
+    ws.remove_repository(&me, &app.id).expect("remove");
+    assert!(ws.get_ticket("DEMO-1").expect("ticket").repository.is_none());
+    let names: Vec<String> = ws
+        .get_project("DEMO")
+        .expect("project")
+        .project
+        .repositories
+        .into_iter()
+        .map(|r| r.name)
+        .collect();
+    assert_eq!(names, ["demo-docs"]);
+    assert_eq!(
+        code(ws.remove_repository(&me, &app.id).expect_err("gone")),
+        ErrorCode::NotFound
+    );
+}
+
+#[test]
+fn milestones_move_within_their_project() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    project(&ws, &me, "SAMPLE", false);
+    let ids: Vec<String> = ["Alpha", "Beta", "Gamma"]
+        .iter()
+        .map(|name| ws.create_milestone(&me, milestone(name, None, None)).expect(name).id)
+        .collect();
+    let order = || -> Vec<String> {
+        ws.list_milestones(Some("DEMO"))
+            .expect("milestones")
+            .into_iter()
+            .map(|m| m.name)
+            .collect()
+    };
+    ws.move_milestone(&me, &ids[2], None).expect("first");
+    assert_eq!(order(), ["Gamma", "Alpha", "Beta"]);
+    ws.move_milestone(&me, &ids[0], Some(&ids[1])).expect("after beta");
+    assert_eq!(order(), ["Gamma", "Beta", "Alpha"]);
+    let elsewhere = ws
+        .create_milestone(
+            &me,
+            NewMilestone {
+                project: "SAMPLE".into(),
+                ..milestone("Other", None, None)
+            },
+        )
+        .expect("sample milestone");
+    let refused = ws.move_milestone(&me, &ids[0], Some(&elsewhere.id));
+    assert_eq!(code(refused.expect_err("other project")), ErrorCode::ValidationFailed);
+    let unknown = ws.move_milestone(&me, "no-such-milestone", None);
+    assert_eq!(code(unknown.expect_err("unknown")), ErrorCode::NotFound);
+    assert_eq!(order(), ["Gamma", "Beta", "Alpha"]);
+}
