@@ -6,6 +6,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { SessionContext } from '@/lib/session';
 import type * as ShellModule from '@/lib/shell';
 import type { ProfileInfo } from '@/lib/shell';
 
@@ -62,6 +63,33 @@ describe('ProfileSwitcher', () => {
     await waitFor(() =>
       expect(shell.add).toHaveBeenCalledWith('agents', 'https://waypoint.example.com', 'sam', 'demo-password'),
     );
+  });
+
+  it('starts the page again after signing in anew under the profile in use', async () => {
+    const team: ProfileInfo = { name: 'team', url: 'https://waypoint.example.com', can_open: true };
+    shell.list.mockResolvedValue([team]);
+    shell.add.mockResolvedValue(team);
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SessionContext.Provider value={{ mode: 'remote', profile: 'team', url: team.url, isAdmin: true }}>
+          <ProfileSwitcher />
+        </SessionContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Switch workspace' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Servers...' }));
+    await user.type(await screen.findByLabelText('Name'), 'team');
+    await user.clear(screen.getByLabelText('Address'));
+    await user.type(screen.getByLabelText('Address'), team.url);
+    await user.type(screen.getByLabelText('Handle'), 'alex');
+    await user.type(screen.getByLabelText('Password'), 'demo-password');
+    const submit = screen.getAllByRole('button').find((b) => b.getAttribute('type') === 'submit');
+    await user.click(submit!);
+
+    await waitFor(() => expect(shell.switchProfile).toHaveBeenCalledWith('team'));
   });
 
   it('opens a session profile directly', async () => {

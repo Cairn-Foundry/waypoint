@@ -138,7 +138,10 @@ function ProfilesDialog({
       setUrl('https://');
       setHandle('');
       setPassword('');
-      void queryClient.invalidateQueries({ queryKey: keys.profiles });
+      // The profile in use now holds another session, perhaps of another member: the page starts
+      // again on it, or the admin right and the current member shown would stay those of the old one.
+      if (added.name === current) switchProfile(current);
+      else void queryClient.invalidateQueries({ queryKey: keys.profiles });
     } catch (error) {
       showError(error);
     } finally {
