@@ -87,7 +87,29 @@ export function httpTransport(options: HttpOptions): Transport {
       let timer: ReturnType<typeof setTimeout> | null = null;
       let isClosed = false;
 
-      const connect = () => {
+      const retry = () => {
+        if (isClosed) return;
+        timer = setTimeout(() => void connect(), delay);
+        delay = Math.min(delay * 2, 30_000);
+      };
+
+      // Each (re)connection first asks the rpc door where the stream stands. It gives the id to resume
+      // from when no event came yet, so nothing written during an outage is missed, and a browser
+      // cannot read the status of a refused WebSocket: an ended session shows here as a 401.
+      const connect = async () => {
+        if (isClosed) return;
+        try {
+          const current = await request<number>(options, '/api/rpc/last_activity_id', {
+            method: 'POST',
+            headers: headers(options.token),
+            body: '{}',
+          });
+          last ??= current;
+        } catch (error) {
+          if (error instanceof WaypointError && error.code === 'unauthorized') return;
+          retry();
+          return;
+        }
         if (isClosed) return;
         const location = typeof window !== 'undefined' ? window.location : undefined;
         const url = eventsUrl(options.baseUrl, last, location);
@@ -104,13 +126,11 @@ export function httpTransport(options: HttpOptions): Transport {
         };
         socket.onclose = () => {
           socket = null;
-          if (isClosed) return;
-          timer = setTimeout(connect, delay);
-          delay = Math.min(delay * 2, 30_000);
+          retry();
         };
       };
 
-      connect();
+      void connect();
       return () => {
         isClosed = true;
         if (timer) clearTimeout(timer);

@@ -65,25 +65,57 @@ describe('httpTransport', () => {
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 
-  it('streams events, reconnects and resumes after the last id', () => {
+  it('streams events, reconnects and resumes after the last id', async () => {
     vi.useFakeTimers();
     const seen: number[] = [];
+    const fetch = vi.fn(async () => answer(200, 3));
     const transport = httpTransport({
       baseUrl: 'https://waypoint.example.com',
       token: 'wps_demo',
+      fetch,
       WebSocket: FakeSocket as unknown as typeof WebSocket,
     });
     const stop = transport.subscribe((events) => seen.push(...events.map((e) => e.id)));
+    await vi.waitFor(() => expect(FakeSocket.opened).toHaveLength(1));
     const first = FakeSocket.opened[0];
-    expect(first?.url).toBe('wss://waypoint.example.com/api/events');
+    expect(first?.url).toBe('wss://waypoint.example.com/api/events?after=3');
     expect(first?.protocols).toEqual(['waypoint', 'bearer.wps_demo']);
     first?.onmessage?.({ data: JSON.stringify([{ id: 7, entity_type: 'ticket', entity_id: 't', ticket_id: 't', project_id: null, kind: 'ticket.created' }]) });
     first?.onclose?.();
-    vi.advanceTimersByTime(600);
+    await vi.advanceTimersByTimeAsync(600);
     expect(FakeSocket.opened[1]?.url).toBe('wss://waypoint.example.com/api/events?after=7');
     stop();
     expect(FakeSocket.opened[1]?.isClosed).toBe(true);
     expect(seen).toEqual([7]);
+  });
+
+  it('resumes from the id read at the start when the socket drops before any event', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn(async () => answer(200, 12));
+    const transport = httpTransport({ baseUrl: 'https://waypoint.example.com', fetch, WebSocket: FakeSocket as unknown as typeof WebSocket });
+    const stop = transport.subscribe(() => {});
+    await vi.waitFor(() => expect(FakeSocket.opened).toHaveLength(1));
+    FakeSocket.opened[0]?.onclose?.();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(FakeSocket.opened[1]?.url).toBe('wss://waypoint.example.com/api/events?after=12');
+    stop();
+  });
+
+  it('reports an ended session instead of reconnecting forever', async () => {
+    vi.useFakeTimers();
+    const onUnauthorized = vi.fn();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(answer(200, 12))
+      .mockResolvedValue(answer(401, { code: 'unauthorized', message: 'sign in first' }));
+    const transport = httpTransport({ baseUrl: '', fetch, onUnauthorized, WebSocket: FakeSocket as unknown as typeof WebSocket });
+    const stop = transport.subscribe(() => {});
+    await vi.waitFor(() => expect(FakeSocket.opened).toHaveLength(1));
+    FakeSocket.opened[0]?.onclose?.();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+    expect(FakeSocket.opened).toHaveLength(1);
+    stop();
   });
 });
 
