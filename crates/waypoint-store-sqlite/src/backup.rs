@@ -183,17 +183,35 @@ fn written_version(path: &Path) -> Result<usize> {
 /// an exclusive lock taken without waiting tells. A file that is not a readable database cannot be open
 /// as a workspace, and is left to the restore it needs.
 pub fn ensure_closed(database: &Path) -> Result<()> {
+    hold_closed(database).map(drop)
+}
+
+/// [`ensure_closed`], keeping the exclusive lock for as long as the connection it answers lives.
+fn hold_closed(database: &Path) -> Result<Option<rusqlite::Connection>> {
     if !database.exists() {
-        return Ok(());
+        return Ok(None);
     }
     let connection = rusqlite::Connection::open_with_flags(database, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
         .map_err(crate::storage)?;
+    // Closed after the swap, this connection would remove by name the WAL of the restored file: it keeps
+    // its own instead, which by then is a file nobody can reach.
+    let mut persist: std::ffi::c_int = 1;
+    // SAFETY: the handle is a live connection, and the persist-WAL control reads and writes one int.
+    unsafe {
+        rusqlite::ffi::sqlite3_file_control(
+            connection.handle(),
+            c"main".as_ptr(),
+            rusqlite::ffi::SQLITE_FCNTL_PERSIST_WAL,
+            (&raw mut persist).cast(),
+        );
+    }
     match connection.execute_batch("PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;") {
         Err(error) if crate::is_busy(&error) => Err(Error::Conflict(
             "the workspace is open in another program: close the application and every MCP client, then restore again"
                 .into(),
         )),
-        _ => Ok(()),
+        Err(_) => Ok(None),
+        Ok(()) => Ok(Some(connection)),
     }
 }
 
@@ -206,14 +224,23 @@ impl Candidate {
 
     /// Puts the checked copy in place of `database`, unless another connection still has it open.
     pub fn replace(self, database: &Path) -> Result<()> {
-        ensure_closed(database)?;
+        // Held until the copy is in place: a program opening the workspace in between would go on writing to
+        // the file about to be replaced. Windows removes no open file, so there the lock goes first and a
+        // program that opens meanwhile makes the swap fail instead.
+        let lock = hold_closed(database)?;
+        #[cfg(windows)]
+        drop(lock);
         for suffix in ["-wal", "-shm"] {
             let side = crate::side_file(database, suffix);
             if side.exists() {
                 std::fs::remove_file(&side).map_err(|e| Error::Storage(e.to_string()))?;
             }
         }
-        std::fs::rename(&self.path, database).map_err(|e| Error::Storage(format!("cannot restore: {e}")))
+        let swapped =
+            std::fs::rename(&self.path, database).map_err(|e| Error::Storage(format!("cannot restore: {e}")));
+        #[cfg(not(windows))]
+        drop(lock);
+        swapped
     }
 }
 
