@@ -885,3 +885,119 @@ fn an_import_points_its_fields_at_the_local_types() {
         ErrorCode::ValidationFailed
     );
 }
+
+#[test]
+fn an_import_runs_the_checks_of_a_creation() {
+    let (ws, me) = workspace();
+    let card_field = |n: usize| waypoint_api::CustomField {
+        id: format!("other-field-{n}"),
+        key: format!("field_{n}"),
+        name: format!("Field {n}"),
+        field_type: FieldType::Text,
+        options: Vec::new(),
+        type_ids: Vec::new(),
+        required_for_ready: false,
+        show_on_card: true,
+        position: "V".into(),
+        archived_at: None,
+    };
+    let label = |name: &str, color: &str| waypoint_api::Label {
+        id: format!("other-{name}"),
+        project_id: None,
+        name: name.into(),
+        color: color.into(),
+    };
+    type Edit = Box<dyn Fn(&mut waypoint_api::ConfigFile)>;
+    let refused: Vec<(&str, Edit)> = vec![
+        ("padded status", Box::new(|f| f.statuses[0].name = " Inbox".into())),
+        ("empty status", Box::new(|f| f.statuses[0].name = String::new())),
+        ("long status", Box::new(|f| f.statuses[0].name = "x".repeat(41))),
+        ("status twice", Box::new(|f| f.statuses[1].name = "inbox".into())),
+        ("status position", Box::new(|f| f.statuses[1].position = "~".into())),
+        (
+            "status position zero",
+            Box::new(|f| f.statuses[1].position = "V0".into()),
+        ),
+        ("type color", Box::new(|f| f.types[0].color = "red".into())),
+        ("type name", Box::new(|f| f.types[0].name = "  ".into())),
+        (
+            "type twice",
+            Box::new(|f| f.types[1].name = f.types[0].name.to_uppercase()),
+        ),
+        ("type icon", Box::new(|f| f.types[0].icon = String::new())),
+        ("type template", Box::new(|f| f.types[0].template = "x".repeat(20_001))),
+        ("type position", Box::new(|f| f.types[0].position = "Z~".into())),
+        ("label name", Box::new(move |f| f.labels.push(label(" ", "#71717A")))),
+        ("label color", Box::new(move |f| f.labels.push(label("ui", "#12")))),
+        (
+            "label twice",
+            Box::new(move |f| f.labels.extend([label("ui", "#71717A"), label("UI", "#71717A")])),
+        ),
+        (
+            "field name",
+            Box::new(move |f| {
+                f.custom_fields.push(waypoint_api::CustomField {
+                    name: String::new(),
+                    ..card_field(0)
+                })
+            }),
+        ),
+        (
+            "field position",
+            Box::new(move |f| {
+                f.custom_fields.push(waypoint_api::CustomField {
+                    position: "!".into(),
+                    ..card_field(0)
+                })
+            }),
+        ),
+        (
+            "field twice",
+            Box::new(move |f| f.custom_fields.extend([card_field(0), card_field(0)])),
+        ),
+        (
+            "five on a card",
+            Box::new(move |f| f.custom_fields.extend((0..5).map(card_field))),
+        ),
+    ];
+    let before = ws.export_config().expect("export");
+    for (name, edit) in refused {
+        let mut file = ws.export_config().expect("export");
+        edit(&mut file);
+        assert_eq!(
+            code(ws.import_config(&me, file).expect_err(name)),
+            ErrorCode::ValidationFailed,
+            "{name}"
+        );
+    }
+    assert_eq!(ws.export_config().expect("export"), before, "nothing merged");
+
+    // A status named like one of another category merges into a duplicate: refused once merged.
+    let mut file = ws.export_config().expect("export");
+    let mut twin = file.statuses[0].clone();
+    twin.id = "other-status".into();
+    twin.category = Category::Done;
+    twin.is_default = false;
+    file.statuses.push(twin);
+    assert_eq!(
+        code(ws.import_config(&me, file).expect_err("merged twice")),
+        ErrorCode::ValidationFailed
+    );
+
+    // Four on a card, a lower-case color and names differing only by case merge into what is there.
+    let mut file = ws.export_config().expect("export");
+    file.custom_fields.extend((0..4).map(card_field));
+    file.labels.push(label("ui", "#abcdef"));
+    file.types[0].id = "other-type".into();
+    file.types[0].name = file.types[0].name.to_lowercase();
+    let types = ws.configuration().expect("config").types.len();
+    ws.import_config(&me, file).expect("import");
+    let config = ws.configuration().expect("config");
+    assert_eq!(config.types.len(), types);
+    assert_eq!(
+        config.labels.iter().find(|l| l.name == "ui").expect("ui").color,
+        "#ABCDEF"
+    );
+    // A later write still works: no malformed key ever reached the store.
+    draft_status(&ws, &me, "Later");
+}

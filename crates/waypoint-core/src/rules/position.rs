@@ -35,10 +35,17 @@ fn midpoint(a: &[u8], b: Option<&[u8]>) -> Vec<u8> {
     }
 }
 
+/// Whether a key is one `between` could have made: only its digits, never ending with `0`.
+pub fn is_valid(key: &str) -> bool {
+    !key.is_empty() && key.bytes().all(|b| DIGITS.contains(&b)) && !key.ends_with('0')
+}
+
 /// A key that sorts after `before` and before `after`; either bound may be absent.
 pub fn between(before: Option<&str>, after: Option<&str>) -> String {
-    let a = before.unwrap_or("").as_bytes();
-    let b = after.map(str::as_bytes);
+    // A malformed bound (hand-edited data) would break the digit arithmetic and panic inside a write, which
+    // poisons the store for every later one: it counts as absent instead.
+    let a = before.filter(|k| is_valid(k)).unwrap_or("").as_bytes();
+    let b = after.filter(|k| is_valid(k)).map(str::as_bytes);
     // Out-of-order bounds are a caller's mistake; fall back to "after the lower one" rather than panic.
     let b = match b {
         Some(b) if !a.is_empty() && b <= a => None,
@@ -86,6 +93,23 @@ mod tests {
             keys.push(after(keys.last().map(String::as_str)));
         }
         assert!(keys.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    #[test]
+    fn never_panics_on_malformed_bounds() {
+        let odd = ["Z", "~", "", "0", "a0", "z", "zzz", "é", "V V", "1", "00001"];
+        for low in odd.iter().map(|k| Some(*k)).chain([None]) {
+            for high in odd.iter().map(|k| Some(*k)).chain([None]) {
+                let key = between(low, high);
+                assert!(is_valid(&key), "{low:?} {high:?} gave {key}");
+                if let (Some(low), Some(high)) = (low.filter(|k| is_valid(k)), high.filter(|k| is_valid(k)))
+                    && low < high
+                {
+                    assert!(low < key.as_str() && key.as_str() < high, "{low} {key} {high}");
+                }
+            }
+        }
+        assert!(!is_valid("~") && !is_valid("V0") && !is_valid("") && is_valid("V"));
     }
 
     #[test]
