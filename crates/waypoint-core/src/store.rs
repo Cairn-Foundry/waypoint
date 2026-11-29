@@ -186,8 +186,9 @@ pub trait Tx {
     fn key_alias_owners(&self, project_key: &str) -> Result<Vec<Option<String>>>;
     fn insert_ticket(&mut self, ticket: &TicketRow) -> Result<()>;
     fn update_ticket(&mut self, ticket: &TicketRow) -> Result<()>;
-    /// Moves a ready, unblocked ticket to `status_id` in one conditional statement; false if it no longer qualifies.
-    fn claim(&mut self, ticket_id: &str, status_id: &str, now: &str) -> Result<bool>;
+    /// Moves a ready, unblocked ticket to `status_id` at `position` in one conditional statement; false if it
+    /// no longer qualifies.
+    fn claim(&mut self, ticket_id: &str, status_id: &str, position: &str, now: &str) -> Result<bool>;
     fn hard_delete_ticket(&mut self, id: &str) -> Result<()>;
     fn list_tickets(&self, query: &TicketQuery) -> Result<Vec<TicketListRow>>;
     /// The last position in a status column, to append after it; trashed tickets count, as a restore keeps its place.

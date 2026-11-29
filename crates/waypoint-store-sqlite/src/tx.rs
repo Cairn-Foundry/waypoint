@@ -519,15 +519,16 @@ impl Tx for SqliteTx<'_> {
         Ok(())
     }
 
-    fn claim(&mut self, ticket_id: &str, status_id: &str, now: &str) -> Result<bool> {
+    fn claim(&mut self, ticket_id: &str, status_id: &str, position: &str, now: &str) -> Result<bool> {
         let changed = self.run(
-            "UPDATE ticket SET status_id = ?2, status_changed_at = ?3, updated_at = ?3, started_at = coalesce(started_at, ?3)
+            "UPDATE ticket SET status_id = ?2, position = ?4, status_changed_at = ?3, updated_at = ?3,
+               started_at = coalesce(started_at, ?3)
              WHERE id = ?1 AND deleted_at IS NULL AND blocked_manual = 0
                AND status_id IN (SELECT id FROM status WHERE category = 'ready')
                AND NOT EXISTS (
                  SELECT 1 FROM dependency d JOIN ticket dt ON dt.id = d.depends_on_id JOIN status ds ON ds.id = dt.status_id
                  WHERE d.ticket_id = ?1 AND dt.deleted_at IS NULL AND ds.category NOT IN ('done', 'cancelled'))",
-            params![ticket_id, status_id, now],
+            params![ticket_id, status_id, now, position],
         )?;
         Ok(changed == 1)
     }

@@ -103,6 +103,28 @@ fn claims_once_and_explains_every_refusal() {
 }
 
 #[test]
+fn a_claimed_ticket_joins_the_end_of_its_new_column() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Claimed"), ready_ticket("Started")])
+        .expect("tickets");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    ws.set_status(&me, "DEMO-2", "Ready", false, None).expect("ready");
+    let started = ws
+        .set_status(&me, "DEMO-2", "In progress", false, None)
+        .expect("started");
+    let claimed = ws.claim_ticket(&agent, "DEMO-1").expect("claim");
+    assert_eq!(claimed.status_id, started.status_id);
+    assert!(
+        claimed.position > started.position,
+        "{} after {}",
+        claimed.position,
+        started.position
+    );
+}
+
+#[test]
 fn assignment_never_reserves_a_ticket() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);

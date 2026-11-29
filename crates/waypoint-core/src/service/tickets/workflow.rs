@@ -103,7 +103,9 @@ impl Workspace {
             }
             let target = loaded.default_status(Category::InProgress)?.clone();
             let now = self.now();
-            if !tx.claim(&ticket.id, &target.id, &now)? {
+            // The ticket joins the end of its new column, like any status change, never on a sibling's key.
+            let place = position::after(tx.last_position(ticket.project_id.as_deref(), &target.id)?.as_deref());
+            if !tx.claim(&ticket.id, &target.id, &place, &now)? {
                 return Err(Error::AlreadyClaimed(format!(
                     "{ticket_key} was just claimed by someone else"
                 )));
