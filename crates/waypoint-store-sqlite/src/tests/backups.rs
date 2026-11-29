@@ -185,3 +185,26 @@ fn a_workspace_written_by_a_newer_version_is_refused() {
     assert!(refused.to_string().contains("newer Waypoint"), "{refused}");
     assert_eq!(std::fs::read(&path).expect("read"), before);
 }
+
+/// A second backup in the same second replaces the first only once it is complete: a copy that fails
+/// leaves the earlier backup of that stamp in place.
+#[test]
+fn a_failed_backup_keeps_the_earlier_one_of_the_same_stamp() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    let store = SqliteStore::open(&path).expect("store");
+    Workspace::new(Arc::new(SqliteStore::open(&path).expect("store")))
+        .initialize("en", "Sam Example")
+        .expect("init");
+    let backups = crate::backup::backup_dir(&path);
+    let stamp = "2026-11-28T09-00-00";
+    let first = crate::backup::create(&store, &backups, stamp).expect("first");
+    let again = crate::backup::create(&store, &backups, stamp).expect("same stamp");
+    assert_eq!(again.path, first.path);
+    // A folder in the way of the temporary copy: the next copy fails before any rename.
+    let target = std::path::Path::new(&first.path);
+    std::fs::create_dir_all(crate::side_file(target, ".partial").join("in-the-way")).expect("dir");
+    assert!(crate::backup::create(&store, &backups, stamp).is_err());
+    assert!(target.is_file(), "the earlier backup is still there");
+    crate::backup::restore(target, &dir.path().join("restored.db")).expect("and still restores");
+}

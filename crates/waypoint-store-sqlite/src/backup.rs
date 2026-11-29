@@ -46,9 +46,8 @@ pub fn list(dir: &Path) -> Vec<BackupInfo> {
 pub fn create(store: &SqliteStore, dir: &Path, stamp: &str) -> Result<BackupInfo> {
     std::fs::create_dir_all(dir).map_err(|e| Error::Storage(format!("cannot create {}: {e}", dir.display())))?;
     let target = dir.join(format!("{PREFIX}{stamp}.db"));
-    if target.exists() {
-        std::fs::remove_file(&target).map_err(|e| Error::Storage(e.to_string()))?;
-    }
+    // A backup of the same stamp is replaced by the rename of the finished copy, never removed first: a
+    // copy that fails then leaves the earlier one in place.
     store.snapshot_to(&target)?;
     for old in list(dir).into_iter().skip(KEEP) {
         let _ = std::fs::remove_file(old.path);
