@@ -49,7 +49,7 @@ export function GeneralSection({ config }: { config: Configuration }) {
             maxLength={80}
             isBare={false}
             className="h-8 w-64"
-            onSave={(name) => void rename.run(human.id, name)}
+            onSave={(name) => rename.run(human.id, name)}
           />
         </SettingRow>
       )}

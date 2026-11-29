@@ -41,6 +41,7 @@ export function SettingsSection({
 /**
  * A name edited in place: saved on Enter or when the field loses the focus, restored on Escape. It
  * is the shared input; `isBare` hides its frame until hover or focus, for a name inside a row.
+ * `onSave` resolves to undefined when the core refused, as `useAction` does: the name comes back.
  */
 export function InlineName({
   value,
@@ -52,7 +53,7 @@ export function InlineName({
 }: {
   value: string;
   label: string;
-  onSave: (next: string) => void;
+  onSave: (next: string) => Promise<unknown>;
   className?: string;
   maxLength?: number;
   isBare?: boolean;
@@ -61,8 +62,11 @@ export function InlineName({
   useEffect(() => setDraft(value), [value]);
   const commit = () => {
     const next = draft.trim();
-    if (next && next !== value) onSave(next);
-    else setDraft(value);
+    if (next && next !== value) {
+      void onSave(next).then((result) => {
+        if (result === undefined) setDraft(value);
+      });
+    } else setDraft(value);
   };
   return (
     <Input

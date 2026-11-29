@@ -39,7 +39,7 @@ export function LabelsSection({ config }: { config: Configuration }) {
               <InlineName
                 value={label.name}
                 label={t('settings.labels.rename', { name: label.name })}
-                onSave={(next) => void update.run(label.id, { name: next })}
+                onSave={(next) => update.run(label.id, { name: next })}
                 className="flex-1"
               />
               <Button

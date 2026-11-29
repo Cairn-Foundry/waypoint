@@ -79,7 +79,7 @@ function CategoryRow({ category, config }: { category: Category; config: Configu
               <InlineName
                 value={status.name}
                 label={t('settings.statuses.rename', { name: status.name })}
-                onSave={(next) => void update.run(status.id, { name: next })}
+                onSave={(next) => update.run(status.id, { name: next })}
                 className="min-w-0 flex-1"
               />
               {status.is_default ? (

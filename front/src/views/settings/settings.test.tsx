@@ -15,6 +15,7 @@ import { keyFromName } from '@/views/settings/FieldDialog';
 import { FieldsSection } from '@/views/settings/FieldsSection';
 import { IntegrationsSection } from '@/views/settings/IntegrationsSection';
 import { PersonalSection } from '@/views/settings/PersonalSection';
+import { SignalsSection } from '@/views/settings/SignalsSection';
 import { StatusesSection } from '@/views/settings/StatusesSection';
 
 describe('StatusesSection', () => {
@@ -41,6 +42,19 @@ describe('StatusesSection', () => {
     await waitFor(() => expect(calls.some(([method]) => method === 'createStatus')).toBe(true));
     const created = calls.find(([method]) => method === 'createStatus');
     expect(created?.[1]).toEqual([{ category: 'in_progress', name: 'Waiting' }]);
+  });
+
+  it('brings the name back when the core refuses it', async () => {
+    const { client } = createFakeClient({
+      updateStatus: async () => {
+        throw new Error('name taken');
+      },
+    });
+    renderWithApp(<StatusesSection config={configuration} />, client);
+    const name = (await screen.findByLabelText('Rename In review')) as HTMLInputElement;
+    fireEvent.change(name, { target: { value: 'Done' } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(name.value).toBe('In review'));
   });
 
   it('moves a status down inside its category', async () => {
@@ -106,6 +120,21 @@ describe('SettingsView', () => {
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
     expect(nav.querySelectorAll('a')).toHaveLength(10);
     expect(await screen.findByRole('heading', { name: 'Statuses' })).toBeTruthy();
+  });
+});
+
+describe('SignalsSection', () => {
+  it('brings the threshold back when the core refuses it', async () => {
+    const { client } = createFakeClient({
+      updateSettings: async () => {
+        throw new Error('out of range');
+      },
+    });
+    renderWithApp(<SignalsSection config={configuration} />, client);
+    const days = (await screen.findByLabelText(/A ticket in progress stagnates after/)) as HTMLInputElement;
+    fireEvent.change(days, { target: { value: '900' } });
+    fireEvent.blur(days);
+    await waitFor(() => expect(days.value).toBe('7'));
   });
 });
 
