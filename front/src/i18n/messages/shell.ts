@@ -21,6 +21,9 @@ const en = {
     reason: 'Reason',
     reasonPlaceholder: 'Out of scope, duplicate of...',
     cancelAction: 'Cancel the ticket',
+    dorMissing: 'This status needs the Definition of Ready. Missing:',
+    blockedTitle: 'This ticket is blocked',
+    blockedBody: 'This status needs a ticket that nothing blocks.',
   },
   newProject: {
     title: 'New project',
@@ -97,6 +100,9 @@ const fr: typeof en = {
     reason: 'Raison',
     reasonPlaceholder: 'Hors périmètre, doublon de...',
     cancelAction: 'Abandonner le ticket',
+    dorMissing: 'Cet état demande la Definition of Ready. Il manque :',
+    blockedTitle: 'Ce ticket est bloqué',
+    blockedBody: 'Cet état demande un ticket que rien ne bloque.',
   },
   newProject: {
     title: 'Nouveau projet',

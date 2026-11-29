@@ -1,9 +1,9 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Every status change of the interface goes through here: when the Definition of Ready refuses it,
-// the missing rules are listed and the person may force it after confirmation; a cancellation asks
-// for its reason.
+// Every status change of the interface goes through here: when the core refuses it (the Definition of
+// Ready is not met, or the ticket is blocked), the reason is shown and the person may force it after
+// confirmation; a cancellation asks for its reason.
 
 import { WaypointError, type DorRule, type MoveTicket } from '@waypoint/client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -46,7 +46,10 @@ export function useChangeStatus() {
 
 interface Pending {
   request: StatusRequest;
+  /** The unmet rules of the Definition of Ready, empty when the refusal is a block. */
   rules: DorRule[];
+  /** Why the ticket is blocked, as the core words it; null for a refusal of the DoR. */
+  blocked: string | null;
 }
 
 export function StatusGateProvider({ children }: { children: React.ReactNode }) {
@@ -90,7 +93,9 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
         return true;
       } catch (error) {
         if (error instanceof WaypointError && error.code === 'dor_not_met') {
-          setRefused({ request, rules: error.body.rules ?? [] });
+          setRefused({ request, rules: error.body.rules ?? [], blocked: null });
+        } else if (error instanceof WaypointError && error.code === 'blocked') {
+          setRefused({ request, rules: [], blocked: error.message });
         } else {
           showError(error);
         }
@@ -100,11 +105,14 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
     [perform],
   );
 
+  const targetOf = useCallback(
+    (status: string) => (config ? (statusOf(config, status) ?? config.statuses.find((s) => s.name === status)) : undefined),
+    [config],
+  );
+
   const change = useCallback<ChangeStatus>(
     async (request) => {
-      const target = config
-        ? (statusOf(config, request.status) ?? config.statuses.find((s) => s.name === request.status))
-        : undefined;
+      const target = targetOf(request.status);
       if (target?.category === 'cancelled') {
         setReason('');
         setCancelling(request);
@@ -112,7 +120,7 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
       }
       return attempt(request, false);
     },
-    [config, attempt],
+    [targetOf, attempt],
   );
 
   const confirmCancel = () => {
@@ -126,13 +134,24 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
       <AlertDialog open={refused !== null} onOpenChange={(open) => !open && setRefused(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t('common.errors.dorTitle')}</AlertDialogTitle>
+            <AlertDialogTitle>{refused?.blocked ? t('gate.blockedTitle') : t('common.errors.dorTitle')}</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="flex flex-col gap-2 text-sm">
-                <p className="m-0">{t('common.errors.dorBody')}</p>
-                <ul className="m-0 list-disc pl-5">
-                  {refused?.rules.map((rule) => <li key={rule}>{t(`common.dorRules.${rule}`)}</li>)}
-                </ul>
+                {refused?.blocked ? (
+                  <>
+                    <p className="m-0">{t('gate.blockedBody')}</p>
+                    <p className="m-0">{refused.blocked}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="m-0">
+                      {refused && targetOf(refused.request.status)?.category === 'ready' ? t('common.errors.dorBody') : t('gate.dorMissing')}
+                    </p>
+                    <ul className="m-0 list-disc pl-5">
+                      {refused?.rules.map((rule) => <li key={rule}>{t(`common.dorRules.${rule}`)}</li>)}
+                    </ul>
+                  </>
+                )}
                 <p className="m-0 text-muted-foreground">{t('common.errors.dorForceHint')}</p>
               </div>
             </AlertDialogDescription>

@@ -74,4 +74,30 @@ describe('StatusGate', () => {
       ['moveTicket', [{ key: 'DEMO-1', after: 'DEMO-2', before: 'DEMO-3' }]],
     ]);
   });
+
+  it('shows why a ticket is blocked and forces only after confirmation', async () => {
+    const { client, calls } = createFakeClient({
+      setStatus: async (key, _status, options) => {
+        if (!options?.force) throw new WaypointError({ code: 'blocked', message: 'DEMO-1 is blocked by DEMO-3' });
+        return createFakeClient().client.getTicket(key);
+      },
+    });
+    renderWithApp(<Trigger status="s-progress" />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'move' }));
+    expect(await screen.findByRole('alertdialog', { name: 'This ticket is blocked' })).toBeTruthy();
+    expect(screen.getByText('DEMO-1 is blocked by DEMO-3')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Move anyway' }));
+    await waitFor(() => expect(calls.filter(([name]) => name === 'setStatus').at(-1)?.[1]).toEqual(['DEMO-1', 's-progress', { force: true }]));
+  });
+
+  it('lists the missing rules when the DoR refuses a later status', async () => {
+    const { client } = createFakeClient({
+      moveTicket: async () => {
+        throw new WaypointError({ code: 'dor_not_met', message: 'not met', rules: ['repository'] });
+      },
+    });
+    renderWithApp(<Trigger status="s-done" after="DEMO-2" />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'move' }));
+    expect(await screen.findByText('This status needs the Definition of Ready. Missing:')).toBeTruthy();
+  });
 });
