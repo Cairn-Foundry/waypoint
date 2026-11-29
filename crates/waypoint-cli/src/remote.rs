@@ -88,25 +88,33 @@ impl Requests {
 
 /// Forwards each JSON-RPC line to the server and prints its answer on one line; notifications
 /// get none. A network or credential failure answers the request with an error, never stops the loop.
+/// Lines are read as bytes: one that is not UTF-8 goes to the server, which answers a parse error,
+/// rather than end the bridge.
 pub fn bridge(
     agent: &ureq::Agent,
     profile: &Profile,
-    input: impl BufRead,
+    mut input: impl BufRead,
     mut output: impl Write,
 ) -> std::io::Result<()> {
     let endpoint = format!("{}/mcp", profile.url);
-    for line in input.lines() {
-        let line = line?;
-        if line.trim().is_empty() {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        if input.read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        let requests = Requests::of(line.as_bytes());
+        let message = line.strip_suffix(b"\n").unwrap_or(&line);
+        let message = message.strip_suffix(b"\r").unwrap_or(message);
+        let requests = Requests::of(message);
         let answer = match agent
             .post(&endpoint)
             .header("Authorization", &format!("Bearer {}", profile.token))
             .header("Accept", "application/json")
             .content_type("application/json")
-            .send(line.as_str())
+            .send(message)
         {
             Ok(mut response) => {
                 let status = response.status().as_u16();
@@ -225,6 +233,25 @@ mod tests {
                 .as_str()
                 .is_some_and(|m| m.contains("HTTP 502"))
         );
+    }
+
+    /// A line that is not UTF-8 goes to the server, which answers its parse error, and the next line is
+    /// still served: it does not end the bridge.
+    #[test]
+    fn a_line_that_is_not_utf8_does_not_end_the_bridge() {
+        let profile = serve(vec![
+            (
+                200,
+                "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"parse error\"}}",
+            ),
+            (200, "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}"),
+        ]);
+        let mut input = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"\xff\"}\r\n".to_vec();
+        input.extend_from_slice(b"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}");
+        let answers = run(&profile, &input);
+        assert_eq!(answers.len(), 2, "{answers:?}");
+        assert_eq!(answers[0]["error"]["code"], -32700);
+        assert_eq!(answers[1]["id"], 2);
     }
 
     /// A server that takes the connection and never answers must not hold the client: the request
