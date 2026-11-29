@@ -63,6 +63,21 @@ fn save_to(path: &std::path::Path, profiles: &Profiles) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(profiles).map_err(|e| e.to_string())? + "\n";
+    // Written beside the file and renamed over it: a crash, a full disk or the application and the command
+    // line saving at once never leave a truncated file that loses every profile.
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(format!(".{}.tmp", std::process::id()));
+    let partial = PathBuf::from(partial);
+    let written = write_private(&partial, text.as_bytes())
+        .and_then(|()| std::fs::rename(&partial, path).map_err(|e| format!("cannot write {}: {e}", path.display())));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    written
+}
+
+/// Creates `path` readable by its owner only, from its first byte, and writes `bytes` to disk.
+fn write_private(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -73,14 +88,15 @@ fn save_to(path: &std::path::Path, profiles: &Profiles) -> Result<(), String> {
     let mut file = options
         .open(path)
         .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
-    // The mode of `open` applies only to a new file: one that existed keeps its mode otherwise.
+    // The mode of `open` applies only to a new file: one left over from a crash keeps its mode otherwise.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         file.set_permissions(std::fs::Permissions::from_mode(0o600))
             .map_err(|e| format!("cannot protect {}: {e}", path.display()))?;
     }
-    file.write_all(text.as_bytes()).map_err(|e| e.to_string())
+    file.write_all(bytes).map_err(|e| e.to_string())?;
+    file.sync_all().map_err(|e| e.to_string())
 }
 
 /// The address of a server, with no trailing slash: `https://`, or plain `http://` to this machine only.
@@ -150,6 +166,34 @@ mod tests {
         save_to(&path, &profiles).expect("saved");
         let mode = std::fs::metadata(&path).expect("meta").permissions().mode() & 0o777;
         assert_eq!(mode, 0o600);
+    }
+
+    /// The file is replaced whole: a save that cannot complete leaves the previous profiles readable.
+    #[test]
+    fn a_failed_save_keeps_the_previous_profiles() {
+        let dir = tempfile::tempdir().expect("dir");
+        let path = dir.path().join("profiles.json");
+        let mut profiles = Profiles::new();
+        profiles.insert(
+            "demo".into(),
+            Profile {
+                url: "https://waypoint.example.com".into(),
+                token: "wpt_demo".into(),
+            },
+        );
+        save_to(&path, &profiles).expect("saved");
+        let before = std::fs::read(&path).expect("read");
+        // A folder where the temporary copy goes: the save fails before touching the file.
+        let mut blocked = path.as_os_str().to_owned();
+        blocked.push(format!(".{}.tmp", std::process::id()));
+        std::fs::create_dir(&blocked).expect("block");
+        profiles.clear();
+        assert!(save_to(&path, &profiles).is_err());
+        assert_eq!(std::fs::read(&path).expect("read"), before);
+        std::fs::remove_dir(&blocked).expect("unblock");
+        save_to(&path, &profiles).expect("saved");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "{}\n");
+        assert_eq!(std::fs::read_dir(dir.path()).expect("dir").count(), 1, "no copy left");
     }
 
     #[test]
