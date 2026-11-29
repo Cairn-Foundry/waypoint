@@ -15,13 +15,13 @@ updated_at: 2026-11-02T09:14:00.000Z
 
 ## Description
 
-## Context
+### Context
 
 
-## Expected behavior
+### Expected behavior
 
 
-## Technical notes
+### Technical notes
 
 ## Acceptance criteria
 

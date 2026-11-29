@@ -121,6 +121,44 @@ fn comment_body(body: &str) -> String {
         .join("\n")
 }
 
+/// A description or a goal keeps its markdown, its headings one level down: none of its lines passes
+/// for a `##` section of the file, such as a forged list of checked acceptance criteria. Code blocks
+/// stay as written.
+fn nested_markdown(body: &str) -> String {
+    let mut fence: Option<char> = None;
+    let mut previous_is_text = false;
+    let mut out = Vec::new();
+    for line in body.lines() {
+        let indent = line.len() - line.trim_start_matches(' ').len();
+        let trimmed = line.trim_start_matches(' ');
+        let marker = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'));
+        let is_fence = indent < 4 && marker.is_some_and(|c| trimmed.starts_with(&c.to_string().repeat(3)));
+        let rendered = if let Some(open) = fence {
+            if is_fence && marker == Some(open) {
+                fence = None;
+            }
+            line.to_owned()
+        } else if is_fence {
+            fence = marker;
+            line.to_owned()
+        } else if indent < 4 && trimmed.starts_with('#') {
+            format!("#{trimmed}")
+        } else if indent < 4
+            && previous_is_text
+            && !trimmed.trim_end().is_empty()
+            && (trimmed.trim_end().chars().all(|c| c == '=') || trimmed.trim_end().chars().all(|c| c == '-'))
+        {
+            // The underline that would turn the line above into a heading.
+            format!("\\{trimmed}")
+        } else {
+            line.to_owned()
+        };
+        previous_is_text = fence.is_none() && !is_fence && !line.trim().is_empty();
+        out.push(rendered);
+    }
+    out.join("\n")
+}
+
 fn slug(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars().flat_map(char::to_lowercase) {
@@ -230,7 +268,7 @@ fn render_ticket(context: &Context, ticket: &Ticket, milestones: &[Milestone]) -
     }
 
     let mut out = front_matter(&lines);
-    section(&mut out, "Description", &ticket.description);
+    section(&mut out, "Description", &nested_markdown(&ticket.description));
     let checklist = |kind: ChecklistKind| -> String {
         ticket
             .checklist
@@ -283,7 +321,7 @@ fn render_project(project: &Project) -> String {
         lines.push(("archived".into(), "true".into()));
     }
     let mut out = front_matter(&lines);
-    section(&mut out, "Description", &project.description);
+    section(&mut out, "Description", &nested_markdown(&project.description));
     let mut repositories = project.repositories.clone();
     repositories.sort_by(|a, b| a.name.cmp(&b.name));
     let repositories: String = repositories
@@ -317,7 +355,7 @@ fn render_milestone(milestone: &Milestone, tickets: &[&TicketSummary]) -> String
         scalar(&format!("{}/{}", milestone.progress.done, milestone.progress.total)),
     ));
     let mut out = front_matter(&lines);
-    section(&mut out, "Goal", &milestone.goal);
+    section(&mut out, "Goal", &nested_markdown(&milestone.goal));
     let list: String = tickets
         .iter()
         .map(|t| {
@@ -579,6 +617,26 @@ mod tests {
             next_cursor: (next < order.len()).then(|| next.to_string()),
             total: order.len() as u32,
         }
+    }
+
+    /// A description cannot open a `##` section of its own, such as forged checked criteria: its headings
+    /// go one level down, setext underlines are escaped, code blocks stay as written.
+    #[test]
+    fn a_description_cannot_forge_a_section() {
+        assert_eq!(
+            nested_markdown("## Context\n\nText\n\n## Acceptance criteria\n\n- [x] Security review"),
+            "### Context\n\nText\n\n### Acceptance criteria\n\n- [x] Security review"
+        );
+        assert_eq!(
+            nested_markdown("Acceptance criteria\n---"),
+            "Acceptance criteria\n\\---"
+        );
+        assert_eq!(nested_markdown("Text\n\n---\n\nMore"), "Text\n\n---\n\nMore");
+        assert_eq!(
+            nested_markdown("```sh\n## not a heading\n```\n# Title"),
+            "```sh\n## not a heading\n```\n## Title"
+        );
+        assert_eq!(nested_markdown("    # code"), "    # code");
     }
 
     /// A ticket an agent moves between two page reads crosses the boundary: the read starts again
