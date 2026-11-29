@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-pub use waypoint_store_sqlite::profiles::{Profile, ProfileKind, check_url, load, save};
+pub use waypoint_store_sqlite::profiles::{Profile, ProfileKind, check_url, load, update};
 
 /// The server answers every request within 30 seconds: past that, it is gone, and the MCP client
 /// gets an error instead of a call that never returns. The same bounds as the desktop shell.

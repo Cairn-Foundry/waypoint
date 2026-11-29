@@ -172,6 +172,34 @@ fn a_profile_signed_in_with_a_password_keeps_the_session_and_serves_mcp() {
     );
 }
 
+/// A profile the application saves while `profile add` waits for the password is kept: the command
+/// reads the file again when it saves.
+#[test]
+fn a_profile_saved_during_the_password_prompt_is_kept() {
+    let server = Server::start();
+    let mut child = server
+        .waypoint()
+        .args(["profile", "add", "team", &server.url, "--handle", "sam"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    // The command has started and waits on its standard input.
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let other = json!({ "other": { "url": "https://waypoint.example.com", "token": "wpt_other" } });
+    std::fs::write(server.profiles(), other.to_string()).expect("profiles");
+    writeln!(child.stdin.take().expect("stdin"), "{PASSWORD}").expect("write");
+    let added = child.wait_with_output().expect("profile add");
+    assert!(added.status.success(), "{}", String::from_utf8_lossy(&added.stderr));
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(server.profiles()).expect("read")).expect("json");
+    assert_eq!(saved["other"]["token"], "wpt_other", "{saved}");
+    assert!(
+        saved["team"]["token"].as_str().is_some_and(|t| t.starts_with("wps_")),
+        "{saved}"
+    );
+}
+
 #[test]
 fn a_wrong_password_saves_nothing() {
     let server = Server::start();

@@ -222,7 +222,9 @@ fn keep_raw_copy(path: &Path, backups: &Path, stamp: &str) -> Result<String, Fai
 }
 
 fn profile(args: &[String]) -> Result<(), Failure> {
-    let mut profiles = remote::load().map_err(fail)?;
+    // Read first, so a damaged file stops the command before a prompt or a sign-in; a change reads it
+    // again under the lock when it saves.
+    let profiles = remote::load().map_err(fail)?;
     match args {
         [command, name, url, how @ ..] if command == "add" => {
             let url = remote::check_url(url).map_err(fail)?;
@@ -238,8 +240,7 @@ fn profile(args: &[String]) -> Result<(), Failure> {
             };
             let profile = remote::Profile { url, token };
             let kind = profile.kind();
-            profiles.insert(name.clone(), profile);
-            remote::save(&profiles).map_err(fail)?;
+            remote::update(|all| Ok(all.insert(name.clone(), profile))).map_err(fail)?;
             match kind {
                 remote::ProfileKind::Session => println!(
                     "profile {name} signed in; open it in the application, or connect a client with `waypoint mcp --profile {name}`"
@@ -261,10 +262,7 @@ fn profile(args: &[String]) -> Result<(), Failure> {
             Ok(())
         }
         [command, name] if command == "remove" => {
-            if profiles.remove(name).is_none() {
-                return Err(fail(format!("no profile {name}")));
-            }
-            remote::save(&profiles).map_err(fail)?;
+            remote::update(|all| all.remove(name).ok_or_else(|| format!("no profile {name}"))).map_err(fail)?;
             println!("profile {name} removed");
             Ok(())
         }
