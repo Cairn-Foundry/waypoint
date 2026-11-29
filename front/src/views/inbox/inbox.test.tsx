@@ -106,6 +106,23 @@ describe('CaptureForm on a project with a default type', () => {
     await waitFor(() => expect(capture).toHaveBeenCalled());
     await waitFor(() => expect(updateTicket).toHaveBeenCalledWith('DEMO-7', { type: 't-feature' }));
   });
+
+  it('empties the form once captured, even when the type change fails', async () => {
+    const { capture, onSaved } = renderOnBugProject(
+      vi.fn(async () => {
+        throw new Error('type refused');
+      }),
+    );
+    const input = (await screen.findByLabelText('Title of the idea')) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Night mode #demo' } });
+    await screen.findByText(/Demo app/);
+    fireEvent.keyDown(input, { key: 'Tab' });
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(input.value).toBe('');
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('InboxView', () => {

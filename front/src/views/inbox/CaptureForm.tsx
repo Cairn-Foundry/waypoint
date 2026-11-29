@@ -60,26 +60,23 @@ export const CaptureForm = forwardRef<
   const type =
     types.find((item) => item.id === pickedTypeId) ?? types.find((item) => item.id === project?.default_type_id) ?? types[0];
 
-  const capture = useAction(
-    async (client, text: string, projectKey: string | null, typeId: string | null) => {
-      const ticket = await client.capture({ title: text, ...(projectKey ? { project: projectKey } : {}) });
-      // The capture lands with the default type of its project; another pick is applied right after.
-      if (typeId && ticket.type_id !== typeId) return client.updateTicket(ticket.key, { type: typeId });
-      return ticket;
-    },
-    {
-      onSuccess: (ticket) => {
-        setTitle('');
-        setPickedTypeId(null);
-        onSaved(ticket);
-      },
-    },
+  const capture = useAction((client, text: string, projectKey: string | null) =>
+    client.capture({ title: text, ...(projectKey ? { project: projectKey } : {}) }),
   );
+  const changeType = useAction((client, key: string, typeId: string) => client.updateTicket(key, { type: typeId }));
 
   const submit = async () => {
     const text = title.trim();
     if (!text || capture.isPending) return;
-    await capture.run(text, project ? project.key : null, type?.id ?? null);
+    const typeId = type?.id ?? null;
+    const ticket = await capture.run(text, project ? project.key : null);
+    if (!ticket) return;
+    // The capture is saved: the form empties now, so a failed type change below never makes Enter create it twice.
+    setTitle('');
+    setPickedTypeId(null);
+    // The capture lands with the default type of its project; another pick is applied right after.
+    const typed = typeId && ticket.type_id !== typeId ? await changeType.run(ticket.key, typeId) : ticket;
+    onSaved(typed ?? ticket);
   };
 
   return (
