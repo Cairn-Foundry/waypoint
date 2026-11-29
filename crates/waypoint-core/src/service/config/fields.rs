@@ -49,6 +49,16 @@ pub(super) fn holds_option(value: &Value, option_id: &str) -> bool {
     }
 }
 
+/// A deleted field stays as an archive under a key of its own, which frees its key for a new field.
+fn deleted_key(id: &str) -> String {
+    format!("deleted_{}", id.replace('-', "_"))
+}
+
+/// A deleted field is gone for good: unlike an archived one, nothing brings it back.
+pub(super) fn is_deleted(field: &CustomField) -> bool {
+    field.key == deleted_key(&field.id)
+}
+
 fn check_type_ids(types: &[TicketType], type_ids: Vec<String>) -> Result<Vec<String>> {
     type_ids
         .into_iter()
@@ -132,6 +142,9 @@ impl Workspace {
                 .find(|f| f.id == id)
                 .cloned()
                 .ok_or_else(|| Error::not_found(format!("custom field `{id}`")))?;
+            if is_deleted(&field) {
+                return Err(Error::Conflict("this field was deleted: create a new one".into()));
+            }
             if let Some(name) = patch.name {
                 field.name = clean_text("name", &name, 40, true)?;
             }
@@ -245,7 +258,7 @@ impl Workspace {
                 return Err(Error::Conflict("this field holds values: archive it instead".into()));
             }
             field.archived_at = Some(self.now());
-            field.key = format!("deleted_{}", field.id.replace('-', "_"));
+            field.key = deleted_key(&field.id);
             tx.upsert_custom_field(&field)?;
             self.log(
                 tx,

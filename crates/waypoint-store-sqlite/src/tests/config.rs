@@ -887,6 +887,45 @@ fn an_import_points_its_fields_at_the_local_types() {
 }
 
 #[test]
+fn a_deleted_field_never_comes_back() {
+    let (ws, me) = workspace();
+    let field = ws
+        .create_custom_field(
+            &me,
+            NewCustomField {
+                key: "notes".into(),
+                name: "Notes".into(),
+                field_type: FieldType::Text,
+                options: None,
+                type_ids: None,
+                required_for_ready: None,
+                show_on_card: None,
+            },
+        )
+        .expect("field");
+    ws.delete_custom_field(&me, &field.id).expect("delete");
+    for patch in [json!({ "archived": false }), json!({ "name": "Back" })] {
+        let patch = serde_json::from_value(patch).expect("patch");
+        assert_eq!(
+            code(ws.update_custom_field(&me, &field.id, patch).expect_err("deleted")),
+            ErrorCode::Conflict
+        );
+    }
+    // Nor through a file that lists it as active.
+    let mut file = ws.export_config().expect("export");
+    file.custom_fields[0].archived_at = None;
+    ws.import_config(&me, file).expect("import");
+    let config = ws.configuration().expect("config");
+    assert!(config.custom_fields.iter().all(|f| f.archived_at.is_some()));
+    // Its key is free again for a new field.
+    let again = serde_json::from_value::<NewCustomField>(json!({
+        "key": "notes", "name": "Notes again", "field_type": "text"
+    }))
+    .expect("input");
+    ws.create_custom_field(&me, again).expect("a new field");
+}
+
+#[test]
 fn an_import_runs_the_checks_of_a_creation() {
     let (ws, me) = workspace();
     let card_field = |n: usize| waypoint_api::CustomField {

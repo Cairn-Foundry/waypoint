@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use serde_json::json;
 use waypoint_api::{Category, ConfigFile, Configuration, CustomField, FieldType, Status, TicketType};
 
-use super::fields::{check_option_names, holds_option};
+use super::fields::{check_option_names, holds_option, is_deleted};
 use super::settings::checked_settings;
 use super::{CONFIG_SCHEMA_VERSION, LIMITS, check_color, read_settings, write_settings};
 use crate::rules::{is_valid_color, is_valid_field_key, position};
@@ -172,6 +172,9 @@ impl Workspace {
                 }
                 field.type_ids = local;
                 if let Some(same) = find_same(&existing, |f| f.id == field.id, |f| f.key == field.key) {
+                    if is_deleted(same) {
+                        continue;
+                    }
                     let values = tx.values_of_field(&same.id)?;
                     if same.field_type != field.field_type && !values.is_empty() {
                         return Err(Error::Conflict(format!(
