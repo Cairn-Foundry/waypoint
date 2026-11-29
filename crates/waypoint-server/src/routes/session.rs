@@ -51,13 +51,16 @@ fn session_cookie(secure: bool, value: &str, max_age: i64) -> HeaderValue {
     HeaderValue::from_str(&cookie).unwrap_or_else(|_| HeaderValue::from_static(""))
 }
 
-fn actor_json(state: &AppState, user: &User) -> Value {
-    let actor = state
-        .ws
-        .actors()
-        .ok()
-        .and_then(|actors| actors.into_iter().find(|a| a.id == user.actor_id));
-    json!({ "actor": actor, "handle": user.handle, "is_admin": user.is_admin })
+/// The member as the front shows them. The actors are read off the async workers, as every SQLite
+/// read is, and a failed read is an error: a `null` actor would show a signed-in person as nobody.
+async fn actor_json(state: &AppState, user: &User) -> ApiResult<Value> {
+    let ws = state.ws.clone();
+    let actor_id = user.actor_id.clone();
+    let actor = blocking(move || ws.actors())
+        .await??
+        .into_iter()
+        .find(|a| a.id == actor_id);
+    Ok(json!({ "actor": actor, "handle": user.handle, "is_admin": user.is_admin }))
 }
 
 pub(crate) async fn health() -> Json<Value> {
@@ -114,7 +117,7 @@ pub(crate) async fn login(
     let auth = state.auth.clone();
     let actor_id = user.actor_id.clone();
     let token = blocking(move || auth.create_session(&actor_id)).await??;
-    let mut body = actor_json(&state, &user);
+    let mut body = actor_json(&state, &user).await?;
     // A client that keeps the session itself (the CLI, the desktop shell) asks for it as a token; a
     // browser gets only the HttpOnly cookie, so no script of the page ever reads the secret.
     if headers.get(SESSION_TOKEN_HEADER).is_some_and(|v| v == "token") {
@@ -141,6 +144,6 @@ pub(crate) async fn logout(
         .into_response())
 }
 
-pub(crate) async fn me(State(state): State<Arc<AppState>>, authed: Authed) -> Json<Value> {
-    Json(actor_json(&state, &authed.user))
+pub(crate) async fn me(State(state): State<Arc<AppState>>, authed: Authed) -> ApiResult<Json<Value>> {
+    Ok(Json(actor_json(&state, &authed.user).await?))
 }

@@ -334,6 +334,25 @@ async fn a_client_that_asks_for_the_session_gets_it_as_a_token_without_a_cookie(
 }
 
 #[tokio::test]
+async fn me_answers_an_error_when_the_actors_cannot_be_read() {
+    let s = setup();
+    let token = bearer_of(&s.app, "sam").await;
+    let me = || {
+        Request::get("/api/auth/me")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .expect("request")
+    };
+    assert_eq!(send(&s.app, me()).await.body["actor"]["handle"], "sam");
+    let conn = rusqlite::Connection::open(s._dir.path().join("waypoint.db")).expect("open");
+    conn.execute_batch("ALTER TABLE actor RENAME TO actor_gone")
+        .expect("break");
+    let broken = send(&s.app, me()).await;
+    assert_eq!(broken.status, StatusCode::INTERNAL_SERVER_ERROR, "{:?}", broken.body);
+    assert_eq!(broken.body["code"], "internal");
+}
+
+#[tokio::test]
 async fn a_cookie_needs_the_csrf_header_and_our_origin() {
     let s = setup();
     let cookie = login(&s.app, "sam").await.headers[header::SET_COOKIE]
