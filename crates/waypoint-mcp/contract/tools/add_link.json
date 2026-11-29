@@ -400,6 +400,10 @@
           "null"
         ]
       },
+      "is_in_trash": {
+        "type": "boolean",
+        "description": "True when a person deleted the ticket: it waits in the trash and is no live work."
+      },
       "aliases": {
         "type": "array",
         "items": {
@@ -432,6 +436,7 @@
       "created_by",
       "created_at",
       "updated_at",
+      "is_in_trash",
       "aliases"
     ]
   }

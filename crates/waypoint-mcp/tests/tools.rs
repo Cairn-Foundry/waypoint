@@ -497,3 +497,27 @@ fn an_administrator_token_creates_no_label_through_the_mcp() {
     let labels = session.ws.configuration().expect("config").labels;
     assert!(labels.iter().all(|label| label.name != "fresh"));
 }
+
+/// A ticket in the trash is still read by key, but never passes for live work.
+#[test]
+fn a_ticket_in_the_trash_says_so() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Order queue" }] }),
+    );
+    assert_eq!(
+        session.ok("get_ticket", json!({ "key": "DEMO-1" }))["is_in_trash"],
+        false
+    );
+    let me = session.ws.human_ctx().expect("human");
+    session.ws.delete_ticket(&me, "DEMO-1").expect("delete");
+    let answer = session.rpc(
+        "tools/call",
+        json!({ "name": "get_ticket", "arguments": { "key": "DEMO-1" } }),
+    );
+    assert_eq!(answer["result"]["structuredContent"]["is_in_trash"], true, "{answer}");
+    let text = answer["result"]["content"][0]["text"].as_str().expect("text");
+    assert!(text.starts_with("DEMO-1 read (in the trash):"), "{text}");
+}

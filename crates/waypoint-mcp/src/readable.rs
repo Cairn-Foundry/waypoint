@@ -92,6 +92,8 @@ pub struct TicketView {
     pub updated_at: String,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
+    /// True when a person deleted the ticket: it waits in the trash and is no live work.
+    pub is_in_trash: bool,
     /// Former keys that still lead to this ticket.
     pub aliases: Vec<String>,
 }
@@ -291,6 +293,7 @@ impl Names {
             updated_at: t.updated_at,
             started_at: t.started_at,
             completed_at: t.completed_at,
+            is_in_trash: t.deleted_at.is_some(),
             aliases: t.aliases,
         }
     }
