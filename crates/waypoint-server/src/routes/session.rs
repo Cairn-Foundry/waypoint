@@ -17,7 +17,7 @@ use waypoint_api::{ErrorBody, ErrorCode};
 use crate::auth::{Credential, User};
 use crate::error::{ApiError, ApiResult, blocking};
 use crate::extract::{Authed, ClientIp};
-use crate::{AppState, SESSION_COOKIE};
+use crate::{AppState, SESSION_COOKIE, SESSION_TOKEN_HEADER};
 
 #[derive(Deserialize)]
 pub(crate) struct Login {
@@ -93,7 +93,12 @@ pub(crate) async fn login(
     let actor_id = user.actor_id.clone();
     let token = blocking(move || auth.create_session(&actor_id)).await??;
     let mut body = actor_json(&state, &user);
-    body["token"] = json!(token);
+    // A client that keeps the session itself (the CLI, the desktop shell) asks for it as a token; a
+    // browser gets only the HttpOnly cookie, so no script of the page ever reads the secret.
+    if headers.get(SESSION_TOKEN_HEADER).is_some_and(|v| v == "token") {
+        body["token"] = json!(token);
+        return Ok(Json(body).into_response());
+    }
     let cookie = session_cookie(is_https(&state, &headers), &token, 30 * 24 * 3600);
     Ok(([(header::SET_COOKIE, cookie)], Json(body)).into_response())
 }

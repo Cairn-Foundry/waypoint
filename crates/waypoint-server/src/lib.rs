@@ -30,6 +30,8 @@ use routes::{doors, events, session, tokens, web};
 
 pub const SESSION_COOKIE: &str = "waypoint_session";
 pub const CSRF_HEADER: &str = "x-waypoint-request";
+/// Sent as `token` by a client that signs in to keep the session itself, as a bearer token.
+pub const SESSION_TOKEN_HEADER: &str = "x-waypoint-session";
 const BODY_LIMIT: usize = 2 * 1024 * 1024;
 /// A request, its body included, is answered within this time: a client that sends its body a byte
 /// at a time, which the TLS proxy streams through, does not hold a connection for ever. The event

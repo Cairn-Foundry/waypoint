@@ -132,6 +132,8 @@ pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<Profil
     let response = agent()
         .post(format!("{url}/api/auth/login"))
         .header("Content-Type", "application/json")
+        // The shell keeps the session as a bearer token: the server gives it only to a client that asks.
+        .header("X-Waypoint-Session", "token")
         .send(body.to_string())
         .map_err(unreachable)?;
     let session = answer(response)?;

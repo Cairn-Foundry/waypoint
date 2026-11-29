@@ -32,6 +32,8 @@ pub fn sign_in(agent: &ureq::Agent, url: &str, handle: &str, password: &str) -> 
     let mut response = agent
         .post(format!("{url}/api/auth/login"))
         .content_type("application/json")
+        // A profile keeps the session as a bearer token: the server gives it only to a client that asks.
+        .header("X-Waypoint-Session", "token")
         .send(body.to_string())
         .map_err(|error| format!("the server cannot be reached: {error}"))?;
     let status = response.status().as_u16();

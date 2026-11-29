@@ -20,7 +20,6 @@ export interface HttpOptions {
 }
 
 export interface Session {
-  token: string;
   actor: Actor | null;
   handle: string;
   is_admin: boolean;
@@ -140,7 +139,7 @@ export function httpTransport(options: HttpOptions): Transport {
   };
 }
 
-/** Signs in; the answer carries a token for clients that cannot keep the cookie. */
+/** Signs in; the session rides the HttpOnly cookie, never the answer a script reads. */
 export function login(options: HttpOptions, handle: string, password: string): Promise<Session> {
   return request(options, '/api/auth/login', {
     method: 'POST',
@@ -153,7 +152,7 @@ export function logout(options: HttpOptions): Promise<void> {
   return request(options, '/api/auth/logout', { method: 'POST', headers: headers(options.token) });
 }
 
-export function me(options: HttpOptions): Promise<Omit<Session, 'token'>> {
+export function me(options: HttpOptions): Promise<Session> {
   return request(options, '/api/auth/me', { method: 'GET', headers: headers(options.token) });
 }
 

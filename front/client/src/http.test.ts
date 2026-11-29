@@ -121,9 +121,9 @@ describe('httpTransport', () => {
 
 describe('login and eventsUrl', () => {
   it('signs in without a bearer and returns the session', async () => {
-    const fetch = vi.fn(async () => answer(200, { token: 'wps_demo', handle: 'sam', is_admin: false, actor: null }));
+    const fetch = vi.fn(async () => answer(200, { handle: 'sam', is_admin: false, actor: null }));
     const session = await login({ baseUrl: 'https://waypoint.example.com', fetch }, 'sam', 'a long password');
-    expect(session.token).toBe('wps_demo');
+    expect(session.handle).toBe('sam');
     const init = (fetch.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect(init.headers).not.toHaveProperty('Authorization');
   });

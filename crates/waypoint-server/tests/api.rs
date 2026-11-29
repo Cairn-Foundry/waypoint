@@ -84,8 +84,13 @@ async fn login(app: &Router, handle: &str) -> Answer {
     send(app, request).await
 }
 
+/// Signs in as the CLI and the desktop shell do: they keep the session as a bearer token.
 async fn bearer_of(app: &Router, handle: &str) -> String {
-    let answer = login(app, handle).await;
+    let request = post("/api/auth/login")
+        .header("x-waypoint-session", "token")
+        .body(json_body(json!({ "handle": handle, "password": PASSWORD })))
+        .expect("request");
+    let answer = send(app, request).await;
     assert_eq!(answer.status, StatusCode::OK, "{:?}", answer.body);
     answer.body["token"].as_str().expect("token").to_owned()
 }
@@ -158,6 +163,10 @@ async fn logs_in_refuses_a_wrong_password_and_backs_off() {
     let ok = login(&s.app, "sam").await;
     assert_eq!(ok.status, StatusCode::OK);
     assert_eq!(ok.body["actor"]["handle"], "sam");
+    assert!(
+        ok.body.get("token").is_none(),
+        "a browser keeps the HttpOnly cookie, never the secret in a body a script reads"
+    );
     let cookie = ok
         .headers
         .get(header::SET_COOKIE)
@@ -288,6 +297,24 @@ async fn the_cookie_is_secure_behind_a_tls_proxy_without_a_public_url() {
         !cookie.contains("Secure"),
         "plain http keeps the cookie without Secure: {cookie}"
     );
+}
+
+#[tokio::test]
+async fn a_client_that_asks_for_the_session_gets_it_as_a_token_without_a_cookie() {
+    let s = setup();
+    let request = post("/api/auth/login")
+        .header("x-waypoint-session", "token")
+        .body(json_body(json!({ "handle": "sam", "password": PASSWORD })))
+        .expect("request");
+    let answer = send(&s.app, request).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert!(answer.headers.get(header::SET_COOKIE).is_none());
+    let token = answer.body["token"].as_str().expect("token");
+    let me = Request::get("/api/auth/me")
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .expect("request");
+    assert_eq!(send(&s.app, me).await.status, StatusCode::OK);
 }
 
 #[tokio::test]

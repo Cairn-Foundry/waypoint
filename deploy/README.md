@@ -147,7 +147,7 @@ by an earlier version migrates on open; one written by a newer version is refuse
 | Route | |
 | --- | --- |
 | `GET /api/health` | No authentication |
-| `POST /api/auth/login` | `{ handle, password }`: sets the session cookie and returns `{ token, actor, handle, is_admin }` |
+| `POST /api/auth/login` | `{ handle, password }`: sets the session cookie and returns `{ actor, handle, is_admin }`; with `X-Waypoint-Session: token`, sets no cookie and adds the session as `token`, for a client that sends it as a bearer |
 | `POST /api/auth/logout`, `GET /api/auth/me` | |
 | `GET /api/tokens`, `POST /api/tokens` `{ name }`, `DELETE /api/tokens/<id>` | Personal access tokens of the caller |
 | `POST /api/rpc/<method>` | A JSON body: the same operations as the desktop application; errors carry the stable codes of the core |
