@@ -5,7 +5,7 @@
 // labels and the default type. Every change is saved as soon as it is made.
 
 import { Link, useNavigate } from '@tanstack/react-router';
-import type { NewRepository, ProjectDetail, ProjectPatch, Repository, RepositoryPatch } from '@waypoint/client';
+import type { Label as ProjectLabel, NewRepository, ProjectDetail, ProjectPatch, Repository, RepositoryPatch } from '@waypoint/client';
 import { cn } from 'cn';
 import { FolderGit2, Info, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
@@ -41,6 +41,7 @@ function RepositoryRow({ repository }: { repository: Repository }) {
   const { t } = useTranslation();
   const update = useAction((client, patch: RepositoryPatch) => client.updateRepository(repository.id, patch));
   const remove = useAction((client) => client.removeRepository(repository.id));
+  const [isConfirmingRemove, setConfirmingRemove] = useState(false);
   const field = (name: keyof RepositoryPatch, label: string, value: string, isMono = true) => (
     <Input
       aria-label={label}
@@ -58,13 +59,21 @@ function RepositoryRow({ repository }: { repository: Repository }) {
       <FolderGit2 size={16} aria-hidden="true" className="text-subtle" />
       {field('name', t('project.settings.repositoryName'), repository.name, false)}
       {field('remote_url', t('project.settings.remoteUrl'), repository.remote_url)}
-      <Button size="icon-sm" variant="ghost" aria-label={t('project.settings.removeRepository', { name: repository.name })} onClick={() => void remove.run()}>
+      <Button size="icon-sm" variant="ghost" aria-label={t('project.settings.removeRepository', { name: repository.name })} onClick={() => setConfirmingRemove(true)}>
         <Trash2 aria-hidden="true" />
       </Button>
       <span />
       {field('local_path', t('project.settings.localPath'), repository.local_path ?? '')}
       {field('default_branch', t('project.settings.branch'), repository.default_branch)}
       <span />
+      <ConfirmDialog
+        open={isConfirmingRemove}
+        onOpenChange={setConfirmingRemove}
+        title={t('project.settings.removeRepositoryTitle', { name: repository.name })}
+        description={t('project.settings.removeRepositoryBody')}
+        confirmLabel={t('project.settings.removeRepositoryAction')}
+        onConfirm={() => void remove.run()}
+      />
     </li>
   );
 }
@@ -124,6 +133,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
     onSuccess: () => setLabelName(''),
   });
   const removeLabel = useAction((client, id: string) => client.deleteLabel(id));
+  const [deletingLabel, setDeletingLabel] = useState<ProjectLabel | null>(null);
   const own = detail.labels.filter((label) => label.project_id === project.id);
   const globals = detail.labels.filter((label) => label.project_id === null);
   const types = config?.types.filter((type) => !type.archived_at) ?? [];
@@ -220,7 +230,7 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
                 type="button"
                 aria-label={t('project.settings.removeLabel', { name: label.name })}
                 className="grid size-5 place-items-center rounded-full hover:bg-muted"
-                onClick={() => void removeLabel.run(label.id)}
+                onClick={() => setDeletingLabel(label)}
               >
                 <X size={11} aria-hidden="true" />
               </button>
@@ -252,6 +262,17 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
             + {t('common.actions.add')}
           </Button>
         </form>
+        <ConfirmDialog
+          open={deletingLabel !== null}
+          onOpenChange={(open) => !open && setDeletingLabel(null)}
+          title={t('project.settings.removeLabelTitle', { name: deletingLabel?.name ?? '' })}
+          description={t('project.settings.removeLabelBody')}
+          confirmLabel={t('common.actions.delete')}
+          onConfirm={() => {
+            if (deletingLabel) void removeLabel.run(deletingLabel.id);
+            setDeletingLabel(null);
+          }}
+        />
         {globals.length > 0 && (
           <p className="m-0 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             {t('project.settings.globalLabels')}

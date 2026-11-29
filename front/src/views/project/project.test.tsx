@@ -201,6 +201,26 @@ describe('SettingsTab', () => {
     await waitFor(() => expect(calls).toContainEqual(['archiveProject', ['DEMO', true]]));
   });
 
+  it('asks before removing a repository', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(<SettingsTab detail={detail} />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove the repository demo-app' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Remove demo-app?' });
+    expect(calls.some(([method]) => method === 'removeRepository')).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove the repository' }));
+    await waitFor(() => expect(calls).toContainEqual(['removeRepository', ['r-app']]));
+  });
+
+  it('asks before deleting a project label', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(<SettingsTab detail={detail} />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete the label interface' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete the label interface?' });
+    expect(calls.some(([method]) => method === 'deleteLabel')).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(calls).toContainEqual(['deleteLabel', ['l-ui']]));
+  });
+
   it('restores an archived project at once', async () => {
     const { client, calls } = createFakeClient();
     renderWithApp(<SettingsTab detail={{ ...detail, project: { ...project, archived_at: '2026-11-20T09:00:00.000Z' } }} />, client);
