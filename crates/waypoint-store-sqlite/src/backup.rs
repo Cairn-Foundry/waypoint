@@ -135,6 +135,12 @@ pub fn candidate(backup: &Path, database: &Path) -> Result<Candidate> {
         std::fs::create_dir_all(dir).map_err(|e| Error::Storage(format!("cannot create {}: {e}", dir.display())))?;
     }
     std::fs::copy(backup, &candidate.path).map_err(|e| Error::Storage(format!("cannot read the backup: {e}")))?;
+    // A copy a restore kept aside as it was carries its WAL: the checks below read those commits in.
+    let wal = crate::side_file(backup, "-wal");
+    if wal.is_file() {
+        std::fs::copy(&wal, crate::side_file(&candidate.path, "-wal"))
+            .map_err(|e| Error::Storage(format!("cannot read the WAL of the backup: {e}")))?;
+    }
     // An empty file, or one Waypoint never migrated, would open as a fresh workspace and pass every check
     // below: restoring it would replace the workspace with an empty one.
     if written_version(&candidate.path)? == 0 {

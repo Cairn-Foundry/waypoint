@@ -446,3 +446,37 @@ fn concurrent_backups_of_the_same_day_all_succeed() {
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
 }
+
+/// A copy a restore kept aside as it was holds commits only its WAL carries: restored, it keeps them.
+#[test]
+fn a_raw_copy_is_restored_with_the_commits_of_its_wal() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    let store = Arc::new(SqliteStore::open(&path).expect("store"));
+    let ws = Workspace::new(store.clone());
+    ws.initialize("en", "Sam Example").expect("init");
+    let me = ws.human_ctx().expect("human");
+    ws.create_project(
+        &me,
+        waypoint_api::NewProject {
+            key: "DEMO".into(),
+            name: "Demo".into(),
+            description: None,
+            color: None,
+            icon: None,
+            repositories: None,
+        },
+    )
+    .expect("project");
+    let wal = crate::side_file(&path, "-wal");
+    assert!(std::fs::metadata(&wal).expect("wal").len() > 0, "the commits sit in the WAL");
+    let raw = dir.path().join("waypoint-2026-11-01T09-00-00-before-restore.db");
+    std::fs::copy(&path, &raw).expect("raw");
+    std::fs::copy(&wal, crate::side_file(&raw, "-wal")).expect("raw wal");
+    drop(ws);
+    drop(store);
+    let target = dir.path().join("restored.db");
+    crate::backup::restore(&raw, &target).expect("restore");
+    let back = Workspace::new(Arc::new(SqliteStore::open(&target).expect("open")));
+    assert_eq!(back.list_projects(true).expect("projects").len(), 1);
+}
