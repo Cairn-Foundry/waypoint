@@ -130,6 +130,25 @@ fn the_database_of_another_program_is_refused_and_left_alone() {
     assert!(!crate::side_file(&other, "-wal").exists());
 }
 
+/// A copy that fails leaves nothing behind: no half-written file stands as a backup or as today's one.
+#[test]
+fn a_failed_snapshot_leaves_no_file_behind() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    let store = SqliteStore::open(&path).expect("store");
+    Workspace::new(Arc::new(SqliteStore::open(&path).expect("store")))
+        .initialize("en", "Sam Example")
+        .expect("init");
+    let backups = crate::backup::backup_dir(&path);
+    // A folder in the way of the file: the copy is written, the rename onto it fails.
+    let target = backups.join("waypoint-2026-11-28.db");
+    std::fs::create_dir_all(target.join("in-the-way")).expect("dir");
+    assert!(store.snapshot_to(&target).is_err());
+    assert!(!crate::side_file(&target, ".partial").exists());
+    let entries: Vec<_> = std::fs::read_dir(&backups).expect("read").collect();
+    assert_eq!(entries.len(), 1, "only the folder in the way");
+}
+
 /// An empty file, or a database Waypoint never wrote to, would migrate into a fresh workspace and pass
 /// every later check: restoring it must not replace the workspace with an empty one.
 #[test]

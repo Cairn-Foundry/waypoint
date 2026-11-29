@@ -157,13 +157,24 @@ impl SqliteStore {
             .writer
             .lock()
             .map_err(|_| Error::Storage("poisoned connection".into()))?;
-        // VACUUM INTO accepts an empty file: created private, the copy is never readable by others.
-        create_private(target)?;
-        connection
-            .execute("VACUUM INTO ?1", [target.to_string_lossy()])
-            .map_err(storage)?;
-        restrict_permissions(target);
-        Ok(())
+        // Written under a temporary name and renamed once complete: a copy that fails half way (disk full,
+        // I/O error) never stands as a backup, nor counts as today's. VACUUM INTO accepts an empty file:
+        // created private, the copy is never readable by others.
+        let partial = side_file(target, ".partial");
+        let _ = std::fs::remove_file(&partial);
+        create_private(&partial)?;
+        let copied = connection
+            .execute("VACUUM INTO ?1", [partial.to_string_lossy()])
+            .map_err(storage)
+            .and_then(|_| {
+                restrict_permissions(&partial);
+                std::fs::rename(&partial, target)
+                    .map_err(|e| Error::Storage(format!("cannot write {}: {e}", target.display())))
+            });
+        if copied.is_err() {
+            let _ = std::fs::remove_file(&partial);
+        }
+        copied
     }
 
     /// Runs `PRAGMA integrity_check` and returns the problems found (empty when healthy).
