@@ -85,7 +85,21 @@ impl Workspace {
                     }
                     kind.archived_at = Some(self.now());
                 }
-                Some(false) => kind.archived_at = None,
+                // A restore is a creation again: the same limit and the same unique active name.
+                Some(false) if kind.archived_at.is_some() => {
+                    if types.iter().filter(|t| t.archived_at.is_none()).count() as u32 >= LIMITS.ticket_types {
+                        return Err(Error::invalid(
+                            "archived",
+                            format!("{} ticket types at most", LIMITS.ticket_types),
+                        ));
+                    }
+                    if types.iter().any(|t| {
+                        t.id != kind.id && t.archived_at.is_none() && t.name.to_lowercase() == kind.name.to_lowercase()
+                    }) {
+                        return Err(Error::invalid("name", "a type already has this name"));
+                    }
+                    kind.archived_at = None;
+                }
                 _ => {}
             }
             tx.upsert_ticket_type(&kind)?;

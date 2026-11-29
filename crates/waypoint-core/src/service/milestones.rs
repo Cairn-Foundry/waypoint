@@ -175,6 +175,20 @@ impl Workspace {
         require_human(ctx, "archive a milestone")?;
         self.write(|tx| {
             let mut milestone = find_milestone(tx, id)?;
+            // A restored milestone takes its name back only if no active one took it meanwhile.
+            if !archived
+                && milestone.archived_at.is_some()
+                && tx.milestones(Some(&milestone.project_id))?.iter().any(|m| {
+                    m.id != milestone.id
+                        && m.archived_at.is_none()
+                        && m.name.to_lowercase() == milestone.name.to_lowercase()
+                })
+            {
+                return Err(Error::invalid(
+                    "name",
+                    "the project already has a milestone with this name",
+                ));
+            }
             milestone.archived_at = if archived {
                 milestone.archived_at.or_else(|| Some(self.now()))
             } else {

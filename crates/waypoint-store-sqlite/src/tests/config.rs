@@ -377,7 +377,8 @@ fn draft_status(ws: &Workspace, me: &waypoint_core::ActorCtx, name: &str) -> way
     .expect("status")
 }
 
-fn archived(value: bool) -> waypoint_api::StatusPatch {
+/// The patch of any configuration entry that only archives or restores it.
+fn archived<T: serde::de::DeserializeOwned>(value: bool) -> T {
     serde_json::from_value(json!({ "archived": value })).expect("patch")
 }
 
@@ -401,4 +402,58 @@ fn a_new_status_lands_after_the_archived_ones_of_its_category() {
         .find(|s| s.category == Category::Ready)
         .expect("ready");
     assert!(restored.position < later.position && later.position < ready.position);
+}
+
+fn kind(name: &str) -> waypoint_api::NewTicketType {
+    waypoint_api::NewTicketType {
+        name: name.into(),
+        icon: None,
+        color: None,
+        template: None,
+    }
+}
+
+#[test]
+fn a_restore_runs_the_checks_of_a_creation() {
+    let (ws, me) = workspace();
+    // A type: its name taken meanwhile, then the limit of ten.
+    let spike = ws.create_ticket_type(&me, kind("Spike")).expect("type");
+    ws.update_ticket_type(&me, &spike.id, archived(true)).expect("archive");
+    let other = ws.create_ticket_type(&me, kind("spike")).expect("same name");
+    assert_eq!(
+        code(
+            ws.update_ticket_type(&me, &spike.id, archived(false))
+                .expect_err("name")
+        ),
+        ErrorCode::ValidationFailed
+    );
+    ws.update_ticket_type(&me, &other.id, archived(true)).expect("archive");
+    for n in 0..6 {
+        ws.create_ticket_type(&me, kind(&format!("Kind {n}"))).expect("type");
+    }
+    ws.create_ticket_type(&me, kind("Tenth")).expect("tenth");
+    assert_eq!(
+        code(
+            ws.update_ticket_type(&me, &spike.id, archived(false))
+                .expect_err("limit")
+        ),
+        ErrorCode::ValidationFailed
+    );
+    assert_eq!(
+        ws.configuration()
+            .expect("config")
+            .types
+            .iter()
+            .filter(|t| t.archived_at.is_none())
+            .count(),
+        10
+    );
+    // A status: its name taken meanwhile.
+    let parked = draft_status(&ws, &me, "Parked");
+    ws.update_status(&me, &parked.id, archived(true)).expect("archive");
+    draft_status(&ws, &me, "PARKED");
+    assert_eq!(
+        code(ws.update_status(&me, &parked.id, archived(false)).expect_err("name")),
+        ErrorCode::ValidationFailed
+    );
 }

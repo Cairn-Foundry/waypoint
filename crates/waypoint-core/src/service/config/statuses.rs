@@ -127,7 +127,14 @@ impl Workspace {
                             tx.upsert_status(&next)?;
                         }
                     }
-                } else if !archived {
+                } else if !archived && status.archived_at.is_some() {
+                    if statuses.iter().any(|s| {
+                        s.id != status.id
+                            && s.archived_at.is_none()
+                            && s.name.to_lowercase() == status.name.to_lowercase()
+                    }) {
+                        return Err(Error::invalid("name", "a status already has this name"));
+                    }
                     let active = statuses
                         .iter()
                         .filter(|s| s.category == status.category && s.archived_at.is_none() && s.id != status.id)

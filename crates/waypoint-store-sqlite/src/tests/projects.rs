@@ -68,3 +68,23 @@ fn dates_are_stored_only_in_their_canonical_form() {
     let dated = ws.update_ticket(&me, "DEMO-1", with_due(" 2026-01-05")).expect("due");
     assert_eq!(dated.custom_fields.get("due"), Some(&json!("2026-01-05")));
 }
+
+#[test]
+fn a_restored_milestone_never_shares_an_active_name() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let first = ws
+        .create_milestone(&me, milestone("Beta", None, None))
+        .expect("milestone");
+    ws.archive_milestone(&me, &first.id, true).expect("archive");
+    let second = ws
+        .create_milestone(&me, milestone("beta", None, None))
+        .expect("same name");
+    assert_eq!(
+        code(ws.archive_milestone(&me, &first.id, false).expect_err("name")),
+        ErrorCode::ValidationFailed
+    );
+    ws.archive_milestone(&me, &second.id, true).expect("archive");
+    let back = ws.archive_milestone(&me, &first.id, false).expect("restore");
+    assert!(back.archived_at.is_none());
+}
