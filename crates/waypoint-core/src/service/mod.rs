@@ -87,6 +87,14 @@ pub(crate) fn find_project(tx: &dyn Tx, key_or_id: &str) -> Result<ProjectRow> {
         .ok_or_else(|| Error::not_found(format!("project `{wanted}`")))
 }
 
+/// An archived project takes no new ticket: not created, captured nor moved into it.
+pub(crate) fn require_open(project: &ProjectRow) -> Result<()> {
+    if project.archived_at.is_some() {
+        return Err(Error::Conflict(format!("the project {} is archived", project.key)));
+    }
+    Ok(())
+}
+
 /// Finds a ticket by key (`SNOW-12`, an old alias, `INBOX-4`) or by id.
 pub(crate) fn find_ticket_any(tx: &dyn Tx, key: &str) -> Result<TicketRow> {
     let wanted = key.trim();

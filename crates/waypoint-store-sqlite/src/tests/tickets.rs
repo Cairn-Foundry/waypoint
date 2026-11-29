@@ -57,6 +57,39 @@ fn a_failed_batch_creates_nothing() {
 }
 
 #[test]
+fn an_archived_project_takes_no_capture_and_no_move() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    project(&ws, &me, "SAMPLE", false);
+    ws.create_tickets(&me, "SAMPLE", vec![ticket("Elsewhere")])
+        .expect("ticket");
+    ws.archive_project(&me, "DEMO", true).expect("archive");
+    let into_demo = CaptureInput {
+        title: "Late idea".into(),
+        project: Some("DEMO".into()),
+        note: None,
+    };
+    assert_eq!(
+        code(ws.capture(&me, into_demo).expect_err("archived")),
+        ErrorCode::Conflict
+    );
+    let tagged = CaptureInput {
+        title: "Late idea #demo".into(),
+        project: None,
+        note: None,
+    };
+    assert_eq!(ws.capture(&me, tagged).expect("inbox").key, "INBOX-1");
+    let to = TicketPatch {
+        project: Some("DEMO".into()),
+        ..empty_patch()
+    };
+    assert_eq!(
+        code(ws.update_ticket(&me, "SAMPLE-1", to).expect_err("archived")),
+        ErrorCode::Conflict
+    );
+}
+
+#[test]
 fn a_capture_tag_is_a_project_only_when_the_project_exists() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);

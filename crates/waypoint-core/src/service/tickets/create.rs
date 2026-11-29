@@ -9,7 +9,7 @@ use waypoint_api::{CaptureInput, Category, ChecklistItem, ChecklistKind, NewTick
 use super::{apply_fields, next_number, resolve_label};
 use crate::rules::{TEXT_MAX, TITLE_MAX, creates_cycle, position, split_capture_title};
 use crate::service::milestones::resolve_milestone;
-use crate::service::{Entity, clean_text, find_project, find_ticket};
+use crate::service::{Entity, clean_text, find_project, find_ticket, require_open};
 use crate::store::TicketRow;
 use crate::{ActorCtx, Error, Loaded, Result, Workspace, new_id};
 
@@ -21,9 +21,13 @@ impl Workspace {
             let loaded = Loaded::load(tx)?;
             // A project chosen outright leaves the title whole; otherwise a `#KEY` of a real project files it.
             let (title, mut project) = match input.project.as_deref() {
-                Some(key) => (input.title.clone(), Some(find_project(tx, key)?)),
+                Some(key) => {
+                    let project = find_project(tx, key)?;
+                    require_open(&project)?;
+                    (input.title.clone(), Some(project))
+                }
                 None => {
-                    let projects = tx.projects()?;
+                    let projects: Vec<_> = tx.projects()?.into_iter().filter(|p| p.archived_at.is_none()).collect();
                     let (title, tagged) =
                         split_capture_title(&input.title, |key| projects.iter().any(|p| p.key == key));
                     (
@@ -93,9 +97,7 @@ impl Workspace {
         let ids = self.write(|tx| {
             let loaded = Loaded::load(tx)?;
             let mut project = find_project(tx, project)?;
-            if project.archived_at.is_some() {
-                return Err(Error::Conflict(format!("the project {} is archived", project.key)));
-            }
+            require_open(&project)?;
             let mut created: Vec<TicketRow> = Vec::new();
             let mut pending_status: Vec<Option<Status>> = Vec::new();
             for (index, input) in inputs.iter().enumerate() {

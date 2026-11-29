@@ -9,7 +9,7 @@ use waypoint_api::{Ticket, TicketPatch};
 use super::{apply_fields, key_of, next_number, resolve_label};
 use crate::rules::{TEXT_MAX, TITLE_MAX, position, ticket_key};
 use crate::service::milestones::resolve_milestone;
-use crate::service::{Entity, clean_text, find_project, find_ticket};
+use crate::service::{Entity, clean_text, find_project, find_ticket, require_open};
 use crate::{ActorCtx, Error, Loaded, Result, Workspace};
 
 impl Workspace {
@@ -58,6 +58,7 @@ impl Workspace {
             if let Some(target) = &patch.project {
                 let mut target = find_project(tx, target)?;
                 if ticket.project_id.as_deref() != Some(target.id.as_str()) {
+                    require_open(&target)?;
                     let old_key = key_of(tx, &ticket)?;
                     tx.insert_alias(&old_key, &ticket.id)?;
                     let old_project = ticket.project_id.clone();
