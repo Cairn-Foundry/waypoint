@@ -51,8 +51,39 @@ pub fn sign_in(agent: &ureq::Agent, url: &str, handle: &str, password: &str) -> 
         .ok_or_else(|| "the server answered without a session".to_owned())
 }
 
-fn rpc_error(id: Value, message: String) -> Value {
+fn rpc_error(id: Value, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": message } })
+}
+
+/// The requests of a JSON-RPC line, by id: what must get an answer when the server gives none.
+enum Requests {
+    One(Option<Value>),
+    Batch(Vec<Value>),
+}
+
+impl Requests {
+    /// A notification has no id and gets no answer; a line that is not JSON has none either, and the
+    /// server answers its parse error itself.
+    fn of(line: &[u8]) -> Requests {
+        let id = |message: &Value| message.get("id").cloned();
+        match serde_json::from_slice::<Value>(line) {
+            Ok(Value::Array(messages)) => Requests::Batch(messages.iter().filter_map(id).collect()),
+            Ok(message) => Requests::One(id(&message)),
+            Err(_) => Requests::One(None),
+        }
+    }
+
+    /// The error answer of every request of the line, in the shape of the line: one object, or an
+    /// array for a batch. `None` when nothing in it awaits an answer.
+    fn failed(&self, message: &str) -> Option<Value> {
+        match self {
+            Requests::One(id) => id.clone().map(|id| rpc_error(id, message)),
+            Requests::Batch(ids) if ids.is_empty() => None,
+            Requests::Batch(ids) => Some(Value::Array(
+                ids.iter().map(|id| rpc_error(id.clone(), message)).collect(),
+            )),
+        }
+    }
 }
 
 /// Forwards each JSON-RPC line to the server and prints its answer on one line; notifications
@@ -69,9 +100,7 @@ pub fn bridge(
         if line.trim().is_empty() {
             continue;
         }
-        let id = serde_json::from_str::<Value>(&line)
-            .ok()
-            .and_then(|m| m.get("id").cloned());
+        let requests = Requests::of(line.as_bytes());
         let answer = match agent
             .post(&endpoint)
             .header("Authorization", &format!("Bearer {}", profile.token))
@@ -81,29 +110,26 @@ pub fn bridge(
         {
             Ok(mut response) => {
                 let status = response.status().as_u16();
+                // An unreadable body, such as one past the size limit, is no JSON either.
                 let body = response.body_mut().read_to_string().unwrap_or_default();
                 match status {
                     202 | 204 => None,
-                    200 => Some(
-                        serde_json::from_str::<Value>(&body)
-                            .unwrap_or_else(|_| rpc_error(json!(null), "invalid answer".into())),
-                    ),
-                    401 => id.map(|id| {
-                        let message = match profile.kind() {
-                            ProfileKind::Session => {
-                                "the session of this profile has ended: sign in again with `waypoint profile add`"
-                            }
-                            ProfileKind::AgentToken => "the token of this profile is not valid: create a new one",
-                        };
-                        rpc_error(id, message.into())
+                    // A sign-in page of a proxy answers 200 too: its requests still get their own ids.
+                    200 => match serde_json::from_str::<Value>(&body) {
+                        Ok(answer) => Some(answer),
+                        Err(_) => requests.failed("the server sent an answer that is not JSON-RPC"),
+                    },
+                    401 => requests.failed(match profile.kind() {
+                        ProfileKind::Session => {
+                            "the session of this profile has ended: sign in again with `waypoint profile add`"
+                        }
+                        ProfileKind::AgentToken => "the token of this profile is not valid: create a new one",
                     }),
-                    _ => id.map(|id| rpc_error(id, format!("the server answered HTTP {status}"))),
+                    _ => requests.failed(&format!("the server answered HTTP {status}")),
                 }
             }
-            Err(ureq::Error::Timeout(_)) => {
-                id.map(|id| rpc_error(id, "the server cannot be reached: it did not answer in time".into()))
-            }
-            Err(error) => id.map(|id| rpc_error(id, format!("the server cannot be reached: {error}"))),
+            Err(ureq::Error::Timeout(_)) => requests.failed("the server cannot be reached: it did not answer in time"),
+            Err(error) => requests.failed(&format!("the server cannot be reached: {error}")),
         };
         if let Some(answer) = answer {
             writeln!(output, "{answer}")?;
@@ -116,6 +142,90 @@ pub fn bridge(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A server that answers each connection with the next of `answers` (status and body), then stops.
+    fn serve(answers: Vec<(u16, &'static str)>) -> Profile {
+        use std::io::Read;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
+        let port = listener.local_addr().expect("address").port();
+        std::thread::spawn(move || {
+            for (status, body) in answers {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut request = Vec::new();
+                let mut buffer = [0; 4096];
+                // The headers, then as many bytes of body as they announce.
+                loop {
+                    let read = stream.read(&mut buffer).expect("read");
+                    request.extend_from_slice(&buffer[..read]);
+                    let text = String::from_utf8_lossy(&request).to_ascii_lowercase();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let length: usize = text
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:"))
+                            .map_or(0, |n| n.trim().parse().expect("length"));
+                        if request.len() >= end + 4 + length {
+                            break;
+                        }
+                    }
+                    if read == 0 {
+                        break;
+                    }
+                }
+                let response = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                stream.write_all(response.as_bytes()).expect("write");
+            }
+        });
+        Profile {
+            url: format!("http://127.0.0.1:{port}"),
+            token: "wpt_demo".into(),
+        }
+    }
+
+    fn run(profile: &Profile, input: &[u8]) -> Vec<Value> {
+        let mut output = Vec::new();
+        bridge(&agent(Duration::from_secs(5)), profile, input, &mut output).expect("bridge");
+        String::from_utf8(output)
+            .expect("utf8")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("json"))
+            .collect()
+    }
+
+    /// A sign-in page of a proxy answers 200 with HTML: each request still gets an error with its own
+    /// id, the requests of a batch one by one, its notifications none.
+    #[test]
+    fn an_answer_that_is_not_json_goes_back_to_each_request() {
+        let page = "<html>Sign in</html>";
+        let profile = serve(vec![(200, page), (200, page), (502, page), (500, page)]);
+        let input = concat!(
+            "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\n",
+            "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"},{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"},",
+            "{\"jsonrpc\":\"2.0\",\"id\":\"b\",\"method\":\"ping\"}]\n",
+            "[{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}]\n",
+            "[{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}]\n",
+        );
+        let answers = run(&profile, input.as_bytes());
+        assert_eq!(answers.len(), 3, "{answers:?}");
+        assert_eq!(answers[0]["id"], 7);
+        assert!(
+            answers[0]["error"]["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("not JSON-RPC"))
+        );
+        let ids: Vec<&Value> = answers[1].as_array().expect("batch").iter().map(|a| &a["id"]).collect();
+        assert_eq!(ids, [&json!(1), &json!("b")]);
+        let batch = answers[2].as_array().expect("batch");
+        assert_eq!(batch.len(), 1);
+        assert_eq!(batch[0]["id"], 3);
+        assert!(
+            batch[0]["error"]["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("HTTP 502"))
+        );
+    }
 
     /// A server that takes the connection and never answers must not hold the client: the request
     /// gets an error within the timeout and the next one is still served.
