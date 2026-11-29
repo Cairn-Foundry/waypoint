@@ -594,3 +594,73 @@ fn a_restore_runs_the_checks_of_a_creation() {
         ErrorCode::ValidationFailed
     );
 }
+
+fn label(project: Option<&str>, name: &str) -> waypoint_api::NewLabel {
+    waypoint_api::NewLabel {
+        project: project.map(str::to_owned),
+        name: name.into(),
+        color: None,
+    }
+}
+
+#[test]
+fn only_a_person_manages_labels_and_names_stay_distinct() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    for project in [None, Some("DEMO")] {
+        assert_eq!(
+            code(
+                ws.create_label(&agent, label(project, "agent-made"))
+                    .expect_err("agent")
+            ),
+            ErrorCode::Forbidden
+        );
+    }
+    let bug = ws.create_label(&me, label(None, "bug")).expect("global");
+    assert_eq!(
+        code(ws.create_label(&me, label(None, "Bug")).expect_err("twice")),
+        ErrorCode::ValidationFailed
+    );
+    let local = ws.create_label(&me, label(Some("DEMO"), "Bug")).expect("project label");
+    assert!(local.project_id.is_some());
+    let rename =
+        |name: &str| -> waypoint_api::LabelPatch { serde_json::from_value(json!({ "name": name })).expect("patch") };
+    let ui = ws.create_label(&me, label(None, "ui")).expect("ui");
+    assert_eq!(
+        code(ws.update_label(&me, &ui.id, rename("BUG")).expect_err("taken")),
+        ErrorCode::ValidationFailed
+    );
+    for refused in [
+        ws.update_label(&agent, &local.id, rename("agent")).map(|_| ()),
+        ws.delete_label(&agent, &local.id),
+    ] {
+        assert_eq!(code(refused.expect_err("agent")), ErrorCode::Forbidden);
+    }
+    assert_eq!(
+        ws.update_label(&me, &ui.id, rename("frontend")).expect("rename").name,
+        "frontend"
+    );
+    // A label deleted while tickets carry it leaves them, nothing else.
+    let tagged = waypoint_api::NewTicket {
+        labels: Some(vec![bug.id.clone(), ui.id.clone()]),
+        ..ticket("Tagged")
+    };
+    ws.create_tickets(&me, "DEMO", vec![tagged]).expect("ticket");
+    ws.delete_label(&me, &bug.id).expect("delete");
+    let left: Vec<String> = ws
+        .get_ticket("DEMO-1")
+        .expect("ticket")
+        .labels
+        .into_iter()
+        .map(|l| l.name)
+        .collect();
+    assert_eq!(left, ["frontend"]);
+    assert!(
+        !ws.configuration()
+            .expect("config")
+            .labels
+            .iter()
+            .any(|l| l.id == bug.id)
+    );
+}

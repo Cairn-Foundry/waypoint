@@ -12,14 +12,14 @@ use crate::store::Tx;
 use crate::{ActorCtx, Error, Result, Workspace, new_id};
 
 impl Workspace {
+    /// Labels are configuration every member shares: only a person manages them. A ticket may still name a
+    /// new label of its project, which `insert_label` creates on the way.
     pub fn create_label(&self, ctx: &ActorCtx, input: NewLabel) -> Result<Label> {
+        require_human(ctx, "change the labels")?;
         self.write(|tx| {
             let project_id = match input.project.as_deref() {
                 Some(project) => Some(find_project(tx, project)?.id),
-                None => {
-                    require_human(ctx, "create a global label")?;
-                    None
-                }
+                None => None,
             };
             let label = self.insert_label(tx, ctx, project_id, &input.name, input.color.as_deref())?;
             Ok(label)
@@ -65,6 +65,7 @@ impl Workspace {
     }
 
     pub fn update_label(&self, ctx: &ActorCtx, id: &str, patch: LabelPatch) -> Result<Label> {
+        require_human(ctx, "change the labels")?;
         self.write(|tx| {
             let labels = tx.labels()?;
             let mut label = labels
@@ -72,9 +73,6 @@ impl Workspace {
                 .find(|l| l.id == id)
                 .cloned()
                 .ok_or_else(|| Error::not_found(format!("label `{id}`")))?;
-            if label.project_id.is_none() {
-                require_human(ctx, "change a global label")?;
-            }
             if let Some(name) = patch.name {
                 let name = clean_text("name", &name, 40, true)?;
                 if labels.iter().any(|l| {

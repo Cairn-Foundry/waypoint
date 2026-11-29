@@ -174,8 +174,8 @@ struct Rename {
 pub enum Access {
     /// Anyone who reaches the workspace.
     Member,
-    /// What every member shares beyond the work itself: the global configuration, the names of the
-    /// actors and the emptying of the trash. A server keeps it to its administrators; on the desktop
+    /// What every member shares beyond the work itself: the global configuration and the labels, the
+    /// names of the actors and the emptying of the trash. A server keeps it to its administrators; on the desktop
     /// the one person is the administrator.
     Admin,
 }
@@ -339,12 +339,12 @@ operations! {
         let p: RemoveOption = params(input)?;
         out(ws.remove_field_option(ctx, &p.field_id, &p.option_id, p.replacement.as_deref())?)
     };
-    Member "create_label" => |ws, ctx, input| out(ws.create_label(ctx, params::<NewLabel>(input)?)?);
-    Member "update_label" => |ws, ctx, input| {
+    Admin "create_label" => |ws, ctx, input| out(ws.create_label(ctx, params::<NewLabel>(input)?)?);
+    Admin "update_label" => |ws, ctx, input| {
         let p: Patch<LabelPatch> = params(input)?;
         out(ws.update_label(ctx, &p.id, p.patch)?)
     };
-    Member "delete_label" => |ws, ctx, input| out(ws.delete_label(ctx, &params::<Id>(input)?.id)?);
+    Admin "delete_label" => |ws, ctx, input| out(ws.delete_label(ctx, &params::<Id>(input)?.id)?);
     Admin "update_settings" => |ws, ctx, input| out(ws.update_settings(ctx, params::<SettingsPatch>(input)?)?);
     Admin "import_config" => |ws, ctx, input| out(ws.import_config(ctx, params::<ConfigFile>(input)?)?);
     Admin "rename_actor" => |ws, ctx, input| {
@@ -398,7 +398,7 @@ mod tests {
         assert_eq!(access("no_such_method"), None);
     }
 
-    const ADMIN: [&str; 13] = [
+    const ADMIN: [&str; 16] = [
         "empty_trash",
         "create_status",
         "update_status",
@@ -409,6 +409,9 @@ mod tests {
         "update_custom_field",
         "delete_custom_field",
         "remove_field_option",
+        "create_label",
+        "update_label",
+        "delete_label",
         "update_settings",
         "import_config",
         "rename_actor",

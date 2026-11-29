@@ -765,6 +765,13 @@ async fn only_an_administrator_changes_what_every_member_shares() {
         rpc(&s.app, &alex, "rename_actor", rename).await.status,
         StatusCode::FORBIDDEN
     );
+    assert_eq!(
+        rpc(&s.app, &alex, "create_label", json!({ "name": "member-made" }))
+            .await
+            .status,
+        StatusCode::FORBIDDEN,
+        "the labels are shared configuration"
+    );
     let work = rpc(&s.app, &alex, "capture", json!({ "title": "An idea of a member" })).await;
     assert_eq!(
         work.status,
