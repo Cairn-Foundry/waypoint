@@ -185,14 +185,36 @@ fn restore(path: &Path, backups: &Path, file: &Path) -> Result<(), Failure> {
     let candidate = backup::candidate(file, path).map_err(fail)?;
     if path.exists() {
         // The current state is kept aside first, so a wrong restore can be undone.
-        let store = SqliteStore::open(path).map_err(fail)?;
-        let kept = backup::create(&store, backups, &format!("{}-before-restore", now_stamp(true))).map_err(fail)?;
-        drop(store);
-        println!("current workspace saved to {}", kept.path);
+        let stamp = format!("{}-before-restore", now_stamp(true));
+        let kept = match SqliteStore::open(path) {
+            Ok(store) => backup::create(&store, backups, &stamp).map_err(fail)?.path,
+            // A workspace that no longer opens is the case a restore exists for: kept aside as it is. A busy
+            // or foreign file is a conflict, not damage, and still stops the restore.
+            Err(waypoint_core::Error::Storage(_)) => keep_raw_copy(path, backups, &stamp)?,
+            Err(error) => return Err(fail(error)),
+        };
+        println!("current workspace saved to {kept}");
     }
     candidate.replace(path).map_err(fail)?;
     println!("workspace restored from {}", file.display());
     Ok(())
+}
+
+/// Copies the workspace file byte for byte into the backups, readable by its owner only.
+fn keep_raw_copy(path: &Path, backups: &Path, stamp: &str) -> Result<String, Failure> {
+    std::fs::create_dir_all(backups).map_err(fail)?;
+    let target = backups.join(format!("waypoint-{stamp}.db"));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut copy = options.open(&target).map_err(fail)?;
+    let mut source = std::fs::File::open(path).map_err(fail)?;
+    std::io::copy(&mut source, &mut copy).map_err(fail)?;
+    Ok(target.to_string_lossy().into_owned())
 }
 
 fn profile(args: &[String]) -> Result<(), Failure> {

@@ -157,6 +157,47 @@ fn works_with_the_app_closed_and_exports_backs_up_and_doctors() {
     );
 }
 
+/// The case a restore exists for: the workspace no longer opens. It is kept aside as it is, and the
+/// backup takes its place.
+#[test]
+fn restores_over_a_workspace_that_no_longer_opens() {
+    let dir = tempfile::tempdir().expect("dir");
+    let db = dir.path().join("data").join("waypoint.db");
+    seed(&db, 2);
+    let backups = db.parent().expect("parent").join("backups");
+    let file = std::fs::read_dir(&backups)
+        .expect("backups")
+        .flatten()
+        .next()
+        .expect("one")
+        .path();
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(dir.path().join("data").join(format!("waypoint.db{suffix}")));
+    }
+    std::fs::write(&db, b"not a database at all").expect("damage");
+
+    let restored = waypoint(&db)
+        .args(["doctor", "--restore"])
+        .arg(&file)
+        .arg("--yes")
+        .output()
+        .expect("restore");
+    assert!(
+        restored.status.success(),
+        "{}",
+        String::from_utf8_lossy(&restored.stderr)
+    );
+    let kept_aside = std::fs::read_dir(&backups)
+        .expect("backups")
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with("-before-restore.db"))
+        .map(|entry| std::fs::read(entry.path()).expect("read"))
+        .collect::<Vec<_>>();
+    assert_eq!(kept_aside, vec![b"not a database at all".to_vec()]);
+    let doctor = waypoint(&db).arg("doctor").output().expect("doctor");
+    assert!(doctor.status.success(), "{}", String::from_utf8_lossy(&doctor.stdout));
+}
+
 #[test]
 fn answers_version_help_and_bad_usage() {
     let dir = tempfile::tempdir().expect("dir");
