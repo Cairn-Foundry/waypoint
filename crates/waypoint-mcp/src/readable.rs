@@ -164,11 +164,22 @@ pub struct Names {
 
 impl Names {
     pub fn load(ws: &Workspace) -> Result<Self> {
+        let projects = ws.list_projects(true)?;
+        // Project by project: the list of every milestone leaves out those of archived projects, whose
+        // tickets an agent still reads.
+        let mut milestones = HashMap::new();
+        for project in &projects {
+            milestones.extend(
+                ws.list_milestones(Some(&project.key))?
+                    .into_iter()
+                    .map(|m| (m.id, m.name)),
+            );
+        }
         Ok(Names {
             config: ws.configuration()?,
             actors: ws.actors()?,
-            milestones: ws.list_milestones(None)?.into_iter().map(|m| (m.id, m.name)).collect(),
-            projects: ws.list_projects(true)?.into_iter().map(|p| (p.id, p.key)).collect(),
+            milestones,
+            projects: projects.into_iter().map(|p| (p.id, p.key)).collect(),
         })
     }
 

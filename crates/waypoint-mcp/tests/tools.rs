@@ -193,6 +193,25 @@ fn breaks_a_project_down_in_one_call() {
     assert_eq!(next["tickets"][0]["key"], "DEMO-5");
 }
 
+/// A ticket of an archived project still names its milestone, never its id.
+#[test]
+fn a_ticket_of_an_archived_project_names_its_milestone() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    session.ok(
+        "create_milestone",
+        json!({ "project": "DEMO", "name": "First cut", "goal": "Serve one table" }),
+    );
+    session.ok(
+        "create_tickets",
+        json!({ "project": "DEMO", "tickets": [{ "title": "Order queue", "milestone": "First cut" }] }),
+    );
+    let me = session.ws.human_ctx().expect("human");
+    session.ws.archive_project(&me, "DEMO", true).expect("archive");
+    let ticket = session.ok("get_ticket", json!({ "key": "DEMO-1" }));
+    assert_eq!(ticket["milestone"], "First cut", "{ticket}");
+}
+
 #[test]
 fn the_dor_refusal_names_the_missing_rule() {
     let mut session = Session::new("demo-agent");
