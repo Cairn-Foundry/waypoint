@@ -46,6 +46,17 @@ describe('TicketDetail', () => {
     expect(screen.queryByText('Definition of Ready')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Take it' })).toBeNull();
   });
+
+  it('posts a comment once when Cmd+Enter is pressed twice', async () => {
+    const { client, calls } = createFakeClient({ addComment: () => new Promise(() => {}) });
+    renderWithApp(<TicketDetail ticket={fullTicket()} variant="panel" />, client);
+    const composer = await screen.findByPlaceholderText('Write a comment. Markdown is supported.');
+    fireEvent.change(composer, { target: { value: 'Looks good' } });
+    fireEvent.keyDown(composer, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(composer, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(calls.some(([method]) => method === 'addComment')).toBe(true));
+    expect(calls.filter(([method]) => method === 'addComment')).toHaveLength(1);
+  });
 });
 
 describe('describeEvent', () => {

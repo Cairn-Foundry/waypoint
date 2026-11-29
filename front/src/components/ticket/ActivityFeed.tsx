@@ -7,7 +7,7 @@
 import type { Activity, Comment, JsonValue, Ticket } from '@waypoint/client';
 import type { TFunction } from 'i18next';
 import { Pencil, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ActorAvatar } from '@/components/bits';
@@ -66,8 +66,12 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
     return [...events, ...comments].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   }, [activity, ticket.comments]);
 
+  // `send.isPending` only turns true on the next render: a second Cmd+Enter in between would post twice.
+  const isSending = useRef(false);
   const submit = () => {
-    if (draft.trim()) void send.run(draft.trim());
+    if (!draft.trim() || isSending.current) return;
+    isSending.current = true;
+    void send.run(draft.trim()).finally(() => (isSending.current = false));
   };
 
   return (
