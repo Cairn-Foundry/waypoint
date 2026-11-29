@@ -595,6 +595,24 @@ fn a_restore_runs_the_checks_of_a_creation() {
     );
 }
 
+/// Settings written before a field existed keep every value they hold; only the missing one defaults.
+#[test]
+fn settings_missing_a_field_keep_the_others() {
+    use waypoint_core::store::Store;
+    let store = Arc::new(SqliteStore::in_memory().expect("store"));
+    let ws = Workspace::new(store.clone());
+    ws.initialize("en", "Sam Example").expect("init");
+    let older = json!({ "dor": { "description": false }, "stale_ticket_days": 3 });
+    store
+        .write(&mut |tx| tx.set_setting("settings", &older))
+        .expect("older settings");
+    let settings = ws.configuration().expect("config").settings;
+    assert!(!settings.dor.description);
+    assert!(settings.dor.acceptance_criterion);
+    assert_eq!(settings.stale_ticket_days, 3);
+    assert_eq!(settings.stale_project_days, 14);
+}
+
 #[test]
 fn a_category_name_never_resolves_to_another_category() {
     let (ws, me) = workspace();

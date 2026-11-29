@@ -330,6 +330,9 @@ dto! {
         pub color: String,
     }
 
+    // A field missing from stored settings takes its default: a later version may add one without
+    // resetting what a workspace chose.
+    #[serde(default)]
     pub struct DorSettings {
         pub description: bool,
         pub acceptance_criterion: bool,
@@ -337,6 +340,7 @@ dto! {
         pub milestone: bool,
     }
 
+    #[serde(default)]
     pub struct Settings {
         pub dor: DorSettings,
         pub stale_ticket_days: u32,

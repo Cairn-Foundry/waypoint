@@ -221,45 +221,46 @@
             "type": "object",
             "properties": {
               "description": {
-                "type": "boolean"
+                "type": "boolean",
+                "default": true
               },
               "acceptance_criterion": {
-                "type": "boolean"
+                "type": "boolean",
+                "default": true
               },
               "repository": {
-                "type": "boolean"
+                "type": "boolean",
+                "default": true
               },
               "milestone": {
-                "type": "boolean"
+                "type": "boolean",
+                "default": false
               }
             },
-            "required": [
-              "description",
-              "acceptance_criterion",
-              "repository",
-              "milestone"
-            ]
+            "default": {
+              "description": true,
+              "acceptance_criterion": true,
+              "repository": true,
+              "milestone": false
+            }
           },
           "stale_ticket_days": {
             "type": "integer",
             "format": "uint32",
-            "minimum": 0
+            "minimum": 0,
+            "default": 7
           },
           "stale_project_days": {
             "type": "integer",
             "format": "uint32",
-            "minimum": 0
+            "minimum": 0,
+            "default": 14
           },
           "capture_shortcut": {
-            "type": "string"
+            "type": "string",
+            "default": "CommandOrControl+Shift+Up"
           }
-        },
-        "required": [
-          "dor",
-          "stale_ticket_days",
-          "stale_project_days",
-          "capture_shortcut"
-        ]
+        }
       },
       "limits": {
         "type": "object",
