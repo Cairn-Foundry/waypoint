@@ -216,6 +216,18 @@ fn the_annotations_tell_additive_from_destructive_writes() {
     }
 }
 
+/// On a patch, `null` clears and absent leaves unchanged: a schema default of `null` would have a
+/// client that fills in defaults clear the milestone on every update.
+#[test]
+fn a_field_that_null_clears_has_no_default() {
+    let schema = waypoint_mcp::tools::input_schema::<waypoint_mcp::tools::UpdateTicketParams>();
+    for field in ["milestone", "repository", "blocked_reason"] {
+        let property = &schema["properties"][field];
+        assert!(property.is_object(), "{field}: {schema}");
+        assert!(property.get("default").is_none(), "{field}: {property}");
+    }
+}
+
 /// A ticket of an archived project still names its milestone, never its id.
 #[test]
 fn a_ticket_of_an_archived_project_names_its_milestone() {
