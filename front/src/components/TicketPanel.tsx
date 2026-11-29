@@ -61,8 +61,9 @@ export function TicketPanel({ ticketKey, onClose }: { ticketKey: string; onClose
           if (event.key === 'ArrowRight') setWidth((w) => Math.max(MIN_WIDTH, w - 24));
         }}
       />
+      {/* Keyed by ticket so a draft of one ticket never carries over to the next. */}
       {ticket ? (
-        <TicketDetail ticket={ticket} variant="panel" onClose={onClose} />
+        <TicketDetail key={ticket.id} ticket={ticket} variant="panel" onClose={onClose} />
       ) : isError ? (
         <EmptyState title={t('ticket.notFound')} />
       ) : (

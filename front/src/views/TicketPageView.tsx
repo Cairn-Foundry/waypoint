@@ -43,7 +43,8 @@ export function TicketPageView() {
         <span aria-hidden="true">/</span>
         <span className="font-mono text-xs text-foreground">{ticket.key}</span>
       </nav>
-      <TicketDetail ticket={ticket} variant="page" />
+      {/* Keyed by ticket so a draft of one ticket never carries over to the next. */}
+      <TicketDetail key={ticket.id} ticket={ticket} variant="page" />
     </div>
   );
 }
