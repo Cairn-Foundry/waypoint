@@ -388,3 +388,22 @@ fn serves_lines_and_survives_garbage() {
     assert_eq!(lines[0]["id"], 1);
     assert_eq!(lines[1]["error"]["code"], -32700);
 }
+
+#[test]
+fn an_empty_or_nested_batch_is_an_invalid_request() {
+    let mut session = Session::new("demo-agent");
+    let empty = session.server.handle(json!([])).expect("an empty batch is answered");
+    assert_eq!(empty["error"]["code"], -32600);
+    assert_eq!(empty["id"], Value::Null);
+
+    let ping = json!({ "jsonrpc": "2.0", "id": 7, "method": "ping" });
+    let answers = session
+        .server
+        .handle(json!([[ping.clone()], 1, ping]))
+        .expect("answers");
+    let answers = answers.as_array().expect("an array");
+    assert_eq!(answers.len(), 3);
+    assert_eq!(answers[0]["error"]["code"], -32600, "a batch inside a batch is not run");
+    assert_eq!(answers[1]["error"]["code"], -32600);
+    assert_eq!(answers[2]["id"], 7);
+}

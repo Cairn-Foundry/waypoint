@@ -86,8 +86,20 @@ impl Server {
     /// Answers one JSON-RPC message; `None` for a notification, which gets no answer.
     pub fn handle(&mut self, message: Value) -> Option<Value> {
         if let Value::Array(batch) = message {
-            let answers: Vec<Value> = batch.into_iter().filter_map(|m| self.handle(m)).collect();
+            if batch.is_empty() {
+                return Some(failure(&Value::Null, -32600, "invalid request: an empty batch"));
+            }
+            let answers: Vec<Value> = batch.into_iter().filter_map(|m| self.handle_one(m)).collect();
             return (!answers.is_empty()).then_some(Value::Array(answers));
+        }
+        self.handle_one(message)
+    }
+
+    /// One message of a batch, or a message alone: only an object is a request, a batch inside a
+    /// batch is not JSON-RPC.
+    fn handle_one(&mut self, message: Value) -> Option<Value> {
+        if !message.is_object() {
+            return Some(failure(&Value::Null, -32600, "invalid request"));
         }
         let id = message.get("id").cloned();
         let Some(method) = message.get("method").and_then(Value::as_str).map(str::to_owned) else {
