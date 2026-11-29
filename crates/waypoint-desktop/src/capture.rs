@@ -97,11 +97,15 @@ fn register_shortcut(app: &AppHandle, state: &AppState, accelerator: &str) -> Re
         .parse()
         .map_err(|e| format!("invalid shortcut `{accelerator}`: {e}"))?;
     let mut current = state.shortcut.lock().map_err(|_| "poisoned".to_owned())?;
-    if let Some(previous) = current.take() {
+    if *current == Some(shortcut) {
+        return Ok(());
+    }
+    // The new one first: a shortcut another application holds is refused, and the previous one
+    // must then still open the capture.
+    app.global_shortcut().register(shortcut).map_err(|e| e.to_string())?;
+    if let Some(previous) = current.replace(shortcut) {
         let _ = app.global_shortcut().unregister(previous);
     }
-    app.global_shortcut().register(shortcut).map_err(|e| e.to_string())?;
-    *current = Some(shortcut);
     Ok(())
 }
 
