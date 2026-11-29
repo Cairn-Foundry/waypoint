@@ -6,6 +6,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest';
 
 import { isUntouchedDescription, NewTicketDialog } from '@/components/NewTicketDialog';
+import { SessionContext, type Session } from '@/lib/session';
 import { configuration, createFakeClient, milestone, project, tickets } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 
@@ -219,6 +220,21 @@ describe('SettingsTab', () => {
     expect(calls.some(([method]) => method === 'deleteLabel')).toBe(false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(calls).toContainEqual(['deleteLabel', ['l-ui']]));
+  });
+
+  it('offers no label change to a member who is not an admin', async () => {
+    const { client } = createFakeClient();
+    const member: Session = { mode: 'remote', profile: 'demo', url: 'https://waypoint.example.com', isAdmin: false };
+    renderWithApp(
+      <SessionContext.Provider value={member}>
+        <SettingsTab detail={detail} />
+      </SessionContext.Provider>,
+      client,
+    );
+    expect(await screen.findByText('Only an admin creates or deletes labels.')).toBeTruthy();
+    expect(screen.getByText('interface')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Delete the label interface' })).toBeNull();
+    expect(screen.queryByLabelText('New label')).toBeNull();
   });
 
   it('restores an archived project at once', async () => {

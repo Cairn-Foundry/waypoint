@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useAction, useConfiguration } from '@/lib/queries';
+import { useCapabilities } from '@/lib/session';
 
 const COLORS = ['#0EA5E9', '#E11D48', '#8B5CF6', '#059669', '#F59E0B', '#18181B', '#DB2777', '#2563EB'];
 const LABEL_COLORS = ['#0EA5E9', '#A855F7', '#F59E0B', '#10B981', '#EF4444', '#71717A'];
@@ -134,6 +135,8 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
   });
   const removeLabel = useAction((client, id: string) => client.deleteLabel(id));
   const [deletingLabel, setDeletingLabel] = useState<ProjectLabel | null>(null);
+  // Labels belong to the shared configuration: on a server, only an admin changes them.
+  const { isConfigReadOnly } = useCapabilities();
   const own = detail.labels.filter((label) => label.project_id === project.id);
   const globals = detail.labels.filter((label) => label.project_id === null);
   const types = config?.types.filter((type) => !type.archived_at) ?? [];
@@ -226,42 +229,48 @@ export function SettingsTab({ detail }: { detail: ProjectDetail }) {
             <li key={label.id} className="inline-flex items-center gap-1.5 rounded-full border py-0.5 pr-1 pl-2.5 text-xs">
               <span aria-hidden="true" className="size-2 rounded-full" style={{ background: label.color }} />
               {label.name}
-              <button
-                type="button"
-                aria-label={t('project.settings.removeLabel', { name: label.name })}
-                className="grid size-5 place-items-center rounded-full hover:bg-muted"
-                onClick={() => setDeletingLabel(label)}
-              >
-                <X size={11} aria-hidden="true" />
-              </button>
+              {!isConfigReadOnly && (
+                <button
+                  type="button"
+                  aria-label={t('project.settings.removeLabel', { name: label.name })}
+                  className="grid size-5 place-items-center rounded-full hover:bg-muted"
+                  onClick={() => setDeletingLabel(label)}
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              )}
             </li>
           ))}
         </ul>
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (labelName.trim()) void addLabel.run();
-          }}
-        >
-          <Input aria-label={t('project.settings.newLabel')} placeholder={t('project.settings.newLabel')} className="h-8 w-48 text-xs" maxLength={40} value={labelName} onChange={(e) => setLabelName(e.target.value)} />
-          <span className="flex gap-1">
-            {LABEL_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                aria-label={color}
-                aria-pressed={labelColor === color}
-                onClick={() => setLabelColor(color)}
-                className={cn('size-5 rounded-full', labelColor === color && 'ring-2 ring-ring ring-offset-1 ring-offset-card')}
-                style={{ background: color }}
-              />
-            ))}
-          </span>
-          <Button type="submit" size="sm" variant="outline" disabled={!labelName.trim()}>
-            + {t('common.actions.add')}
-          </Button>
-        </form>
+        {isConfigReadOnly ? (
+          <p className="m-0 text-xs text-muted-foreground">{t('project.settings.labelsReadOnly')}</p>
+        ) : (
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (labelName.trim()) void addLabel.run();
+            }}
+          >
+            <Input aria-label={t('project.settings.newLabel')} placeholder={t('project.settings.newLabel')} className="h-8 w-48 text-xs" maxLength={40} value={labelName} onChange={(e) => setLabelName(e.target.value)} />
+            <span className="flex gap-1">
+              {LABEL_COLORS.map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  aria-label={color}
+                  aria-pressed={labelColor === color}
+                  onClick={() => setLabelColor(color)}
+                  className={cn('size-5 rounded-full', labelColor === color && 'ring-2 ring-ring ring-offset-1 ring-offset-card')}
+                  style={{ background: color }}
+                />
+              ))}
+            </span>
+            <Button type="submit" size="sm" variant="outline" disabled={!labelName.trim()}>
+              + {t('common.actions.add')}
+            </Button>
+          </form>
+        )}
         <ConfirmDialog
           open={deletingLabel !== null}
           onOpenChange={(open) => !open && setDeletingLabel(null)}
