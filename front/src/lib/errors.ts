@@ -3,13 +3,19 @@
 
 // How a refused call reaches the person: the core and the shell already word their errors for them.
 
-import { isErrorBody } from '@waypoint/client';
+import { isErrorBody, WaypointError } from '@waypoint/client';
 import { toast } from 'sonner';
 
 /** The message of a refusal: a WaypointError, a body rejected by a shell command, or anything thrown. */
 export function errorMessage(error: unknown): string {
   if (error instanceof Error || isErrorBody(error)) return error.message;
   return String(error);
+}
+
+/** Whether the core answered that the thing asked for does not exist (deleted, in the trash, never was). */
+export function isNotFound(error: unknown): boolean {
+  const body = error instanceof WaypointError ? error.body : error;
+  return isErrorBody(body) && body.code === 'not_found';
 }
 
 /** The toast every failed action shows. */

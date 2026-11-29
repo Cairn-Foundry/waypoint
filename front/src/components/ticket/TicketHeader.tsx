@@ -4,7 +4,7 @@
 // The head of a ticket: its type, key and status, the claim or the release, the delete menu and, in
 // the side panel, the full page and close buttons.
 
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import type { Ticket } from '@waypoint/client';
 import { ChevronDown, Maximize2, MoreHorizontal, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
@@ -36,6 +36,7 @@ export function TicketHeader({
   const { data: config } = useConfiguration();
   const { data: human } = useCurrentActor();
   const { open } = useOpenTicket();
+  const navigate = useNavigate();
   const [isDeleting, setDeleting] = useState(false);
   const status = statusOf(config, ticket.status_id);
   const type = typeOf(config, ticket.type_id);
@@ -46,6 +47,11 @@ export function TicketHeader({
     onSuccess: () => {
       toast.success(t('ticket.deleted', { key: ticket.key }));
       if (onClose) onClose();
+      // The full page of a deleted ticket has nothing left to show: back to where the ticket lived.
+      else if (variant === 'page')
+        void navigate(
+          ticket.project_key ? { to: '/projects/$key/$tab', params: { key: ticket.project_key, tab: 'board' } } : { to: '/inbox' },
+        );
       else open(null);
     },
   });
