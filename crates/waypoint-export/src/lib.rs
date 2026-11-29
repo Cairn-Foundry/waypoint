@@ -547,6 +547,32 @@ fn by_number(tickets: &mut [TicketSummary]) {
     tickets.sort_by_key(|t| number_of(&t.key));
 }
 
+/// The folder the tickets of a project, or of the Inbox, are written to, and the milestones they name.
+struct Place<'a> {
+    dir: String,
+    milestones: &'a [Milestone],
+}
+
+/// Writes the ticket listed as `key`, read again, under the place of the project it is in now. A ticket
+/// an agent moves during the export follows its alias to its new project: it would else land, under
+/// its new key, among the files of the old one. One that left the projects of the export is left out.
+fn write_ticket(
+    ws: &Workspace,
+    context: &Context,
+    places: &BTreeMap<Option<String>, Place>,
+    key: &str,
+    files: &mut BTreeMap<String, String>,
+) -> Result<()> {
+    let ticket = ws.get_ticket(key)?;
+    if let Some(place) = places.get(&ticket.project_key) {
+        files.insert(
+            format!("{}/{}.md", place.dir, ticket.key),
+            render_ticket(context, &ticket, place.milestones),
+        );
+    }
+    Ok(())
+}
+
 /// Every file of the export, by path relative to the export folder.
 pub fn render(ws: &Workspace, options: &ExportOptions) -> Result<BTreeMap<String, String>> {
     let context = Context {
@@ -561,9 +587,29 @@ pub fn render(ws: &Workspace, options: &ExportOptions) -> Result<BTreeMap<String
         Some(key) => vec![ws.get_project(key)?.project],
         None => ws.list_projects(options.include_archived)?,
     };
-    for project in projects {
-        let detail = ws.get_project(&project.key)?;
-        let key = project.key.clone();
+    let details = projects
+        .iter()
+        .map(|project| ws.get_project(&project.key))
+        .collect::<Result<Vec<_>>>()?;
+    let mut places: BTreeMap<Option<String>, Place> = details
+        .iter()
+        .map(|detail| {
+            let place = Place {
+                dir: format!("{}/tickets", detail.project.key),
+                milestones: &detail.milestones,
+            };
+            (Some(detail.project.key.clone()), place)
+        })
+        .collect();
+    if options.project.is_none() {
+        let place = Place {
+            dir: INBOX_DIR.to_owned(),
+            milestones: &[],
+        };
+        places.insert(None, place);
+    }
+    for detail in &details {
+        let key = &detail.project.key;
         files.insert(format!("{key}/project.md"), render_project(&detail.project));
         let mut tickets = all_tickets(
             ws,
@@ -589,11 +635,7 @@ pub fn render(ws: &Workspace, options: &ExportOptions) -> Result<BTreeMap<String
             );
         }
         for summary in &tickets {
-            let ticket = ws.get_ticket(&summary.key)?;
-            files.insert(
-                format!("{key}/tickets/{}.md", ticket.key),
-                render_ticket(&context, &ticket, &detail.milestones),
-            );
+            write_ticket(ws, &context, &places, &summary.key, &mut files)?;
         }
     }
     if options.project.is_none() {
@@ -605,12 +647,8 @@ pub fn render(ws: &Workspace, options: &ExportOptions) -> Result<BTreeMap<String
             },
         )?;
         by_number(&mut inbox);
-        for summary in inbox {
-            let ticket = ws.get_ticket(&summary.key)?;
-            files.insert(
-                format!("{INBOX_DIR}/{}.md", ticket.key),
-                render_ticket(&context, &ticket, &[]),
-            );
+        for summary in &inbox {
+            write_ticket(ws, &context, &places, &summary.key, &mut files)?;
         }
     }
     Ok(files)
@@ -868,6 +906,41 @@ mod tests {
         })
         .expect_err("refused");
         assert!(refused.to_string().contains("try again"), "{refused}");
+    }
+
+    /// A ticket listed under DEMO, then moved to SAMPLE before it is read: it is written under SAMPLE,
+    /// with its new key, or left out when SAMPLE is not part of the export.
+    #[test]
+    fn a_ticket_moved_during_the_export_is_written_where_it_now_is() {
+        let ws = Workspace::new(std::sync::Arc::new(
+            waypoint_store_sqlite::SqliteStore::in_memory().expect("store"),
+        ));
+        ws.initialize("en", "Sam Example").expect("init");
+        let me = ws.human_ctx().expect("human");
+        for key in ["DEMO", "SAMPLE"] {
+            let project = serde_json::from_value(serde_json::json!({ "key": key, "name": key })).expect("project");
+            ws.create_project(&me, project).expect("create");
+        }
+        let ticket = serde_json::from_value(serde_json::json!({ "title": "Order queue" })).expect("ticket");
+        ws.create_tickets(&me, "DEMO", vec![ticket]).expect("tickets");
+        let patch = serde_json::from_value(serde_json::json!({ "project": "SAMPLE" })).expect("patch");
+        ws.update_ticket(&me, "DEMO-1", patch).expect("move");
+
+        let context = Context {
+            config: ws.configuration().expect("config"),
+            actors: ws.actors().expect("actors"),
+        };
+        let place = |key: &str| Place {
+            dir: format!("{key}/tickets"),
+            milestones: &[],
+        };
+        let mut places = BTreeMap::from([(Some("DEMO".to_owned()), place("DEMO"))]);
+        let mut files = BTreeMap::new();
+        write_ticket(&ws, &context, &places, "DEMO-1", &mut files).expect("write");
+        assert!(files.is_empty(), "{:?}", files.keys());
+        places.insert(Some("SAMPLE".to_owned()), place("SAMPLE"));
+        write_ticket(&ws, &context, &places, "DEMO-1", &mut files).expect("write");
+        assert_eq!(files.keys().collect::<Vec<_>>(), ["SAMPLE/tickets/SAMPLE-1.md"]);
     }
 
     #[test]
