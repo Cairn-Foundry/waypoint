@@ -453,6 +453,36 @@ fn a_former_key_shared_by_two_projects_goes_to_neither() {
     assert_eq!(ws.get_ticket("DEMO-1").expect("old key").key, "OLD-1");
 }
 
+/// A ticket moved from DEMO keeps the alias DEMO-1; the project it went to may not become DEMO when its
+/// own number 1 is another ticket, or DEMO-1 would lead there.
+#[test]
+fn a_key_whose_old_alias_disagrees_with_the_numbers_is_refused() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    project(&ws, &me, "SAMPLE", false);
+    ws.create_tickets(&me, "SAMPLE", vec![ticket("Sample one")])
+        .expect("ticket");
+    ws.create_tickets(&me, "DEMO", vec![ticket("Traveller")])
+        .expect("ticket");
+    let to = TicketPatch {
+        project: Some("SAMPLE".into()),
+        ..empty_patch()
+    };
+    assert_eq!(ws.update_ticket(&me, "DEMO-1", to).expect("move").key, "SAMPLE-2");
+    let rename = |key: &str| ProjectPatch {
+        key: Some(key.into()),
+        ..serde_json::from_value(json!({})).expect("patch")
+    };
+    ws.update_project(&me, "DEMO", rename("OLD"))
+        .expect("rename the empty project");
+    let taken = ws.update_project(&me, "SAMPLE", rename("DEMO"));
+    assert_eq!(
+        code(taken.expect_err("DEMO-1 would change")),
+        ErrorCode::ValidationFailed
+    );
+    assert_eq!(ws.get_ticket("DEMO-1").expect("alias").title, "Traveller");
+}
+
 #[test]
 fn a_ticket_moved_back_and_forth_keeps_every_key() {
     let (ws, me) = workspace();

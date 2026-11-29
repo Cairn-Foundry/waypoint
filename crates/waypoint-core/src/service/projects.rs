@@ -128,13 +128,30 @@ impl Workspace {
                 if tx.projects()?.iter().any(|p| p.key == new_key) || is_held_elsewhere {
                     return Err(Error::invalid("key", format!("the key {new_key} is taken")));
                 }
-                // Old keys keep resolving: every ticket gets an alias under the former project key.
                 let query = TicketQuery {
                     project_id: Some(project.id.clone()),
                     include_deleted: true,
                     ..Default::default()
                 };
-                for row in tx.list_tickets(&query)? {
+                let rows = tx.list_tickets(&query)?;
+                // A ticket that came here from a project of that key holds an alias `KEY-n`; under the new key,
+                // `KEY-n` would name whichever ticket has the number n here, not the one the old link meant.
+                let prefix = format!("{new_key}-");
+                for row in &rows {
+                    for alias in tx.aliases(&row.ticket.id)? {
+                        if alias
+                            .strip_prefix(&prefix)
+                            .is_some_and(|number| number != row.ticket.number.to_string())
+                        {
+                            return Err(Error::invalid(
+                                "key",
+                                format!("the key {new_key} is taken: the old key {alias} would lead to another ticket"),
+                            ));
+                        }
+                    }
+                }
+                // Old keys keep resolving: every ticket gets an alias under the former project key.
+                for row in rows {
                     tx.insert_alias(&ticket_key(Some(&project.key), row.ticket.number), &row.ticket.id)?;
                 }
                 changes.insert("key".into(), json!({ "from": project.key, "to": new_key }));
