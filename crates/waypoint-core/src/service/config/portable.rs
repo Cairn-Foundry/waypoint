@@ -4,8 +4,9 @@
 //! The portable configuration file: export it from one workspace, merge it into another.
 
 use serde_json::json;
-use waypoint_api::{Category, ConfigFile, Configuration, CustomField, Status, TicketType};
+use waypoint_api::{Category, ConfigFile, Configuration, CustomField, FieldType, Status, TicketType};
 
+use super::fields::{check_option_names, holds_option};
 use super::settings::checked_settings;
 use super::{CONFIG_SCHEMA_VERSION, LIMITS, read_settings, write_settings};
 use crate::rules::{is_valid_color, is_valid_field_key};
@@ -51,6 +52,37 @@ impl Workspace {
                 "custom_fields",
                 format!("bad key `{}`", field.key),
             );
+            // The same options a creation would accept.
+            if matches!(field.field_type, FieldType::Select | FieldType::MultiSelect) {
+                issues.check(
+                    !field.options.is_empty(),
+                    "custom_fields",
+                    format!("the select field `{}` needs at least one option", field.key),
+                );
+            }
+            for (index, option) in field.options.iter().enumerate() {
+                let name = option.name.trim();
+                issues.check(
+                    !name.is_empty() && name == option.name && name.chars().count() <= 40,
+                    "custom_fields",
+                    format!("an option of `{}` needs a name of 40 characters at most", field.key),
+                );
+                issues.check(
+                    is_valid_color(&option.color),
+                    "custom_fields",
+                    format!("bad color on the option `{}` of `{}`", option.name, field.key),
+                );
+                issues.check(
+                    !option.id.is_empty() && !field.options[..index].iter().any(|o| o.id == option.id),
+                    "custom_fields",
+                    format!("the option ids of `{}` repeat", field.key),
+                );
+            }
+            if let Err(Error::Validation(found)) = check_option_names(&field.options, "custom_fields") {
+                for issue in found {
+                    issues.push(issue.field, format!("{} in `{}`", issue.message, field.key));
+                }
+            }
         }
         issues.finish()?;
         self.write(|tx| {
@@ -93,13 +125,25 @@ impl Workspace {
             for field in &file.custom_fields {
                 let mut field = field.clone();
                 if let Some(same) = existing.iter().find(|f| f.id == field.id || f.key == field.key) {
-                    if same.field_type != field.field_type && !tx.values_of_field(&same.id)?.is_empty() {
+                    let values = tx.values_of_field(&same.id)?;
+                    if same.field_type != field.field_type && !values.is_empty() {
                         return Err(Error::Conflict(format!(
                             "the field `{}` holds values: its type cannot change",
                             field.key
                         )));
                     }
                     field.id = same.id.clone();
+                    merge_options(same, &mut field);
+                    // Tickets hold option ids: an option that still has tickets may not disappear.
+                    if let Some(lost) = same.options.iter().find(|old| {
+                        !field.options.iter().any(|o| o.id == old.id)
+                            && values.iter().any(|(_, value)| holds_option(value, &old.id))
+                    }) {
+                        return Err(Error::Conflict(format!(
+                            "tickets hold the option `{}` of `{}`: keep it in the file or remove it first",
+                            lost.name, field.key
+                        )));
+                    }
                 }
                 tx.upsert_custom_field(&field)?;
             }
@@ -142,6 +186,36 @@ impl Workspace {
             Ok(())
         })?;
         self.configuration()
+    }
+}
+
+/// Gives each option of an imported field the id of the option it stands for in the workspace, matched by
+/// id then by name, so the values tickets already hold keep pointing at it.
+fn merge_options(existing: &CustomField, imported: &mut CustomField) {
+    let mut ids: Vec<Option<String>> = imported
+        .options
+        .iter()
+        .map(|option| {
+            existing
+                .options
+                .iter()
+                .find(|o| o.id == option.id)
+                .map(|o| o.id.clone())
+        })
+        .collect();
+    for (index, option) in imported.options.iter().enumerate() {
+        if ids[index].is_none() {
+            ids[index] = existing
+                .options
+                .iter()
+                .find(|o| o.name.to_lowercase() == option.name.to_lowercase() && !ids.contains(&Some(o.id.clone())))
+                .map(|o| o.id.clone());
+        }
+    }
+    for (option, id) in imported.options.iter_mut().zip(ids) {
+        if let Some(id) = id {
+            option.id = id;
+        }
     }
 }
 

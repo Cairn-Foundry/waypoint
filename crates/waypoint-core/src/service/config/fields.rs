@@ -40,6 +40,15 @@ pub(super) fn check_option_names(options: &[SelectOption], field: &str) -> Resul
     Ok(())
 }
 
+/// Whether a stored select or multi-select value names this option.
+pub(super) fn holds_option(value: &Value, option_id: &str) -> bool {
+    match value {
+        Value::String(id) => id == option_id,
+        Value::Array(ids) => ids.iter().any(|id| id == option_id),
+        _ => false,
+    }
+}
+
 fn check_type_ids(types: &[TicketType], type_ids: Vec<String>) -> Result<Vec<String>> {
     type_ids
         .into_iter()
@@ -275,11 +284,7 @@ impl Workspace {
             let used: Vec<(String, Value)> = tx
                 .values_of_field(field_id)?
                 .into_iter()
-                .filter(|(_, value)| match value {
-                    Value::String(id) => id == option_id,
-                    Value::Array(ids) => ids.iter().any(|id| id == option_id),
-                    _ => false,
-                })
+                .filter(|(_, value)| holds_option(value, option_id))
                 .collect();
             if !used.is_empty()
                 && replacement.is_none()

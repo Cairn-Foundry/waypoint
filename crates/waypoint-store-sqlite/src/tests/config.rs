@@ -470,6 +470,77 @@ fn a_restored_field_keeps_the_card_limit_and_options_stay_distinct() {
     );
 }
 
+#[test]
+fn an_import_keeps_the_options_tickets_hold() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let size = ws
+        .create_custom_field(
+            &me,
+            NewCustomField {
+                key: "size".into(),
+                name: "Size".into(),
+                field_type: FieldType::Select,
+                options: Some(
+                    ["S", "M"]
+                        .map(|name| NewSelectOption {
+                            name: name.into(),
+                            color: None,
+                        })
+                        .into(),
+                ),
+                type_ids: None,
+                required_for_ready: None,
+                show_on_card: None,
+            },
+        )
+        .expect("field");
+    let medium = size.options.iter().find(|o| o.name == "M").expect("M").id.clone();
+    ws.create_tickets(&me, "DEMO", vec![ticket("Sized")]).expect("ticket");
+    let mut patch = empty_patch();
+    patch.custom_fields = Some([("size".to_owned(), json!("M"))].into());
+    ws.update_ticket(&me, "DEMO-1", patch).expect("size");
+    // The file of another workspace: the same names under other ids.
+    let file_with = |names: &[&str]| {
+        let mut file = ws.export_config().expect("export");
+        let field = file.custom_fields.iter_mut().find(|f| f.key == "size").expect("size");
+        field.id = "other-size".into();
+        field.options = names
+            .iter()
+            .map(|name| waypoint_api::SelectOption {
+                id: format!("other-{name}"),
+                name: (*name).into(),
+                color: "#71717A".into(),
+            })
+            .collect();
+        file
+    };
+    ws.import_config(&me, file_with(&["S", "m", "L"])).expect("merge");
+    let merged = ws.configuration().expect("config");
+    let merged = merged.custom_fields.iter().find(|f| f.key == "size").expect("size");
+    assert_eq!(merged.options.len(), 3);
+    assert!(merged.options.iter().any(|o| o.id == medium && o.name == "m"));
+    assert_eq!(
+        ws.get_ticket("DEMO-1").expect("ticket").custom_fields["size"],
+        json!(medium)
+    );
+    assert_eq!(
+        code(ws.import_config(&me, file_with(&["S", "L"])).expect_err("M is held")),
+        ErrorCode::Conflict
+    );
+    for bad in [&[][..], &["S", "s"][..], &[" "][..]] {
+        assert_eq!(
+            code(ws.import_config(&me, file_with(bad)).expect_err("bad options")),
+            ErrorCode::ValidationFailed,
+            "{bad:?}"
+        );
+    }
+    assert_eq!(
+        ws.get_ticket("DEMO-1").expect("ticket").custom_fields["size"],
+        json!(medium)
+    );
+}
+
 fn kind(name: &str) -> waypoint_api::NewTicketType {
     waypoint_api::NewTicketType {
         name: name.into(),
