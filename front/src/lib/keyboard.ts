@@ -16,6 +16,15 @@ export function isTyping(event: KeyboardEvent): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable || !!target.closest('.cm-editor');
 }
 
+/** A control that answers Enter itself (a button, a link, a switch...): a shortcut on Enter leaves it alone. */
+export function isOnControl(event: KeyboardEvent): boolean {
+  const target = event.target;
+  if (!(target instanceof Element)) return false;
+  return !!target.closest(
+    'button, a[href], summary, [role="button"], [role="link"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="option"], [role="menuitem"]',
+  );
+}
+
 /**
  * J / K / Enter over a list of ticket keys: moves a cursor and opens the ticket under it.
  * Returns the key under the cursor.

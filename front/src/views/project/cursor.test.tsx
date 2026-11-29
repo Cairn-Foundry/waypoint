@@ -23,4 +23,19 @@ describe('useTicketCursor', () => {
     fireEvent.keyDown(document.body, { key: 'j' });
     expect(screen.queryByText(/Change the priority/)).toBeNull();
   });
+
+  it('leaves Enter to a focused button while the cursor is set', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(
+      <>
+        <Harness />
+        <button type="button">Elsewhere</button>
+      </>,
+      client,
+    );
+    const button = await screen.findByRole('button', { name: 'Elsewhere' });
+    fireEvent.keyDown(document.body, { key: 'j' });
+    expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: 'Enter' })).toBe(false);
+  });
 });

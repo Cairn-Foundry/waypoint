@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { formatShortcut, isMac, moveCursor, recordShortcut, type RecordedKey } from '@/lib/keyboard';
+import { formatShortcut, isMac, isOnControl, moveCursor, recordShortcut, type RecordedKey } from '@/lib/keyboard';
 
 describe('moveCursor', () => {
   const keys = ['DEMO-1', 'DEMO-2', 'DEMO-3'];
@@ -17,6 +17,23 @@ describe('moveCursor', () => {
     expect(moveCursor(keys, 'DEMO-3', 1)).toBe('DEMO-3');
     expect(moveCursor(keys, 'DEMO-1', -1)).toBe('DEMO-1');
     expect(moveCursor([], 'DEMO-1', 1)).toBeNull();
+  });
+});
+
+describe('isOnControl', () => {
+  const keydownOn = (element: Element) => {
+    let event: KeyboardEvent | null = null;
+    element.addEventListener('keydown', (e) => (event = e as KeyboardEvent));
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    return event as unknown as KeyboardEvent;
+  };
+
+  it('tells a control, or anything inside one, from the page', () => {
+    document.body.innerHTML = '<button><span id="inside">Go</span></button><div role="switch" id="switch"></div><p id="text">Text</p>';
+    expect(isOnControl(keydownOn(document.getElementById('inside')!))).toBe(true);
+    expect(isOnControl(keydownOn(document.getElementById('switch')!))).toBe(true);
+    expect(isOnControl(keydownOn(document.getElementById('text')!))).toBe(false);
+    document.body.innerHTML = '';
   });
 });
 

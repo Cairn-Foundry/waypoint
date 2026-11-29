@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyHints } from '@/components/KeyHints';
 import { PICKER_KEYS, pickedTicket, TicketPicker, type PickerKind } from '@/components/ticket/pickers';
 import { useWindowKeydown } from '@/lib/hooks';
-import { isTyping, moveCursor, useFormatShortcut } from '@/lib/keyboard';
+import { isOnControl, isTyping, moveCursor, useFormatShortcut } from '@/lib/keyboard';
 import { useOpenTicket } from '@/lib/ui';
 
 /** The keys of the cursor, in the hint bar of the board and of the list. */
@@ -47,7 +47,7 @@ export function useTicketCursor(tickets: TicketSummary[]) {
       });
       return;
     }
-    if (key === 'Enter' && cursor) {
+    if (key === 'Enter' && cursor && !isOnControl(event)) {
       event.preventDefault();
       open(cursor);
       return;
