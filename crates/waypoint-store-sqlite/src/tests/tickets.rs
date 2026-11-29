@@ -490,6 +490,42 @@ fn a_ticket_moved_back_and_forth_keeps_every_key() {
     }
 }
 
+/// A status archived while a ticket sat in the trash never swallows it on restore.
+#[test]
+fn a_ticket_restored_from_an_archived_status_lands_in_its_category_default() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let parked = ws
+        .create_status(
+            &me,
+            waypoint_api::NewStatus {
+                category: Category::Draft,
+                name: "Parked".into(),
+                color: None,
+            },
+        )
+        .expect("status");
+    ws.create_tickets(&me, "DEMO", vec![ticket("Parked work")])
+        .expect("ticket");
+    ws.set_status(&me, "DEMO-1", "Parked", false, None).expect("parked");
+    ws.delete_ticket(&me, "DEMO-1").expect("delete");
+    ws.update_status(
+        &me,
+        &parked.id,
+        serde_json::from_value(json!({ "archived": true })).expect("patch"),
+    )
+    .expect("archive");
+    let restored = ws.restore_ticket(&me, "DEMO-1").expect("restore");
+    let config = ws.configuration().expect("config");
+    let draft = config
+        .statuses
+        .iter()
+        .find(|s| s.category == Category::Draft && s.is_default)
+        .expect("default draft");
+    assert_eq!(restored.status_id, draft.id);
+    assert_eq!(restored.category, Category::Draft);
+}
+
 /// A ticket in the trash keeps its place: a ticket created meanwhile never takes the same one.
 #[test]
 fn a_restored_ticket_never_shares_a_position() {

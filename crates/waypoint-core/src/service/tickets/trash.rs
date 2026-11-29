@@ -6,9 +6,10 @@
 use serde_json::json;
 use waypoint_api::Ticket;
 
+use crate::rules::position;
 use crate::service::{Entity, find_ticket, find_ticket_any, require_human};
 use crate::store::TicketQuery;
-use crate::{ActorCtx, Result, Workspace};
+use crate::{ActorCtx, Loaded, Result, Workspace};
 
 impl Workspace {
     /// Sends a ticket to the trash. Only a human deletes, from the application.
@@ -25,10 +26,23 @@ impl Workspace {
     pub fn restore_ticket(&self, ctx: &ActorCtx, key: &str) -> Result<Ticket> {
         require_human(ctx, "restore a ticket")?;
         let id = self.write(|tx| {
+            let loaded = Loaded::load(tx)?;
             let mut ticket = find_ticket_any(tx, key)?;
             ticket.deleted_at = None;
+            let mut payload = json!({});
+            // Its status may have been archived while it sat in the trash: a ticket there would vanish from
+            // the board, so it comes back in the default status of the same category.
+            let status = loaded.status(&ticket.status_id)?;
+            if status.archived_at.is_some() {
+                let target = loaded.default_status(status.category)?;
+                payload = json!({ "status": { "from": status.name, "to": target.name } });
+                ticket.status_id = target.id.clone();
+                ticket.position =
+                    position::after(tx.last_position(ticket.project_id.as_deref(), &target.id)?.as_deref());
+            }
+            ticket.updated_at = self.now();
             tx.update_ticket(&ticket)?;
-            self.log(tx, ctx, Entity::ticket(&ticket), "ticket.restored", json!({}))?;
+            self.log(tx, ctx, Entity::ticket(&ticket), "ticket.restored", payload)?;
             Ok(ticket.id)
         })?;
         self.ticket_view(&id)
