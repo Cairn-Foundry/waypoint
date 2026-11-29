@@ -19,20 +19,15 @@ impl Workspace {
                 settings.dor = dor;
             }
             if let Some(days) = patch.stale_ticket_days {
-                if !(1..=365).contains(&days) {
-                    return Err(Error::invalid("stale_ticket_days", "between 1 and 365"));
-                }
                 settings.stale_ticket_days = days;
             }
             if let Some(days) = patch.stale_project_days {
-                if !(1..=365).contains(&days) {
-                    return Err(Error::invalid("stale_project_days", "between 1 and 365"));
-                }
                 settings.stale_project_days = days;
             }
             if let Some(shortcut) = patch.capture_shortcut {
-                settings.capture_shortcut = clean_text("capture_shortcut", &shortcut, 60, true)?;
+                settings.capture_shortcut = shortcut;
             }
+            let settings = checked_settings(settings)?;
             write_settings(tx, &settings)?;
             self.log(
                 tx,
@@ -44,4 +39,18 @@ impl Workspace {
             Ok(settings)
         })
     }
+}
+
+/// The settings as they may be stored: the same bounds for an edit and an imported file.
+pub(super) fn checked_settings(mut settings: Settings) -> Result<Settings> {
+    for (field, days) in [
+        ("stale_ticket_days", settings.stale_ticket_days),
+        ("stale_project_days", settings.stale_project_days),
+    ] {
+        if !(1..=365).contains(&days) {
+            return Err(Error::invalid(field, "between 1 and 365"));
+        }
+    }
+    settings.capture_shortcut = clean_text("capture_shortcut", &settings.capture_shortcut, 60, true)?;
+    Ok(settings)
 }

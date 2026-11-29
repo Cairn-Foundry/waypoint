@@ -298,3 +298,69 @@ fn a_server_seeds_without_human_and_adds_members() {
     ws.ensure_agent("demo-agent").expect("agent");
     assert!(ws.create_human("demo-agent", "Taken").is_err());
 }
+
+#[test]
+fn an_import_never_moves_or_archives_a_status_that_holds_tickets() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_status(
+        &me,
+        NewStatus {
+            category: Category::Draft,
+            name: "Second draft".into(),
+            color: None,
+        },
+    )
+    .expect("status");
+    ws.create_tickets(&me, "DEMO", vec![ticket("Held")]).expect("ticket");
+    let held = ws.get_ticket("DEMO-1").expect("ticket").status_id;
+    let edited = |edit: &dyn Fn(&mut waypoint_api::Status)| {
+        let mut file = ws.export_config().expect("export");
+        edit(file.statuses.iter_mut().find(|s| s.id == held).expect("status"));
+        file
+    };
+    let moved = ws.import_config(&me, edited(&|s| s.category = Category::Done));
+    assert_eq!(code(moved.expect_err("category change")), ErrorCode::Conflict);
+    let archived = ws.import_config(&me, edited(&|s| s.archived_at = Some("2026-11-02T09:00:00Z".into())));
+    assert_eq!(code(archived.expect_err("archive")), ErrorCode::Conflict);
+    assert_eq!(ws.get_ticket("DEMO-1").expect("ticket").category, Category::Draft);
+}
+
+#[test]
+fn an_import_checks_its_settings_and_the_merged_limits() {
+    let (ws, me) = workspace();
+    let mut file = ws.export_config().expect("export");
+    file.settings.stale_ticket_days = 0;
+    assert_eq!(
+        code(ws.import_config(&me, file).expect_err("zero days")),
+        ErrorCode::ValidationFailed
+    );
+    for n in 0..7 {
+        ws.create_ticket_type(
+            &me,
+            waypoint_api::NewTicketType {
+                name: format!("Kind {n}"),
+                icon: None,
+                color: None,
+                template: None,
+            },
+        )
+        .expect("type");
+    }
+    // Ten types in the file, ten in the workspace: seventeen once merged.
+    let other = workspace().0;
+    let mut file = other.export_config().expect("export");
+    let base = file.types[0].clone();
+    for n in 0..7 {
+        file.types.push(waypoint_api::TicketType {
+            id: format!("other-kind-{n}"),
+            name: format!("Other kind {n}"),
+            ..base.clone()
+        });
+    }
+    assert_eq!(
+        code(ws.import_config(&me, file).expect_err("merged limit")),
+        ErrorCode::ValidationFailed
+    );
+    assert_eq!(ws.configuration().expect("config").types.len(), 10);
+}

@@ -4,8 +4,9 @@
 //! The portable configuration file: export it from one workspace, merge it into another.
 
 use serde_json::json;
-use waypoint_api::{Category, ConfigFile, Configuration, Status};
+use waypoint_api::{Category, ConfigFile, Configuration, CustomField, Status, TicketType};
 
+use super::settings::checked_settings;
 use super::{CONFIG_SCHEMA_VERSION, LIMITS, read_settings, write_settings};
 use crate::rules::{is_valid_color, is_valid_field_key};
 use crate::service::{Entity, require_human};
@@ -34,37 +35,8 @@ impl Workspace {
                 format!("this version reads schemaVersion {CONFIG_SCHEMA_VERSION}"),
             ));
         }
-        for category in Category::ALL {
-            let count = file
-                .statuses
-                .iter()
-                .filter(|s| s.category == category && s.archived_at.is_none())
-                .count() as u32;
-            if count == 0 || count > LIMITS.statuses_per_category {
-                return Err(Error::invalid(
-                    "statuses",
-                    format!(
-                        "the category {} needs 1 to {} statuses",
-                        category.as_str(),
-                        LIMITS.statuses_per_category
-                    ),
-                ));
-            }
-        }
-        if file.types.iter().filter(|t| t.archived_at.is_none()).count() as u32 > LIMITS.ticket_types
-            || file.types.is_empty()
-        {
-            return Err(Error::invalid(
-                "types",
-                format!("1 to {} ticket types", LIMITS.ticket_types),
-            ));
-        }
-        if file.custom_fields.iter().filter(|f| f.archived_at.is_none()).count() as u32 > LIMITS.active_custom_fields {
-            return Err(Error::invalid(
-                "custom_fields",
-                format!("{} active custom fields at most", LIMITS.active_custom_fields),
-            ));
-        }
+        check_limits(&file.statuses, &file.types, &file.custom_fields)?;
+        let settings = checked_settings(file.settings.clone())?;
         let mut issues = crate::Issues::default();
         for status in &file.statuses {
             issues.check(
@@ -89,6 +61,22 @@ impl Workspace {
                     .iter()
                     .find(|s| s.id == status.id || (s.category == status.category && s.name == status.name))
                 {
+                    let is_moved = same.category != status.category;
+                    let is_archived = same.archived_at.is_none() && status.archived_at.is_some();
+                    if is_moved || is_archived {
+                        let held = tx
+                            .list_tickets(&crate::store::TicketQuery {
+                                status_id: Some(same.id.clone()),
+                                ..Default::default()
+                            })?
+                            .len();
+                        if held > 0 {
+                            return Err(Error::Conflict(format!(
+                                "{held} tickets are in the status `{}`: move them before changing its category or archiving it",
+                                same.name
+                            )));
+                        }
+                    }
                     status.id = same.id.clone();
                 }
                 tx.upsert_status(&status)?;
@@ -126,6 +114,7 @@ impl Workspace {
                 }
                 tx.upsert_label(&label)?;
             }
+            check_limits(&tx.statuses()?, &tx.ticket_types()?, &tx.custom_fields()?)?;
             // A category must end with exactly one default status.
             let statuses = tx.statuses()?;
             for category in Category::ALL {
@@ -142,7 +131,7 @@ impl Workspace {
                     }
                 }
             }
-            write_settings(tx, &file.settings)?;
+            write_settings(tx, &settings)?;
             self.log(
                 tx,
                 ctx,
@@ -154,4 +143,38 @@ impl Workspace {
         })?;
         self.configuration()
     }
+}
+
+/// The limits of the configuration, held by the file and again by the workspace it is merged into.
+fn check_limits(statuses: &[Status], types: &[TicketType], fields: &[CustomField]) -> Result<()> {
+    for category in Category::ALL {
+        let count = statuses
+            .iter()
+            .filter(|s| s.category == category && s.archived_at.is_none())
+            .count() as u32;
+        if count == 0 || count > LIMITS.statuses_per_category {
+            return Err(Error::invalid(
+                "statuses",
+                format!(
+                    "the category {} needs 1 to {} statuses",
+                    category.as_str(),
+                    LIMITS.statuses_per_category
+                ),
+            ));
+        }
+    }
+    let active_types = types.iter().filter(|t| t.archived_at.is_none()).count() as u32;
+    if active_types == 0 || active_types > LIMITS.ticket_types {
+        return Err(Error::invalid(
+            "types",
+            format!("1 to {} ticket types", LIMITS.ticket_types),
+        ));
+    }
+    if fields.iter().filter(|f| f.archived_at.is_none()).count() as u32 > LIMITS.active_custom_fields {
+        return Err(Error::invalid(
+            "custom_fields",
+            format!("{} active custom fields at most", LIMITS.active_custom_fields),
+        ));
+    }
+    Ok(())
 }
