@@ -80,11 +80,22 @@ pub fn is_valid_method(method: &str) -> bool {
 
 fn answer(mut response: ureq::http::Response<ureq::Body>) -> Result<Value, ErrorBody> {
     let status = response.status().as_u16();
-    let text = response.body_mut().read_to_string().unwrap_or_default();
-    let value: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let read = response.body_mut().read_to_string();
     if (200..300).contains(&status) {
-        return Ok(value);
+        // A success the shell cannot read (cut short, too large, a proxy page) is an error, never
+        // a `null` the page would show as an empty answer.
+        return read
+            .map_err(|failure| format!("the answer of the server cannot be read: {failure}"))
+            .and_then(|text| {
+                serde_json::from_str(&text)
+                    .map_err(|_| "the server answered with something that is not JSON".to_owned())
+            })
+            .map_err(|message| ErrorBody::new(ErrorCode::Internal, message));
     }
+    let value: Value = read
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or(Value::Null);
     Err(serde_json::from_value::<ErrorBody>(value).unwrap_or_else(|_| {
         let code = if status == 401 {
             ErrorCode::Unauthorized
@@ -205,6 +216,32 @@ mod tests {
         assert!(!is_valid_method("../auth/logout"));
         assert!(!is_valid_method("x?y=1"));
         assert!(!is_valid_method(""));
+    }
+
+    fn response(status: u16, body: &'static str) -> ureq::http::Response<ureq::Body> {
+        ureq::http::Response::builder()
+            .status(status)
+            .body(ureq::Body::builder().data(body))
+            .expect("response")
+    }
+
+    #[test]
+    fn a_success_that_is_not_json_is_an_error_not_a_null() {
+        assert_eq!(
+            answer(response(200, "{\"handle\":\"sam\"}")).expect("json")["handle"],
+            "sam"
+        );
+        assert_eq!(
+            answer(response(200, "null")).expect("null is a valid answer"),
+            Value::Null
+        );
+        for body in ["", "<html>sign in</html>", "{\"cut"] {
+            assert_eq!(answer(response(200, body)).expect_err(body).code, ErrorCode::Internal);
+        }
+        assert_eq!(
+            answer(response(401, "<html>")).expect_err("401").code,
+            ErrorCode::Unauthorized
+        );
     }
 
     #[test]
