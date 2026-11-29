@@ -51,6 +51,27 @@ pub fn sign_in(agent: &ureq::Agent, url: &str, handle: &str, password: &str) -> 
         .ok_or_else(|| "the server answered without a session".to_owned())
 }
 
+/// Ends on its server the session of a profile this machine forgets: the file no longer holds it, but
+/// the server would honour it for 30 days. A personal access token is left alone: the person revokes
+/// it in the settings of the server. `Err` says why the session may still be open.
+pub fn sign_out(agent: &ureq::Agent, profile: &Profile) -> Result<(), String> {
+    if profile.kind() != ProfileKind::Session {
+        return Ok(());
+    }
+    // A profile saved before the address rules were tight never sends its token in clear.
+    check_url(&profile.url)?;
+    let response = agent
+        .post(format!("{}/api/auth/logout", profile.url))
+        .header("Authorization", &format!("Bearer {}", profile.token))
+        .send_empty()
+        .map_err(|error| format!("the server cannot be reached: {error}"))?;
+    match response.status().as_u16() {
+        // A 401: the session had already ended.
+        200..=299 | 401 => Ok(()),
+        status => Err(format!("the server answered HTTP {status}")),
+    }
+}
+
 fn rpc_error(id: Value, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": message } })
 }

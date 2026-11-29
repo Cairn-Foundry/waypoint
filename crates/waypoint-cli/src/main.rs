@@ -240,7 +240,11 @@ fn profile(args: &[String]) -> Result<(), Failure> {
             };
             let profile = remote::Profile { url, token };
             let kind = profile.kind();
-            remote::update(|all| Ok(all.insert(name.clone(), profile))).map_err(fail)?;
+            let fresh = profile.token.clone();
+            let replaced = remote::update(|all| Ok(all.insert(name.clone(), profile))).map_err(fail)?;
+            if let Some(old) = replaced.filter(|old| old.token != fresh) {
+                sign_out(name, &old);
+            }
             match kind {
                 remote::ProfileKind::Session => println!(
                     "profile {name} signed in; open it in the application, or connect a client with `waypoint mcp --profile {name}`"
@@ -262,13 +266,24 @@ fn profile(args: &[String]) -> Result<(), Failure> {
             Ok(())
         }
         [command, name] if command == "remove" => {
-            remote::update(|all| all.remove(name).ok_or_else(|| format!("no profile {name}"))).map_err(fail)?;
+            let removed =
+                remote::update(|all| all.remove(name).ok_or_else(|| format!("no profile {name}"))).map_err(fail)?;
+            sign_out(name, &removed);
             println!("profile {name} removed");
             Ok(())
         }
         _ => Err(usage(
             "profile takes add <name> <url> [--handle <handle> | --token], list or remove <name>",
         )),
+    }
+}
+
+/// Ends the session of a profile the file no longer holds. Best effort, after the file changed: a
+/// server out of reach never keeps a profile from going, it only leaves a warning.
+fn sign_out(name: &str, profile: &remote::Profile) {
+    let agent = remote::agent(std::time::Duration::from_secs(5));
+    if let Err(reason) = remote::sign_out(&agent, profile) {
+        eprintln!("waypoint: could not end the session of the former profile {name} on its server: {reason}");
     }
 }
 
