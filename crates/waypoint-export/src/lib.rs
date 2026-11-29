@@ -131,19 +131,16 @@ fn link(title: &str, url: &str) -> String {
 }
 
 /// A comment body keeps its markdown, but a line of it never passes for the heading that opens a
-/// comment, which names its author.
+/// comment, which names its author. Code blocks stay as written.
 fn comment_body(body: &str) -> String {
-    body.trim_end()
-        .lines()
-        .map(|line| {
-            if line.trim_start_matches(' ').starts_with('#') && line.len() - line.trim_start_matches(' ').len() < 4 {
-                format!("\\{}", line.trim_start_matches(' '))
-            } else {
-                line.to_owned()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    map_lines(body.trim_end(), |line, is_code| {
+        let trimmed = line.trim_start_matches(' ');
+        if !is_code && trimmed.starts_with('#') && indent_of(line) < 4 {
+            format!("\\{trimmed}")
+        } else {
+            line.to_owned()
+        }
+    })
 }
 
 /// The indentation of a line in spaces: from four on, a line is indented code, not a heading or a fence.
@@ -689,6 +686,15 @@ mod tests {
             comment_body("done\n### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code"),
             "done\n\\### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code"
         );
+    }
+
+    #[test]
+    fn a_comment_keeps_its_code_blocks_as_written() {
+        assert_eq!(
+            comment_body("```sh\n# a shell comment\n```\n# Heading"),
+            "```sh\n# a shell comment\n```\n\\# Heading"
+        );
+        assert_eq!(comment_body("~~~\n# code"), "~~~\n# code\n~~~");
     }
 
     fn summary(id: usize) -> TicketSummary {
