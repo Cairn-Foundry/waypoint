@@ -464,6 +464,31 @@ async fn a_token_opens_mcp_until_revoked() {
 }
 
 #[tokio::test]
+async fn a_token_name_is_refused_as_invalid_and_a_failed_write_as_internal() {
+    let s = setup();
+    let session = bearer_of(&s.app, "sam").await;
+    let create = |name: String| {
+        post("/api/tokens")
+            .header(header::AUTHORIZATION, format!("Bearer {session}"))
+            .body(json_body(json!({ "name": name })))
+            .expect("request")
+    };
+    let long = send(&s.app, create("x".repeat(81))).await;
+    assert_eq!(long.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(long.body["code"], "validation_failed");
+    let conn = rusqlite::Connection::open(s._dir.path().join("auth.db")).expect("open");
+    conn.execute_batch("ALTER TABLE token RENAME TO token_gone")
+        .expect("break");
+    let failed = send(&s.app, create("demo-agent".into())).await;
+    assert_eq!(failed.status, StatusCode::INTERNAL_SERVER_ERROR, "{:?}", failed.body);
+    assert_eq!(failed.body["code"], "internal");
+    assert_eq!(
+        failed.body["message"], "internal error",
+        "a storage error never reaches the page"
+    );
+}
+
+#[tokio::test]
 async fn an_mcp_batch_is_bounded_and_flat() {
     let s = setup();
     let actor_id = human(&s.state, "alex").actor_id;

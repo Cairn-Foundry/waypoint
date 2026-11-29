@@ -135,6 +135,16 @@ pub fn check_password(password: &str) -> Result<()> {
     Ok(())
 }
 
+/// The name of a token as it is stored, or why it cannot be one: checked apart from the storage, so a
+/// caller tells a wrong name from a failed write.
+pub fn check_token_name(name: &str) -> Result<&str> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err(AuthError("a token needs a name of 80 characters at most".into()));
+    }
+    Ok(name)
+}
+
 pub struct AuthStore {
     conn: Mutex<Connection>,
     /// A hash checked when the handle is unknown, so a wrong handle costs as long as a wrong password.
@@ -411,10 +421,7 @@ impl AuthStore {
 
     /// A new personal access token; the secret is returned once and never stored.
     pub fn create_token(&self, actor_id: &str, name: &str) -> Result<(TokenInfo, String)> {
-        let name = name.trim();
-        if name.is_empty() || name.chars().count() > 80 {
-            return Err(AuthError("a token needs a name of 80 characters at most".into()));
-        }
+        let name = check_token_name(name)?;
         let secret = new_secret(TOKEN_PREFIX);
         let info = TokenInfo {
             id: URL_SAFE_NO_PAD.encode(random_bytes::<12>()),

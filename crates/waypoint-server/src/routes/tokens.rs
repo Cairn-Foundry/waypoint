@@ -13,9 +13,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use waypoint_api::ErrorCode;
 
-use crate::AppState;
 use crate::error::{ApiError, ApiResult, blocking};
 use crate::extract::{ApiJson, Authed};
+use crate::{AppState, auth};
 
 pub(crate) async fn list_tokens(State(state): State<Arc<AppState>>, authed: Authed) -> ApiResult<Json<Value>> {
     authed.require_session()?;
@@ -35,16 +35,13 @@ pub(crate) async fn create_token(
     ApiJson(input): ApiJson<NewToken>,
 ) -> ApiResult<Response> {
     authed.require_session()?;
+    auth::check_token_name(&input.name).map_err(|error| ApiError::new(ErrorCode::ValidationFailed, error.0))?;
     let auth = state.auth.clone();
-    let created = blocking(move || auth.create_token(&authed.user.actor_id, &input.name)).await?;
-    match created {
-        Ok((info, secret)) => {
-            let mut body = json!(info);
-            body["token"] = json!(secret);
-            Ok((StatusCode::CREATED, Json(body)).into_response())
-        }
-        Err(error) => Err(ApiError::new(ErrorCode::ValidationFailed, error.0)),
-    }
+    // The name is valid: what fails from here is the storage, which the person cannot fix.
+    let (info, secret) = blocking(move || auth.create_token(&authed.user.actor_id, &input.name)).await??;
+    let mut body = json!(info);
+    body["token"] = json!(secret);
+    Ok((StatusCode::CREATED, Json(body)).into_response())
 }
 
 pub(crate) async fn revoke_token(
