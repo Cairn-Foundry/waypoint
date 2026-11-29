@@ -8,6 +8,7 @@ import { createFakeClient, fullTicket, summary } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 import { CaptureForm, taggedKey } from '@/views/inbox/CaptureForm';
 import { groupCaptures, groupOf } from '@/views/inbox/grouping';
+import { InboxView } from '@/views/InboxView';
 
 function capture(key: string, createdAt: string, title = key) {
   return summary({ id: key, key, title, project_id: null, project_key: null, category: 'triage', created_at: createdAt });
@@ -77,5 +78,26 @@ describe('CaptureForm', () => {
     fireEvent.submit(input.closest('form') as HTMLFormElement);
     await waitFor(() => expect(capture).toHaveBeenCalled());
     await waitFor(() => expect(updateTicket).toHaveBeenCalledWith('INBOX-1', { type: 't-bug' }));
+  });
+});
+
+describe('InboxView', () => {
+  it('keeps the cursor on a capture whose key changes with its project', async () => {
+    const now = new Date().toISOString();
+    let captures = [capture('INBOX-1', now, 'Night mode'), capture('INBOX-2', '2026-11-01T09:00:00.000Z', 'Sound')];
+    const updateTicket = vi.fn(async (key: string) => {
+      captures = captures.map((item) => (item.key === key ? { ...item, key: 'DEMO-14', project_id: 'p-demo', project_key: 'DEMO' } : item));
+      return fullTicket({ key: 'DEMO-14' });
+    });
+    const { client } = createFakeClient({
+      updateTicket,
+      listTickets: async () => ({ items: captures, next_cursor: null, total: captures.length }),
+    });
+    renderWithApp(<InboxView />, client);
+    fireEvent.click(await screen.findByText('Sound'));
+    await screen.findAllByText('Demo app');
+    fireEvent.keyDown(window, { key: '1' });
+    await waitFor(() => expect(updateTicket).toHaveBeenCalledWith('INBOX-2', { project: 'DEMO' }));
+    await waitFor(() => expect(document.querySelector('[aria-current="true"]')?.getAttribute('data-ticket-key')).toBe('DEMO-14'));
   });
 });

@@ -41,21 +41,22 @@ export function InboxView() {
 
   const groups = useMemo(() => groupCaptures(tickets, query, new Date()), [tickets, query]);
   const ordered = useMemo(() => groups.flatMap((g) => g.items), [groups]);
-  const keys = useMemo(() => ordered.map((ticket) => ticket.key), [ordered]);
-  const current = ordered.find((ticket) => ticket.key === cursor) ?? ordered[0];
+  // The cursor holds the id: assigning a project changes the key of the capture (INBOX-7 to DEMO-14).
+  const ids = useMemo(() => ordered.map((ticket) => ticket.id), [ordered]);
+  const current = ordered.find((ticket) => ticket.id === cursor) ?? ordered[0];
   const oldest = ordered[ordered.length - 1];
 
   const remove = useAction((client, key: string) => client.deleteTicket(key));
 
   /** After a capture leaves the inbox, the cursor lands on the next one. */
-  const leave = (key: string) => {
-    const index = keys.indexOf(key);
-    setCursor(keys[index + 1] ?? keys[index - 1] ?? null);
+  const leave = (id: string) => {
+    const index = ids.indexOf(id);
+    setCursor(ids[index + 1] ?? ids[index - 1] ?? null);
   };
 
   const toDraft = async (ticket: TicketSummary) => {
     if (!ticket.project_id) return;
-    if (await changeStatus({ key: ticket.key, status: 'draft' })) leave(ticket.key);
+    if (await changeStatus({ key: ticket.key, status: 'draft' })) leave(ticket.id);
   };
 
   useWindowKeydown((event) => {
@@ -74,7 +75,7 @@ export function InboxView() {
     if (event.metaKey || event.ctrlKey) return;
     if (key === 'j' || key === 'k') {
       event.preventDefault();
-      setCursor(moveCursor(keys, current.key, key === 'j' ? 1 : -1));
+      setCursor(moveCursor(ids, current.id, key === 'j' ? 1 : -1));
     } else if (key === 'd' || (key === 'Enter' && !(event.target as HTMLElement).closest('button, a, select'))) {
       event.preventDefault();
       void toDraft(current);
@@ -149,7 +150,7 @@ export function InboxView() {
                 </div>
                 {items.map((ticket) => {
                   const project = projects.find((p) => p.id === ticket.project_id);
-                  const isCurrent = ticket.key === current?.key;
+                  const isCurrent = ticket.id === current?.id;
                   return (
                     <button
                       key={ticket.id}
@@ -157,7 +158,7 @@ export function InboxView() {
                       role="listitem"
                       data-ticket-key={ticket.key}
                       aria-current={isCurrent || undefined}
-                      onClick={() => setCursor(ticket.key)}
+                      onClick={() => setCursor(ticket.id)}
                       onDoubleClick={() => open(ticket.key)}
                       className={cn(
                         'grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-1.5 rounded-lg px-2.5 py-2 text-left',
@@ -204,7 +205,7 @@ export function InboxView() {
         confirmLabel={t('common.actions.delete')}
         onConfirm={() => {
           if (toDelete) {
-            leave(toDelete.key);
+            leave(toDelete.id);
             void remove.run(toDelete.key);
           }
           setToDelete(null);
