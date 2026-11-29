@@ -9,6 +9,7 @@ use waypoint_api::{Category, MoveTicket, Ticket};
 use super::{key_of, why_blocked};
 use crate::rules::position;
 use crate::service::{Entity, find_ticket};
+use crate::store::TicketQuery;
 use crate::{ActorCtx, Error, Loaded, Result, Workspace};
 
 impl Workspace {
@@ -56,8 +57,28 @@ impl Workspace {
                     _ => Ok(None),
                 }
             };
-            let lower = neighbour(&input.after)?;
-            let upper = neighbour(&input.before)?;
+            let mut lower = neighbour(&input.after)?;
+            let mut upper = neighbour(&input.before)?;
+            // `after: null` means the top and `before: null` the bottom: with no key on either side they name an
+            // end of the column, never the empty range, whose midpoint would tie with another ticket.
+            if lower.is_none() && upper.is_none() && (input.after.is_some() || input.before.is_some()) {
+                let column: Vec<String> = tx
+                    .list_tickets(&TicketQuery {
+                        project_id: ticket.project_id.clone(),
+                        without_project: ticket.project_id.is_none(),
+                        status_id: Some(ticket.status_id.clone()),
+                        ..Default::default()
+                    })?
+                    .into_iter()
+                    .filter(|row| row.ticket.id != ticket.id)
+                    .map(|row| row.ticket.position)
+                    .collect();
+                if input.after.is_some() && input.before.is_none() {
+                    upper = column.iter().min().cloned();
+                } else {
+                    lower = column.iter().max().cloned();
+                }
+            }
             if input.after.is_some() || input.before.is_some() {
                 ticket.position = position::between(lower.as_deref(), upper.as_deref());
                 ticket.updated_at = self.now();
