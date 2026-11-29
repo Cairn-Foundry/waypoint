@@ -17,6 +17,8 @@ class NoResizeObserver {
 }
 globalThis.ResizeObserver ??= NoResizeObserver as unknown as typeof ResizeObserver;
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
+// jsdom prints "not implemented" for every scroll of the window, which buries the warnings that matter.
+window.scrollTo = () => {};
 // ...and what Radix Select reads from the pointer.
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.setPointerCapture ??= () => {};
