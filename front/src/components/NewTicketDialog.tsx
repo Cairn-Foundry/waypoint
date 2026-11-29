@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { PriorityBars, TypeIcon } from '@/components/bits';
 import { MarkdownField } from '@/components/ticket/DescriptionEditor';
 import { OptionSelect } from '@/components/OptionSelect';
+import { useChangeStatus } from '@/components/StatusGate';
 import { PRIORITIES } from '@/components/ticket/pickers';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -65,8 +66,14 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
     if (isUntouchedDescription(text, type?.template)) setDescription(null);
     setTypeId(id);
   };
-  const statuses = activeStatuses(config).filter((s) => s.category !== 'triage');
+  // A cancellation needs a reason a new ticket has not got: it is cancelled afterwards, if ever.
+  const statuses = activeStatuses(config).filter((s) => s.category !== 'triage' && s.category !== 'cancelled');
   const draftDefault = statuses.find((s) => s.category === 'draft' && s.is_default);
+  const chosen = statuses.find((s) => s.id === status);
+  // Past draft the core checks the Definition of Ready and the blocks: the ticket is created in draft,
+  // then moved through the gate, which explains a refusal and lets the person force it.
+  const isGated = chosen !== undefined && chosen.category !== 'draft';
+  const changeStatus = useChangeStatus();
 
   const reset = () => {
     setTitle('');
@@ -82,7 +89,7 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
       const input: NewTicket = { title: title.trim(), description: text, priority };
       if (type) input.type = type.id;
       if (milestone) input.milestone = milestone;
-      if (status) input.status = status;
+      if (chosen && !isGated) input.status = chosen.id;
       if (labels.length) input.labels = labels;
       const all = criterion.trim() ? [...criteria, criterion.trim()] : criteria;
       if (all.length) input.acceptance_criteria = all;
@@ -91,6 +98,7 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
     {
       onSuccess: (created) => {
         const key = created[0]?.key;
+        if (key && chosen && isGated) void changeStatus({ key, status: chosen.id });
         if (isAnother) {
           reset();
           return;
@@ -234,7 +242,7 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
             <OptionSelect
               id="new-ticket-status"
               className="w-full"
-              value={status || draftDefault?.id || ''}
+              value={chosen?.id ?? draftDefault?.id ?? ''}
               onValueChange={setStatus}
               options={statuses.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
             />

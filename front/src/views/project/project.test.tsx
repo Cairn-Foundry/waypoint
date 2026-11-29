@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { isUntouchedDescription, NewTicketDialog } from '@/components/NewTicketDialog';
 import { SessionContext, type Session } from '@/lib/session';
-import { configuration, createFakeClient, milestone, project, tickets } from '@/test/fake-client';
+import { configuration, createFakeClient, fullTicket, milestone, project, tickets } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 
 import { BoardTab } from './BoardTab';
@@ -40,6 +40,15 @@ describe('BoardTab', () => {
     expect(await screen.findByText('DEMO-2 - Change the priority')).toBeTruthy();
   });
 
+  it('offers no new ticket in a cancelled column', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(<BoardTab detail={detail} filters={emptyFilters} onFilters={noop} />, client);
+    fireEvent.click(await screen.findByRole('button', { name: /^Unfold Cancelled/ }));
+    await screen.findByRole('region', { name: 'Cancelled' });
+    expect(screen.queryByRole('button', { name: 'Add a ticket in Cancelled' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add a ticket in Ready' })).toBeTruthy();
+  });
+
   it('sends the filters to the core', async () => {
     const { client, calls } = createFakeClient();
     const filters = { ...emptyFilters, priority: 'high' as const, text: 'queue' };
@@ -51,7 +60,7 @@ describe('BoardTab', () => {
 
 describe('ListTab', () => {
   it('groups by status and changes a status in place through the gate', async () => {
-    const { client, calls } = createFakeClient();
+    const { client, calls } = createFakeClient({ createTickets: async () => [fullTicket({ key: 'DEMO-7' })] });
     renderWithApp(<ListTab detail={detail} filters={emptyFilters} onFilters={noop} />, client);
     const select = await screen.findByLabelText('Status', { selector: '#status-DEMO-2' });
     fireEvent.keyDown(select, { key: 'Enter' });
@@ -113,6 +122,25 @@ describe('NewTicketDialog', () => {
       ]);
     });
   });
+  it('offers no cancelled status', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(<NewTicketDialog defaults={{ project: 'DEMO' }} onClose={noop} />, client);
+    fireEvent.keyDown(await screen.findByLabelText('Status'), { key: 'Enter' });
+    expect(await screen.findByRole('option', { name: 'Ready' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Cancelled' })).toBeNull();
+  });
+
+  it('creates a ticket in draft, then moves it to a later status through the gate', async () => {
+    const { client, calls } = createFakeClient({ createTickets: async () => [fullTicket({ key: 'DEMO-7' })] });
+    renderWithApp(<NewTicketDialog defaults={{ project: 'DEMO', status: 's-ready' }} onClose={noop} />, client);
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Night mode' } });
+    fireEvent.keyDown(screen.getByLabelText('Title'), { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(calls.some(([method]) => method === 'setStatus')).toBe(true));
+    const input = calls.find(([method]) => method === 'createTickets')?.[1][1] as Record<string, unknown>[];
+    expect(input[0]).not.toHaveProperty('status');
+    expect(calls.find(([method]) => method === 'setStatus')?.[1]).toEqual(['DEMO-7', 's-ready', { force: false }]);
+  });
+
   it('creates one ticket on Cmd+Enter inside the description editor', async () => {
     const { client, calls } = createFakeClient();
     renderWithApp(<NewTicketDialog defaults={{ project: 'DEMO' }} onClose={noop} />, client);

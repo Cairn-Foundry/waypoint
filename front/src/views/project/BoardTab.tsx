@@ -100,15 +100,18 @@ function Column({
         <StatusDot color={status.color} />
         <h2 className="m-0 text-[13px] font-semibold">{status.name}</h2>
         <span className="text-xs text-muted-foreground">{tickets.length}</span>
-        <button
-          type="button"
-          aria-label={t('project.board.add', { name: status.name })}
-          title={t('project.board.add', { name: status.name })}
-          onClick={() => onAdd(status)}
-          className="ml-auto grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-card"
-        >
-          <Plus size={14} aria-hidden="true" />
-        </button>
+        {/* A new ticket cannot start cancelled: cancelling needs a reason. */}
+        {status.category !== 'cancelled' && (
+          <button
+            type="button"
+            aria-label={t('project.board.add', { name: status.name })}
+            title={t('project.board.add', { name: status.name })}
+            onClick={() => onAdd(status)}
+            className="ml-auto grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-card"
+          >
+            <Plus size={14} aria-hidden="true" />
+          </button>
+        )}
       </div>
       <SortableContext items={tickets.map((ticket) => ticket.key)} strategy={verticalListSortingStrategy}>
         <div className="flex min-h-10 flex-col gap-2">
@@ -305,7 +308,10 @@ export function BoardTab({
                                 return next;
                               })
                             }
-                            className="absolute top-2.5 right-9 grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-card"
+                            className={cn(
+                              'absolute top-2.5 grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-card',
+                              status.category === 'cancelled' ? 'right-3.5' : 'right-9',
+                            )}
                           >
                             <ChevronRight size={14} aria-hidden="true" />
                           </button>
