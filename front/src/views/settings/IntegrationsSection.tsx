@@ -15,7 +15,7 @@ import { relativeTime } from '@/lib/dates';
 import { showError } from '@/lib/errors';
 import { MCP_COMMAND, MCP_JSON } from '@/lib/integrations';
 import { useActorActivity, useAppInfo } from '@/lib/queries';
-import { useSession } from '@/lib/session';
+import { useCapabilities } from '@/lib/session';
 import { shell } from '@/lib/shell';
 
 import { CodeLine, SettingsSection } from './parts';
@@ -23,7 +23,7 @@ import { ServerIntegrations } from './ServerIntegrations';
 
 export function IntegrationsSection() {
   const { t } = useTranslation();
-  const session = useSession();
+  const { serverHttp } = useCapabilities();
   const { data: info } = useAppInfo();
   const { data: activity } = useActorActivity();
   const [isConfirming, setConfirming] = useState(false);
@@ -38,9 +38,9 @@ export function IntegrationsSection() {
   const agents = (activity ?? []).filter((entry) => entry.actor.kind === 'agent');
 
   return (
-    <SettingsSection id="integrations" title={t('settings.integrations.title')} hint={session.mode === 'web' ? undefined : t('settings.integrations.worksClosed')}>
-      {session.mode === 'web' ? (
-        <ServerIntegrations http={session.http} />
+    <SettingsSection id="integrations" title={t('settings.integrations.title')} hint={serverHttp ? undefined : t('settings.integrations.worksClosed')}>
+      {serverHttp ? (
+        <ServerIntegrations http={serverHttp} />
       ) : (
         <>
       <div className="flex flex-col gap-1.5">

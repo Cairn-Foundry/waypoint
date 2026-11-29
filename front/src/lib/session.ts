@@ -30,6 +30,11 @@ export interface Capabilities {
   signOut: (() => Promise<void>) | null;
   /** Where the web front of this workspace answers, for a link a teammate can open; null on the local workspace. */
   webAddress: string | null;
+  /**
+   * The server the page signed in to itself, where a member manages their own personal access
+   * tokens; null in the shell, whose agents run `waypoint mcp` instead.
+   */
+  serverHttp: HttpOptions | null;
 }
 
 export function capabilitiesOf(session: Session): Capabilities {
@@ -44,6 +49,7 @@ export function capabilitiesOf(session: Session): Capabilities {
         : session.mode === 'remote'
           ? `${session.url.replace(/\/+$/, '')}/`
           : null,
+    serverHttp: session.mode === 'web' ? session.http : null,
   };
 }
 

@@ -15,6 +15,7 @@ describe('capabilitiesOf', () => {
       webAddress: 'https://waypoint.example.com/',
     });
     expect(capabilitiesOf({ mode: 'desktop' }).webAddress).toBeNull();
+    expect(capabilitiesOf({ mode: 'desktop' }).serverHttp).toBeNull();
   });
 
   it('keeps the configuration read only for a remote member who is not an admin', () => {
@@ -32,6 +33,7 @@ describe('capabilitiesOf', () => {
       isConfigReadOnly: true,
       signOut,
       webAddress: `${location.origin}${location.pathname}`,
+      serverHttp: { baseUrl: '' },
     });
     expect(capabilitiesOf({ ...web, isAdmin: true }).isConfigReadOnly).toBe(false);
   });
