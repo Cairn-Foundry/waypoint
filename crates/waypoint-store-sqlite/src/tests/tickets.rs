@@ -5,7 +5,8 @@
 
 use serde_json::json;
 use waypoint_api::{
-    CaptureInput, Category, ErrorCode, MoveTicket, NewMilestone, NewProject, ProjectPatch, TicketFilter, TicketPatch,
+    CaptureInput, Category, ErrorCode, MoveTicket, NewMilestone, NewProject, NewTicket, ProjectPatch, TicketFilter,
+    TicketPatch,
 };
 
 use super::{code, empty_patch, project, ticket, workspace};
@@ -286,6 +287,35 @@ fn a_former_project_key_is_never_reused() {
     ws.update_project(&me, "SAMPLE", rename("DEMO")).expect("back");
     assert_eq!(ws.get_ticket("SAMPLE-1").expect("alias").key, "DEMO-1");
     assert_eq!(ws.get_ticket("DEMO-1").expect("number").title, "Kept");
+}
+
+#[test]
+fn removing_a_label_by_name_takes_the_one_the_ticket_carries() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "SAMPLE", false);
+    project(&ws, &me, "DEMO", false);
+    let labelled = |labels: &[&str]| NewTicket {
+        labels: Some(labels.iter().map(|l| (*l).to_owned()).collect()),
+        ..ticket("Labelled")
+    };
+    ws.create_tickets(&me, "SAMPLE", vec![labelled(&["bug"])])
+        .expect("sample");
+    ws.create_tickets(&me, "DEMO", vec![labelled(&["bug"])]).expect("demo");
+    let remove = |names: &[&str]| TicketPatch {
+        remove_labels: Some(names.iter().map(|l| (*l).to_owned()).collect()),
+        ..empty_patch()
+    };
+    let before = ws.ticket_activity("DEMO-1").expect("activity").len();
+    ws.update_ticket(&me, "DEMO-1", remove(&["never-there"]))
+        .expect("no-op");
+    assert_eq!(
+        ws.ticket_activity("DEMO-1").expect("activity").len(),
+        before,
+        "nothing removed, nothing logged"
+    );
+    let updated = ws.update_ticket(&me, "DEMO-1", remove(&["Bug"])).expect("remove");
+    assert!(updated.labels.is_empty(), "{:?}", updated.labels);
+    assert_eq!(ws.get_ticket("SAMPLE-1").expect("sample").labels.len(), 1);
 }
 
 #[test]

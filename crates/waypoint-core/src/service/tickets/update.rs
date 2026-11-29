@@ -195,10 +195,13 @@ impl Workspace {
                 }
             }
             for label in patch.remove_labels.iter().flatten() {
-                let labels = tx.labels()?;
+                // Names repeat across projects: only a label this ticket carries can be the one meant.
+                let carried = tx.ticket_labels(&ticket.id)?;
+                let labels: Vec<_> = tx.labels()?.into_iter().filter(|l| carried.contains(&l.id)).collect();
                 if let Some(found) = labels
                     .iter()
-                    .find(|l| l.id == *label || l.name.eq_ignore_ascii_case(label.trim()))
+                    .find(|l| l.id == *label)
+                    .or_else(|| labels.iter().find(|l| l.name.eq_ignore_ascii_case(label.trim())))
                 {
                     tx.delete_ticket_label(&ticket.id, &found.id)?;
                     changes.insert(format!("label:{}", found.id), json!({ "removed": true }));
