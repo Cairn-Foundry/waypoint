@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Hooks over the browser that several views share: the keys of the window, a media query, a value
-// that settles.
+// that settles, a task run one at a time.
 
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 /**
  * Listens to every key pressed in the window while the component is shown. The handler always sees
@@ -44,4 +44,18 @@ export function useDebounced<T>(value: T, delay: number): T {
     return () => window.clearTimeout(timer);
   }, [value, delay]);
   return debounced;
+}
+
+/**
+ * Runs an async task one at a time: a call while the previous one is still running is dropped. The
+ * pending flag of a mutation only turns true on the next render, so a second Enter in between would
+ * otherwise send the same write twice.
+ */
+export function useSingleFlight() {
+  const isRunning = useRef(false);
+  return useCallback((task: () => Promise<unknown>) => {
+    if (isRunning.current) return;
+    isRunning.current = true;
+    void task().finally(() => (isRunning.current = false));
+  }, []);
 }

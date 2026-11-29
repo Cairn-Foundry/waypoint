@@ -22,5 +22,5 @@ export function renderWithApp(ui: React.ReactNode, client: WaypointClient, path 
       </QueryClientProvider>
     </ClientContext.Provider>,
   );
-  return { ...rendered, router };
+  return { ...rendered, router, queryClient };
 }

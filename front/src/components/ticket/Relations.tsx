@@ -14,6 +14,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { isClosedCategory } from '@/lib/config';
+import { useDebounced } from '@/lib/hooks';
 import { useAction, useSearch } from '@/lib/queries';
 import { openInBrowser, webUrl } from '@/lib/shell';
 import { useOpenTicket } from '@/lib/ui';
@@ -40,7 +41,10 @@ function DependencyAdder({ ticket }: { ticket: Ticket }) {
   const { t } = useTranslation();
   const [isOpen, setOpen] = useState(false);
   const [text, setText] = useState('');
-  const { data: found } = useSearch(text, false);
+  const searchText = useDebounced(text, 150);
+  const { data: found, isPlaceholderData } = useSearch(searchText, false);
+  // Only the answer to the text typed now: never the previous search under an emptied or changed input.
+  const isCurrentSearch = text.trim() !== '' && searchText === text && !isPlaceholderData;
   const add = useAction((client, dependsOn: string) => client.addDependency(ticket.key, dependsOn));
   const taken = new Set([ticket.key, ...ticket.depends_on.map((d) => d.key)]);
   return (
@@ -55,7 +59,7 @@ function DependencyAdder({ ticket }: { ticket: Ticket }) {
           <CommandInput placeholder={t('ticket.dependencyKey')} value={text} onValueChange={setText} />
           <CommandList>
             <CommandEmpty>{t('ticket.pickers.empty')}</CommandEmpty>
-            {(found ?? [])
+            {(isCurrentSearch ? (found ?? []) : [])
               .filter((candidate) => !taken.has(candidate.key))
               .map((candidate) => (
                 <CommandItem

@@ -3,7 +3,7 @@
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { WaypointError } from '@waypoint/client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { useChangeStatus } from '@/components/StatusGate';
 import { useConfiguration } from '@/lib/queries';
@@ -73,6 +73,20 @@ describe('StatusGate', () => {
       ['setStatus', ['DEMO-1', 's-cancelled', { force: false, reason: 'Out of scope' }]],
       ['moveTicket', [{ key: 'DEMO-1', after: 'DEMO-2', before: 'DEMO-3' }]],
     ]);
+  });
+
+  it('refreshes the board when the cancellation lands but the move after it fails', async () => {
+    const moveTicket = vi.fn(async () => {
+      throw new WaypointError({ code: 'conflict', message: 'the neighbours moved' });
+    });
+    const { client } = createFakeClient({ moveTicket });
+    const { queryClient } = renderWithApp(<Trigger status="s-cancelled" after="DEMO-2" before="DEMO-3" />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'move' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Reason' }), { target: { value: 'Out of scope' } });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel the ticket' }));
+    await waitFor(() => expect(moveTicket).toHaveBeenCalled());
+    await waitFor(() => expect(invalidate).toHaveBeenCalled());
   });
 
   it('shows why a ticket is blocked and offers no force, which the core refuses', async () => {

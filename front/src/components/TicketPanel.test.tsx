@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { WaypointError } from '@waypoint/client';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 
@@ -45,5 +46,21 @@ describe('TicketPanel', () => {
     await screen.findByRole('complementary', { name: 'Ticket DEMO-2' });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit the description' })).toBeTruthy());
     expect(calls.some(([method]) => method === 'updateTicket')).toBe(false);
+  });
+
+  it('says the ticket is gone once another member deleted it, even with a cached copy', async () => {
+    let isDeleted = false;
+    const { client } = createFakeClient({
+      getTicket: async (key) => {
+        if (isDeleted) throw new WaypointError({ code: 'not_found', message: `${key} does not exist` });
+        return fullTicket({ key });
+      },
+    });
+    const { queryClient } = renderWithApp(<TicketPanel ticketKey="DEMO-1" onClose={() => {}} />, client);
+    await screen.findByRole('button', { name: 'Edit the description' });
+    isDeleted = true;
+    await act(() => queryClient.refetchQueries({ queryKey: ['ticket', 'DEMO-1'] }));
+    expect(screen.getByText('This ticket does not exist or is in the trash.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit the description' })).toBeNull();
   });
 });

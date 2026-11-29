@@ -32,4 +32,12 @@ describe('TicketPicker labels', () => {
     fireEvent.change(await screen.findByPlaceholderText('Search...'), { target: { value: 'fresh' } });
     expect(screen.queryByText('Create the label "fresh"')).toBeNull();
   });
+
+  it('offers the global labels to an Inbox ticket, which has no project', async () => {
+    const { client } = createFakeClient();
+    const capture = pickedTicket(fullTicket({ key: 'INBOX-1', project_id: null, project_key: null, labels: [] }));
+    renderWithApp(<TicketPicker kind="labels" ticket={capture} onClose={() => {}} />, client);
+    expect(await screen.findByText('tech-debt')).toBeTruthy();
+    expect(screen.queryByText('interface')).toBeNull();
+  });
 });

@@ -7,7 +7,7 @@
 import type { Activity, Comment, CustomField, JsonValue, Ticket } from '@waypoint/client';
 import type { TFunction } from 'i18next';
 import { Pencil, Trash2 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ActorAvatar } from '@/components/bits';
@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useSingleFlight } from '@/lib/hooks';
 import { useAction, useConfiguration, useTicketActivity } from '@/lib/queries';
 import { useFormatShortcut } from '@/lib/keyboard';
 import { relativeTime } from '@/lib/dates';
@@ -78,12 +79,9 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
     return [...events, ...comments].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   }, [activity, ticket.comments]);
 
-  // `send.isPending` only turns true on the next render: a second Cmd+Enter in between would post twice.
-  const isSending = useRef(false);
+  const runOnce = useSingleFlight();
   const submit = () => {
-    if (!draft.trim() || isSending.current) return;
-    isSending.current = true;
-    void send.run(draft.trim()).finally(() => (isSending.current = false));
+    if (draft.trim()) runOnce(() => send.run(draft.trim()));
   };
 
   return (

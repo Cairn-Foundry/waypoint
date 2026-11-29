@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { EmptyState } from '@/components/EmptyState';
 import { TicketDetail } from '@/components/ticket/TicketDetail';
+import { isNotFound } from '@/lib/errors';
 import { useTicket } from '@/lib/queries';
 import { readStored, writeStored } from '@/lib/storage';
 
@@ -22,7 +23,9 @@ function storedWidth(): number {
 
 export function TicketPanel({ ticketKey, onClose }: { ticketKey: string; onClose: () => void }) {
   const { t } = useTranslation();
-  const { data: ticket, isError } = useTicket(ticketKey);
+  const { data: ticket, error, isError } = useTicket(ticketKey);
+  // A ticket the core no longer finds (deleted, by anyone) is gone, even with a copy in the cache.
+  const isGone = isNotFound(error);
   const [width, setWidth] = useState(storedWidth);
   const drag = useRef<{ x: number; width: number } | null>(null);
 
@@ -62,7 +65,7 @@ export function TicketPanel({ ticketKey, onClose }: { ticketKey: string; onClose
         }}
       />
       {/* Keyed by ticket so a draft of one ticket never carries over to the next. */}
-      {ticket ? (
+      {ticket && !isGone ? (
         <TicketDetail key={ticket.id} ticket={ticket} variant="panel" onClose={onClose} />
       ) : isError ? (
         <EmptyState title={t('ticket.notFound')} />

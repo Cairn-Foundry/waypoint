@@ -97,6 +97,8 @@ export function TicketPicker({
     if (!isMulti) close();
   };
 
+  // A ticket of the inbox has no project to read labels from: the core gives it the global ones.
+  const labels = ticket.project_key ? (project?.labels ?? []) : (config?.labels ?? []).filter((label) => label.project_id === null);
   const items: Array<{ id: string; label: string; icon: React.ReactNode; isSelected: boolean; onSelect: () => void }> = [];
   if (kind === 'status') {
     for (const status of activeStatuses(config)) {
@@ -143,7 +145,7 @@ export function TicketPicker({
       });
     }
   } else if (kind === 'labels') {
-    for (const label of project?.labels ?? []) {
+    for (const label of labels) {
       const isSelected = ticket.labelIds.includes(label.id);
       items.push({
         id: label.id,
@@ -178,7 +180,7 @@ export function TicketPicker({
     !isConfigReadOnly &&
     !!ticket.project_key &&
     search.trim().length > 0 &&
-    !(project?.labels ?? []).some((l) => l.name.toLowerCase() === search.trim().toLowerCase());
+    !labels.some((l) => l.name.toLowerCase() === search.trim().toLowerCase());
 
   return (
     <CommandDialog open onOpenChange={(open) => !open && close()} title={t(`ticket.pickers.${kind}`)} description={ticket.key}>

@@ -8,17 +8,19 @@ import { useTranslation } from 'react-i18next';
 
 import { EmptyState } from '@/components/EmptyState';
 import { TicketDetail } from '@/components/ticket/TicketDetail';
+import { isNotFound } from '@/lib/errors';
 import { useProject, useTicket } from '@/lib/queries';
 
 export function TicketPageView() {
   const { t } = useTranslation();
   const { key } = useParams({ from: '/tickets/$key' });
-  const { data: ticket, isError } = useTicket(key);
+  const { data: ticket, error, isError } = useTicket(key);
   const { data: project } = useProject(ticket?.project_key ?? '');
   const milestone = project?.milestones.find((m) => m.id === ticket?.milestone_id);
 
-  // A refetch that fails keeps the ticket already shown: only a ticket never read is not found.
-  if (!ticket && isError) return <EmptyState title={t('ticket.notFound')} />;
+  // A refetch that fails keeps the ticket already shown, unless the core says it is gone (deleted, by
+  // anyone): only then, or for a ticket never read, is it not found.
+  if (isNotFound(error) || (!ticket && isError)) return <EmptyState title={t('ticket.notFound')} />;
   if (!ticket) return <p className="p-8 text-sm text-muted-foreground">{t('common.loading')}</p>;
 
   return (

@@ -65,23 +65,27 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
   const perform = useCallback(
     async (request: StatusRequest, force: boolean, cancelReason?: string) => {
       const isPlaced = request.after !== undefined || request.before !== undefined;
-      // A move carries no reason: a cancellation changes the status first, then takes its place.
-      if (cancelReason || !isPlaced) {
-        const options: { force: boolean; reason?: string } = { force };
-        if (cancelReason) options.reason = cancelReason;
-        await client.setStatus(request.key, request.status, options);
-      }
-      if (isPlaced) {
-        const move: MoveTicket = { key: request.key };
-        if (!cancelReason) {
-          move.status = request.status;
-          move.force = force;
+      try {
+        // A move carries no reason: a cancellation changes the status first, then takes its place.
+        if (cancelReason || !isPlaced) {
+          const options: { force: boolean; reason?: string } = { force };
+          if (cancelReason) options.reason = cancelReason;
+          await client.setStatus(request.key, request.status, options);
         }
-        if (request.after !== undefined) move.after = request.after;
-        if (request.before !== undefined) move.before = request.before;
-        await client.moveTicket(move);
+        if (isPlaced) {
+          const move: MoveTicket = { key: request.key };
+          if (!cancelReason) {
+            move.status = request.status;
+            move.force = force;
+          }
+          if (request.after !== undefined) move.after = request.after;
+          if (request.before !== undefined) move.before = request.before;
+          await client.moveTicket(move);
+        }
+      } finally {
+        // Even a failed move may follow a status already changed (a cancellation): the screen rereads.
+        void queryClient.invalidateQueries();
       }
-      void queryClient.invalidateQueries();
     },
     [client, queryClient],
   );

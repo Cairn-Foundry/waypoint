@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { activeStatuses } from '@/lib/config';
+import { useSingleFlight } from '@/lib/hooks';
 import { useAction, useConfiguration, useProject, useProjects } from '@/lib/queries';
 import { useFormatShortcut } from '@/lib/keyboard';
 import { useOpenTicket, type NewTicketDefaults } from '@/lib/ui';
@@ -110,8 +111,9 @@ function TicketForm({ defaults, onClose }: { defaults: NewTicketDefaults; onClos
   );
 
   const canCreate = !!project && title.trim().length > 0 && !create.isPending;
+  const runOnce = useSingleFlight();
   const submit = () => {
-    if (canCreate) void create.run();
+    if (canCreate) runOnce(() => create.run());
   };
 
   if (projects && projects.length === 0) {
