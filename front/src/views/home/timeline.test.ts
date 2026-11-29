@@ -50,6 +50,15 @@ describe('lotBars', () => {
   });
 });
 
+describe('lotBars of a cancelled milestone', () => {
+  it('leaves it out, as the roadmap does', () => {
+    const axis = trajectoryAxis('2026-11-27');
+    const cancelled = { ...milestone('Dropped', '2026-11-01', '2026-11-30'), state: 'cancelled' as const };
+    const { bars } = lotBars(axis, [cancelled, milestone('Kept', '2026-11-01', '2026-11-30')]);
+    expect(bars.map((b) => b.milestone.name)).toEqual(['Kept']);
+  });
+});
+
 describe('lotBars stacking', () => {
   it('puts overlapping milestones of a project on two rows', () => {
     const axis = trajectoryAxis('2026-11-27');

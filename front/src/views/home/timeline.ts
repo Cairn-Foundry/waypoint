@@ -37,13 +37,16 @@ export interface LotBar {
   row: number;
 }
 
-/** The dated milestones of a project that cross the axis, as percentages of its width, stacked when they overlap. */
+/**
+ * The dated milestones of a project that cross the axis, as percentages of its width, stacked when
+ * they overlap. A cancelled milestone is left out, as on the roadmap.
+ */
 export function lotBars(axis: Axis, milestones: Milestone[]): { bars: LotBar[]; rows: number } {
   const bars: LotBar[] = [];
   const spans: { start: string; end: string }[] = [];
   for (const milestone of milestones) {
     const span = spanOf(milestone.start_date, milestone.target_date);
-    if (!span || span.end < axis.start || span.start >= axis.end) continue;
+    if (milestone.state === 'cancelled' || !span || span.end < axis.start || span.start >= axis.end) continue;
     const left = percentOf(axis, span.start);
     const right = span.end >= axis.end ? 100 : percentOf(axis, span.end) + 100 / axis.days;
     const { done, total } = milestone.progress;
