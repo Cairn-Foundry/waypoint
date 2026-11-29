@@ -4,6 +4,9 @@
 // Lookups over the global configuration, shared by every view.
 
 import type { Category, Configuration, CustomField, JsonValue, Status } from '@waypoint/client';
+import { useTranslation } from 'react-i18next';
+
+import { useActors } from '@/lib/queries';
 
 export const CATEGORY_ORDER: Category[] = ['triage', 'draft', 'ready', 'in_progress', 'done', 'cancelled'];
 
@@ -31,12 +34,32 @@ export function labelOf(config: Configuration | undefined, id: string) {
   return config?.labels.find((label) => label.id === id);
 }
 
-/** A custom field value as a person reads it: option names, not ids. */
-export function fieldText(field: CustomField, value: JsonValue | undefined): string {
+/** What a field value needs besides the configuration to read as words: the interface language, the people. */
+export interface FieldWords {
+  yes: string;
+  no: string;
+  actorName: (id: string) => string | undefined;
+}
+
+/** A custom field value as a person reads it: option names and people, not ids. */
+export function fieldText(field: CustomField, value: JsonValue | undefined, words: FieldWords): string {
   if (value === null || value === undefined) return '';
   const optionName = (id: JsonValue) => field.options.find((option) => option.id === id)?.name ?? String(id);
   if (field.field_type === 'select') return optionName(value);
   if (field.field_type === 'multi_select' && Array.isArray(value)) return value.map(optionName).join(', ');
-  if (field.field_type === 'checkbox') return value ? 'Yes' : 'No';
+  if (field.field_type === 'checkbox') return value ? words.yes : words.no;
+  if (field.field_type === 'actor' && typeof value === 'string') return words.actorName(value) ?? '';
   return String(value);
+}
+
+/** `fieldText` bound to the language of the interface and the actors of the workspace. */
+export function useFieldText(): (field: CustomField, value: JsonValue | undefined) => string {
+  const { t } = useTranslation();
+  const { data: actors } = useActors();
+  const words: FieldWords = {
+    yes: t('ticket.yes'),
+    no: t('ticket.no'),
+    actorName: (id) => actors?.find((actor) => actor.id === id)?.display_name,
+  };
+  return (field, value) => fieldText(field, value, words);
 }

@@ -9,7 +9,7 @@ import { AlertTriangle, Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { ActorStack, BlockedMark, LabelChip, PriorityBars, ProjectSquare, TypeIcon } from '@/components/bits';
-import { fieldText, labelOf, typeOf } from '@/lib/config';
+import { labelOf, typeOf, useFieldText } from '@/lib/config';
 import { useConfiguration, useProjects } from '@/lib/queries';
 
 export function TicketCard({
@@ -26,6 +26,7 @@ export function TicketCard({
   const { t } = useTranslation();
   const { data: config } = useConfiguration();
   const { data: projects } = useProjects();
+  const fieldText = useFieldText();
   const project = projects?.find((p) => p.id === ticket.project_id);
   const checks = ticket.criteria_total + ticket.subtasks_total;
   const done = ticket.criteria_done + ticket.subtasks_done;

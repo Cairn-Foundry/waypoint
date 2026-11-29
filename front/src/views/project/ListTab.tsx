@@ -21,7 +21,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { activeStatuses, fieldText, labelOf, statusOf, typeOf } from '@/lib/config';
+import { activeStatuses, labelOf, statusOf, typeOf, useFieldText } from '@/lib/config';
 import { relativeTime } from '@/lib/dates';
 import { useAction, useConfiguration, useTickets } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
@@ -105,6 +105,7 @@ const Row = memo(function Row({
   onOpen: (key: string) => void;
 }) {
   const { t } = useTranslation();
+  const fieldText = useFieldText();
   const changeStatus = useChangeStatus();
   const update = useAction((client, priority: Priority) => client.updateTicket(ticket.key, { priority }));
   const status = statusOf(config, ticket.status_id);

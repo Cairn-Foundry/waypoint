@@ -14,7 +14,7 @@ import { DatePicker } from '@/components/DatePicker';
 import { OptionSelect } from '@/components/OptionSelect';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { fieldText, typeOf } from '@/lib/config';
+import { typeOf, useFieldText } from '@/lib/config';
 import { useAction, useActors, useConfiguration, useProject } from '@/lib/queries';
 
 import type { PickerKind } from './pickers';
@@ -24,6 +24,7 @@ const valueButton = 'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded
 
 function FieldEditor({ ticket, field }: { ticket: Ticket; field: CustomField }) {
   const { t } = useTranslation();
+  const fieldText = useFieldText();
   const { data: actors } = useActors();
   const value = ticket.custom_fields[field.key];
   const [draft, setDraft] = useState<string | null>(null);
