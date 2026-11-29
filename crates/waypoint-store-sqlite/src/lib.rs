@@ -71,6 +71,35 @@ fn refuse_foreign(connection: &Connection, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Switches the file to WAL. The switch needs the file to itself and SQLite does not always wait through
+/// the busy handler for it, so it is retried for a moment while another process opens the same new file;
+/// a file that process already switched is accepted as it is.
+fn use_wal(connection: &Connection) -> Result<()> {
+    const ATTEMPTS: u32 = 100;
+    let journal_mode = |sql: &str| connection.query_row(sql, [], |row| row.get::<_, String>(0));
+    let mut attempt = 0;
+    loop {
+        match journal_mode("PRAGMA journal_mode = WAL") {
+            Ok(_) => return Ok(()),
+            Err(error) if is_busy(&error) => {
+                if journal_mode("PRAGMA journal_mode").is_ok_and(|mode| mode.eq_ignore_ascii_case("wal")) {
+                    return Ok(());
+                }
+                attempt += 1;
+                if attempt == ATTEMPTS {
+                    return Err(storage(error));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(error) => return Err(storage(error)),
+        }
+    }
+}
+
+fn is_busy(error: &rusqlite::Error) -> bool {
+    matches!(error, rusqlite::Error::SqliteFailure(code, _) if code.code == rusqlite::ErrorCode::DatabaseBusy)
+}
+
 fn migrate(connection: &mut Connection) -> Result<()> {
     // The write lock serializes two processes that open a new file at the same time.
     let tx = connection
@@ -103,9 +132,11 @@ impl SqliteStore {
         // byte keeps every page written later private too, the first session included.
         create_private(path)?;
         let mut writer = Connection::open(path).map_err(storage)?;
-        refuse_foreign(&writer, path)?;
-        writer.execute_batch("PRAGMA journal_mode = WAL;").map_err(storage)?;
+        // The busy timeout comes first: another process opening the same file at this moment holds its
+        // locks for a few milliseconds, and the reads below must wait for them, not fail.
         configure(&writer)?;
+        refuse_foreign(&writer, path)?;
+        use_wal(&writer)?;
         migrate(&mut writer)?;
         for file in [path.to_owned(), side_file(path, "-wal"), side_file(path, "-shm")] {
             if file.exists() {

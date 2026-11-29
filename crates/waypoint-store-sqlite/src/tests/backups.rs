@@ -231,6 +231,42 @@ fn backups_of_every_stamp_format_sort_by_time_and_the_new_one_is_kept() {
     );
 }
 
+/// The application, the CLI and an MCP client started together on a new workspace: every open succeeds,
+/// none answers that the workspace is busy, and the file ends in WAL at the current schema.
+#[test]
+fn concurrent_opens_of_a_new_workspace_all_succeed() {
+    let dir = tempfile::tempdir().expect("dir");
+    for round in 0..40 {
+        let path = dir.path().join(format!("waypoint-{round}.db"));
+        let barrier = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            let opens: Vec<_> = (0..8)
+                .map(|_| {
+                    scope.spawn(|| {
+                        barrier.wait();
+                        SqliteStore::open(&path).map(drop)
+                    })
+                })
+                .collect();
+            for open in opens {
+                open.join().expect("thread").expect("open");
+            }
+        });
+        let store = SqliteStore::open(&path).expect("store");
+        assert_eq!(
+            store.schema_version().expect("version"),
+            crate::schema::MIGRATIONS.len()
+        );
+        let mode: String = store
+            .writer
+            .lock()
+            .expect("writer")
+            .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+            .expect("mode");
+        assert_eq!(mode, "wal");
+    }
+}
+
 /// A second backup in the same second replaces the first only once it is complete: a copy that fails
 /// leaves the earlier backup of that stamp in place.
 #[test]
