@@ -9,6 +9,7 @@ import { SessionContext } from '@/lib/session';
 import { configuration, createFakeClient } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 import { SettingsView } from '@/views/SettingsView';
+import { DataSection } from '@/views/settings/DataSection';
 import { DorSection } from '@/views/settings/DorSection';
 import { keyFromName } from '@/views/settings/FieldDialog';
 import { FieldsSection } from '@/views/settings/FieldsSection';
@@ -105,6 +106,26 @@ describe('SettingsView', () => {
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
     expect(nav.querySelectorAll('a')).toHaveLength(10);
     expect(await screen.findByRole('heading', { name: 'Statuses' })).toBeTruthy();
+  });
+});
+
+describe('DataSection', () => {
+  it('keeps the backups of this machine off a remote profile', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(
+      <SessionContext.Provider value={{ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com', isAdmin: true }}>
+        <DataSection />
+      </SessionContext.Provider>,
+      client,
+    );
+    expect(await screen.findByText('Trash')).toBeTruthy();
+    expect(screen.queryByText('Automatic backups')).toBeNull();
+  });
+
+  it('shows them on the local workspace', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(<DataSection />, client);
+    expect(await screen.findByText('Automatic backups')).toBeTruthy();
   });
 });
 

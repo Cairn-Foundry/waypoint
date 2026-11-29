@@ -75,29 +75,34 @@ export function DataSection() {
           {t('settings.data.exportConfigAction')}
         </Button>
       </SettingRow>
-      <SettingRow
-        title={t('settings.data.backups')}
-        hint={backups.length > 0 ? t('settings.data.backupsHint', { count: backups.length }) : t('settings.data.noBackup')}
-      >
-        <Button type="button" variant="outline" size="sm" disabled={!canUseFiles} title={desktopOnly} onClick={() => void backupNow()}>
-          {t('settings.data.backupNow')}
-        </Button>
-      </SettingRow>
-      {backups.length > 0 && (
-        <ul className="m-0 -mt-1 flex list-none flex-col gap-1 p-0 font-mono text-[11px] text-muted-foreground">
-          {backups.map((backup) => (
-            <li key={backup.path} className="flex gap-3">
-              <span>{backup.created_at}</span>
-              <span>{Math.max(1, Math.round(backup.size_bytes / 1024))} KB</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="m-0 text-xs text-muted-foreground">{t('settings.data.restoreHint')}</p>
-      {info && (
-        <SettingRow title={t('settings.data.database')}>
-          <code className="rounded-md bg-muted px-2 py-1 font-mono text-[11px] break-all">{info.db_path}</code>
-        </SettingRow>
+      {/* The backups and the database file are those of this machine, not of a remote profile. */}
+      {canUseFiles && (
+        <>
+          <SettingRow
+            title={t('settings.data.backups')}
+            hint={backups.length > 0 ? t('settings.data.backupsHint', { count: backups.length }) : t('settings.data.noBackup')}
+          >
+            <Button type="button" variant="outline" size="sm" onClick={() => void backupNow()}>
+              {t('settings.data.backupNow')}
+            </Button>
+          </SettingRow>
+          {backups.length > 0 && (
+            <ul className="m-0 -mt-1 flex list-none flex-col gap-1 p-0 font-mono text-[11px] text-muted-foreground">
+              {backups.map((backup) => (
+                <li key={backup.path} className="flex gap-3">
+                  <span>{backup.created_at}</span>
+                  <span>{Math.max(1, Math.round(backup.size_bytes / 1024))} KB</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="m-0 text-xs text-muted-foreground">{t('settings.data.restoreHint')}</p>
+          {info && (
+            <SettingRow title={t('settings.data.database')}>
+              <code className="rounded-md bg-muted px-2 py-1 font-mono text-[11px] break-all">{info.db_path}</code>
+            </SettingRow>
+          )}
+        </>
       )}
       <SettingRow title={t('settings.data.trash')} hint={t('settings.data.trashHint')}>
         <Button asChild variant="outline" size="sm">
