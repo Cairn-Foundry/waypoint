@@ -14,6 +14,19 @@ use super::{code, empty_patch, project, ready_ticket, ticket, timed, workspace};
 use crate::SqliteStore;
 
 #[test]
+fn a_ready_ticket_of_an_archived_project_cannot_be_claimed() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Ready")]).expect("ticket");
+    ws.set_status(&me, "DEMO-1", "Ready", false, None).expect("ready");
+    ws.archive_project(&me, "DEMO", true).expect("archive");
+    assert_eq!(code(ws.claim_ticket(&agent, "DEMO-1").expect_err("archived")), ErrorCode::Conflict);
+    ws.archive_project(&me, "DEMO", false).expect("restore");
+    assert_eq!(ws.claim_ticket(&agent, "DEMO-1").expect("claim").category, Category::InProgress);
+}
+
+#[test]
 fn the_dor_guards_ready_and_names_the_missing_rules() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", true);

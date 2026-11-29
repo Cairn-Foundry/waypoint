@@ -8,7 +8,7 @@ use waypoint_api::{Category, MoveTicket, Ticket};
 
 use super::{key_of, why_blocked};
 use crate::rules::position;
-use crate::service::{Entity, find_ticket};
+use crate::service::{Entity, find_ticket, require_open};
 use crate::store::TicketQuery;
 use crate::{ActorCtx, Error, Loaded, Result, Workspace};
 
@@ -111,6 +111,10 @@ impl Workspace {
             let loaded = Loaded::load(tx)?;
             let ticket = find_ticket(tx, key)?;
             let ticket_key = key_of(tx, &ticket)?;
+            // An archived project takes no new work, as it takes no new ticket.
+            if let Some(project) = tx.projects()?.iter().find(|p| Some(&p.id) == ticket.project_id.as_ref()) {
+                require_open(project)?;
+            }
             match loaded.category_of(&ticket.status_id) {
                 Category::Ready => {}
                 Category::InProgress => {
