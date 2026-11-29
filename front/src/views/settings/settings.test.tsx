@@ -14,6 +14,7 @@ import { DorSection } from '@/views/settings/DorSection';
 import { keyFromName } from '@/views/settings/FieldDialog';
 import { FieldsSection } from '@/views/settings/FieldsSection';
 import { IntegrationsSection } from '@/views/settings/IntegrationsSection';
+import { LabelsSection } from '@/views/settings/LabelsSection';
 import { PersonalSection } from '@/views/settings/PersonalSection';
 import { SignalsSection } from '@/views/settings/SignalsSection';
 import { StatusesSection } from '@/views/settings/StatusesSection';
@@ -120,6 +121,29 @@ describe('SettingsView', () => {
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
     expect(nav.querySelectorAll('a')).toHaveLength(10);
     expect(await screen.findByRole('heading', { name: 'Statuses' })).toBeTruthy();
+  });
+});
+
+const remoteMember = { mode: 'remote', profile: 'team', url: 'https://waypoint.example.com', isAdmin: false } as const;
+
+describe('LabelsSection', () => {
+  it('lets an admin edit the global labels and shows them read only to a member', async () => {
+    const { client } = createFakeClient();
+    const { unmount } = renderWithApp(<LabelsSection config={configuration} />, client);
+    expect(await screen.findByLabelText('Rename tech-debt')).toBeTruthy();
+    expect(screen.getByPlaceholderText('New label')).toBeTruthy();
+    unmount();
+
+    renderWithApp(
+      <SessionContext.Provider value={remoteMember}>
+        <LabelsSection config={configuration} />
+      </SessionContext.Provider>,
+      client,
+    );
+    expect(await screen.findByText('tech-debt')).toBeTruthy();
+    expect(screen.queryByLabelText('Rename tech-debt')).toBeNull();
+    expect(screen.queryByLabelText('Delete tech-debt')).toBeNull();
+    expect(screen.queryByPlaceholderText('New label')).toBeNull();
   });
 });
 
