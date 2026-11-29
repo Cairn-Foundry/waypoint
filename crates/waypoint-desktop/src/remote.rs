@@ -159,8 +159,16 @@ pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<Profil
         token: token.to_owned(),
     };
     let info = ProfileInfo::of(name.to_owned(), &profile);
-    let fresh = profile.token.clone();
-    let replaced = update(|all| Ok(all.insert(name.to_owned(), profile)))?;
+    let fresh = profile.clone();
+    let replaced = match update(|all| Ok(all.insert(name.to_owned(), profile))) {
+        Ok(replaced) => replaced,
+        Err(error) => {
+            // A session the file could not keep would stay valid on the server for 30 days, unreachable.
+            sign_out(&fresh);
+            return Err(error);
+        }
+    };
+    let fresh = fresh.token;
     if let Some(old) = replaced.filter(|old| old.token != fresh) {
         sign_out(&old);
     }
