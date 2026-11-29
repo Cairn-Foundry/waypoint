@@ -167,3 +167,21 @@ fn an_empty_backup_is_refused_and_leaves_the_workspace_alone() {
     assert_eq!(std::fs::read(&target).expect("read"), before);
     assert!(!crate::side_file(&target, ".restore").exists());
 }
+
+/// A workspace a newer Waypoint wrote is refused, not opened: this version would misread the tables it
+/// does not know, and its writes would corrupt them.
+#[test]
+fn a_workspace_written_by_a_newer_version_is_refused() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    drop(SqliteStore::open(&path).expect("store"));
+    let newer = crate::schema::MIGRATIONS.len() + 1;
+    rusqlite::Connection::open(&path)
+        .expect("open")
+        .execute_batch(&format!("PRAGMA user_version = {newer}"))
+        .expect("version");
+    let before = std::fs::read(&path).expect("read");
+    let refused = SqliteStore::open(&path).err().expect("refused");
+    assert!(refused.to_string().contains("newer Waypoint"), "{refused}");
+    assert_eq!(std::fs::read(&path).expect("read"), before);
+}
