@@ -4,7 +4,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { createFakeClient, fullTicket } from '@/test/fake-client';
+import { createFakeClient, fullTicket, human, ref } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 
 import { describeEvent } from './ActivityFeed';
@@ -56,6 +56,16 @@ describe('TicketDetail', () => {
     fireEvent.keyDown(composer, { key: 'Enter', metaKey: true });
     await waitFor(() => expect(calls.some(([method]) => method === 'addComment')).toBe(true));
     expect(calls.filter(([method]) => method === 'addComment')).toHaveLength(1);
+  });
+
+  it('asks before deleting a comment', async () => {
+    const { client, calls } = createFakeClient();
+    const mine = { id: 'cm-2', author: ref(human), body: 'A note of mine.', created_at: '2026-11-27T11:00:00.000Z', edited_at: null };
+    renderWithApp(<TicketDetail ticket={fullTicket({ comments: [mine] })} variant="panel" />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete the comment' }));
+    expect(calls.some(([method]) => method === 'deleteComment')).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(calls).toContainEqual(['deleteComment', ['cm-2']]));
   });
 });
 

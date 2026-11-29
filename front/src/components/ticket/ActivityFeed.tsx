@@ -11,6 +11,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ActorAvatar } from '@/components/bits';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -54,6 +55,7 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
   const { data: activity } = useTicketActivity(ticket.key);
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const send = useAction((client, body: string) => client.addComment(ticket.key, body), { onSuccess: () => setDraft('') });
   const edit = useAction((client, id: string, body: string) => client.editComment(id, body), { onSuccess: () => setEditing(null) });
   const remove = useAction((client, id: string) => client.deleteComment(id));
@@ -116,7 +118,7 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
                         type="button"
                         aria-label={t('ticket.deleteComment')}
                         className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-muted"
-                        onClick={() => void remove.run(entry.comment.id)}
+                        onClick={() => setDeletingId(entry.comment.id)}
                       >
                         <Trash2 size={12} aria-hidden="true" />
                       </button>
@@ -186,6 +188,14 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
           </span>
         </div>
       </form>
+      <ConfirmDialog
+        open={deletingId !== null}
+        onOpenChange={(isOpen) => !isOpen && setDeletingId(null)}
+        title={t('ticket.deleteCommentTitle')}
+        description={t('ticket.deleteCommentBody')}
+        confirmLabel={t('common.actions.delete')}
+        onConfirm={() => deletingId && void remove.run(deletingId)}
+      />
     </section>
   );
 }
