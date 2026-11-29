@@ -13,6 +13,7 @@ use waypoint_export::ExportOptions;
 use waypoint_store_sqlite::{SqliteStore, account, backup, paths};
 
 mod remote;
+mod secret;
 
 const USAGE: &str = "Waypoint, by Cairn Foundry - plan projects in milestones and tickets, served over MCP.
 
@@ -304,32 +305,17 @@ fn read_secret(variable: &str, prompt: &str) -> Result<String, Failure> {
         return Ok(secret);
     }
     let stdin = std::io::stdin();
-    let is_terminal = stdin.is_terminal();
-    if is_terminal {
-        eprint!("{prompt}");
-        std::io::stderr().flush().map_err(fail)?;
-        set_echo(false);
+    if !stdin.is_terminal() {
+        let mut line = String::new();
+        stdin.lock().read_line(&mut line).map_err(fail)?;
+        return Ok(line.trim_end_matches(['\r', '\n']).to_owned());
     }
-    let mut line = String::new();
-    let read = stdin.lock().read_line(&mut line);
-    if is_terminal {
-        set_echo(true);
-        eprintln!();
-    }
-    read.map_err(fail)?;
-    Ok(line.trim_end_matches(['\r', '\n']).to_owned())
-}
-
-fn set_echo(is_on: bool) {
-    #[cfg(unix)]
-    {
-        let _ = std::process::Command::new("stty")
-            .arg(if is_on { "echo" } else { "-echo" })
-            .stdin(std::process::Stdio::inherit())
-            .status();
-    }
-    #[cfg(not(unix))]
-    let _ = is_on;
+    eprint!("{prompt}");
+    std::io::stderr().flush().map_err(fail)?;
+    let typed = secret::read_hidden();
+    eprintln!();
+    // The exit status of a command a person interrupted with Ctrl-C.
+    typed.map_err(fail)?.ok_or_else(|| Failure("cancelled".into(), 130))
 }
 
 fn run(args: &[String]) -> Result<(), Failure> {
