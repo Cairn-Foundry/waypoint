@@ -5,7 +5,7 @@
 // code to copy, a labelled row.
 
 import { cn } from 'cn';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ColorPicker } from '@/components/ColorPicker';
 import { CopyButton } from '@/components/CopyButton';
@@ -59,8 +59,15 @@ export function InlineName({
   isBare?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
+  // Escape blurs before its reset renders: the blur must know the edit was dropped, not read the old draft.
+  const isCancelled = useRef(false);
   useEffect(() => setDraft(value), [value]);
   const commit = () => {
+    if (isCancelled.current) {
+      isCancelled.current = false;
+      setDraft(value);
+      return;
+    }
     const next = draft.trim();
     if (next && next !== value) {
       void onSave(next).then((result) => {
@@ -78,6 +85,7 @@ export function InlineName({
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur();
         if (event.key === 'Escape') {
+          isCancelled.current = true;
           setDraft(value);
           event.currentTarget.blur();
         }

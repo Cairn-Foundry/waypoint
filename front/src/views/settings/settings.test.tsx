@@ -30,6 +30,17 @@ describe('StatusesSection', () => {
     expect(screen.getByLabelText('Rename In review')).toBeTruthy();
   });
 
+  it('drops a rename on Escape instead of saving it', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(<StatusesSection config={configuration} />, client);
+    const name = (await screen.findByLabelText('Rename In review')) as HTMLInputElement;
+    name.focus();
+    fireEvent.change(name, { target: { value: 'Typo' } });
+    fireEvent.keyDown(name, { key: 'Escape' });
+    await waitFor(() => expect(name.value).toBe('In review'));
+    expect(calls.filter(([method]) => method === 'updateStatus')).toEqual([]);
+  });
+
   it('renames a status in place and adds one in its category', async () => {
     const { client, calls } = createFakeClient();
     renderWithApp(<StatusesSection config={configuration} />, client);
