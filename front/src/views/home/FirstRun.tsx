@@ -16,7 +16,8 @@ import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
 import { useCaptureShortcut } from '@/lib/keyboard';
 import { MCP_COMMAND } from '@/lib/integrations';
-import { isDesktop, shell } from '@/lib/shell';
+import { useCapabilities } from '@/lib/session';
+import { shell } from '@/lib/shell';
 
 function CopyCommand({ command }: { command: string }) {
   return (
@@ -46,9 +47,9 @@ export function FirstRun() {
   const queryClient = useQueryClient();
   const shortcut = useCaptureShortcut();
   const [isCreating, setCreating] = useState(false);
+  const { canUseLocalWorkspace } = useCapabilities();
 
   const importConfig = async () => {
-    if (!isDesktop()) return;
     try {
       if ((await shell.loadConfig()) === null) return;
       void queryClient.invalidateQueries();
@@ -72,7 +73,7 @@ export function FirstRun() {
             <Button size="sm" onClick={() => setCreating(true)}>
               {t('home.firstRun.createProject')}
             </Button>
-            {isDesktop() && (
+            {canUseLocalWorkspace && (
               <Button size="sm" variant="outline" onClick={() => void importConfig()}>
                 {t('home.firstRun.importConfig')}
               </Button>

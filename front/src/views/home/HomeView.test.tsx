@@ -5,6 +5,7 @@ import { screen } from '@testing-library/react';
 import type { Overview } from '@waypoint/client';
 import { describe, expect, it } from 'vitest';
 
+import { SessionContext } from '@/lib/session';
 import { configuration, createFakeClient, milestone, project, tickets } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 import { HomeView } from '@/views/HomeView';
@@ -37,6 +38,20 @@ describe('HomeView', () => {
     renderWithApp(<HomeView />, client);
     expect(await screen.findByRole('heading', { name: 'Welcome to Waypoint' })).toBeTruthy();
     expect(screen.getByText('waypoint mcp')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Import a configuration' })).toBeTruthy();
+  });
+
+  it('offers no local configuration import on a remote profile', async () => {
+    const empty: Overview = { projects: [], ready: [], in_progress: [], watch: [], inbox_count: 0, milestones: [] };
+    const { client } = createFakeClient({ overview: async () => empty });
+    renderWithApp(
+      <SessionContext.Provider value={{ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com', isAdmin: true }}>
+        <HomeView />
+      </SessionContext.Provider>,
+      client,
+    );
+    expect(await screen.findByRole('heading', { name: 'Welcome to Waypoint' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Import a configuration' })).toBeNull();
   });
 
   it('shows the capture shortcut of the settings, spelled for the platform', async () => {
