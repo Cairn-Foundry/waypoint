@@ -290,7 +290,10 @@ impl Workspace {
                     }
                 }
             }
-            for (ticket, status) in created.iter_mut().zip(pending_status) {
+            // The closed tickets first: one the batch starts may wait on them, whatever their order in the list.
+            let mut pending: Vec<_> = created.iter_mut().zip(pending_status).collect();
+            pending.sort_by_key(|(_, status)| !status.as_ref().is_some_and(|s| s.category.is_closed()));
+            for (ticket, status) in pending {
                 if let Some(status) = status {
                     self.change_status(tx, ctx, &loaded, ticket, &status, false, None)?;
                 }

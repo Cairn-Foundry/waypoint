@@ -27,6 +27,28 @@ fn a_ready_ticket_of_an_archived_project_cannot_be_claimed() {
 }
 
 #[test]
+fn a_batch_starts_a_ticket_on_a_closed_one_whatever_their_order() {
+    for flipped in [false, true] {
+        let (ws, me) = workspace();
+        project(&ws, &me, "DEMO", true);
+        let started = NewTicket {
+            status: Some("in_progress".into()),
+            depends_on: Some(vec![if flipped { "#1" } else { "#2" }.into()]),
+            ..ready_ticket("Started")
+        };
+        let finished = NewTicket {
+            status: Some("done".into()),
+            ..ready_ticket("Finished")
+        };
+        let batch = if flipped { vec![finished, started] } else { vec![started, finished] };
+        let created = ws.create_tickets(&me, "DEMO", batch).expect("batch");
+        let mut categories: Vec<Category> = created.iter().map(|t| t.category).collect();
+        categories.sort_by_key(|c| c.as_str());
+        assert_eq!(categories, [Category::Done, Category::InProgress], "flipped {flipped}");
+    }
+}
+
+#[test]
 fn the_dor_guards_ready_and_names_the_missing_rules() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", true);
