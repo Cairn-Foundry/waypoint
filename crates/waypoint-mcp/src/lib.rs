@@ -57,12 +57,16 @@ impl Server {
     /// A server whose actor is already known, as the HTTP endpoint of `waypoint-server` knows it from
     /// the token of the request: the name the client gives is then ignored.
     pub fn for_actor(ws: Workspace, ctx: ActorCtx) -> Self {
-        // A model works through this door even with an administrator's token: it never manages what every
-        // member shares, so it never acts as an administrator.
+        // A model works through this door even with a person's token: it never manages what every member
+        // shares, and the rules kept for a human hold against it as against any agent.
         Server {
             ws,
             actor_override: None,
-            ctx: Some(ActorCtx { is_admin: false, ..ctx }),
+            ctx: Some(ActorCtx {
+                kind: ActorKind::Agent,
+                is_admin: false,
+                ..ctx
+            }),
         }
     }
 
@@ -329,5 +333,20 @@ mod tests {
             io::ErrorKind::InvalidData
         );
         assert!(read_line(&mut input, &mut buffer, 8).expect("end").is_none());
+    }
+
+    /// A person's token lends its member to a model, never the rules kept for a human.
+    #[test]
+    fn a_session_opened_for_a_person_acts_as_an_agent() {
+        let ws = Workspace::new(std::sync::Arc::new(
+            waypoint_store_sqlite::SqliteStore::in_memory().expect("store"),
+        ));
+        ws.initialize("en", "Sam Example").expect("init");
+        let human = ws.human_ctx().expect("human");
+        let mut server = Server::for_actor(ws, human.clone());
+        let ctx = server.actor(Some("demo-agent")).expect("actor");
+        assert_eq!(ctx.actor_id, human.actor_id);
+        assert_eq!(ctx.kind, ActorKind::Agent);
+        assert!(!ctx.is_admin);
     }
 }
