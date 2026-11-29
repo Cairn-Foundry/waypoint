@@ -48,12 +48,37 @@ fn scalar(text: &str) -> String {
             text.to_ascii_lowercase().as_str(),
             "true" | "false" | "null" | "yes" | "no" | "on" | "off" | "~"
         )
-        && text.parse::<f64>().is_err();
+        && !reads_as_number(text);
     if is_plain {
         text.to_owned()
     } else {
         serde_json::to_string(text).unwrap_or_default()
     }
+}
+
+/// Whether a YAML 1.1 or 1.2 reader takes `text` for a number: what Rust parses as a float, plus
+/// `.inf` and `.nan`, hexadecimal, octal and binary forms, digits grouped with `_` and the base 60 of
+/// YAML 1.1 (`1:20`).
+fn reads_as_number(text: &str) -> bool {
+    if text.parse::<f64>().is_ok() {
+        return true;
+    }
+    let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text).to_ascii_lowercase();
+    if matches!(unsigned.as_str(), ".inf" | ".nan") {
+        return true;
+    }
+    let digits = |s: &str, radix: u32| !s.is_empty() && s.chars().all(|c| c == '_' || c.is_digit(radix));
+    for (prefix, radix) in [("0x", 16), ("0o", 8), ("0b", 2)] {
+        if let Some(rest) = unsigned.strip_prefix(prefix) {
+            return digits(rest, radix);
+        }
+    }
+    if !unsigned.starts_with(|c: char| c.is_ascii_digit()) {
+        return false;
+    }
+    let (whole, fraction) = unsigned.split_once('.').unwrap_or((&unsigned, ""));
+    let fraction = fraction.split_once('e').map_or(fraction, |(f, _)| f);
+    whole.split(':').all(|part| digits(part, 10)) && (fraction.is_empty() || digits(fraction, 10))
 }
 
 fn value(value: &Value) -> String {
@@ -573,6 +598,18 @@ mod tests {
         assert_eq!(scalar("- dash"), "\"- dash\"");
         assert_eq!(scalar("Prêt"), "Prêt");
         assert_eq!(scalar(""), "\"\"");
+    }
+
+    #[test]
+    fn quotes_what_yaml_reads_as_a_number() {
+        for number in [
+            ".inf", "-.Inf", ".NaN", "0x1F", "0o17", "0b101", "1_000", "1:20", "3.5", "1e3",
+        ] {
+            assert_eq!(scalar(number), format!("\"{number}\""), "{number}");
+        }
+        for text in ["v1.2", "2fa", "0xZZ", "1:20 pm", "Sprint 3", "3 tables"] {
+            assert_eq!(scalar(text), text, "{text}");
+        }
     }
 
     #[test]
