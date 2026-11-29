@@ -15,17 +15,22 @@ import { ListTab } from '@/views/project/ListTab';
 import { LotsTab } from '@/views/project/LotsTab';
 import { ProjectHeader } from '@/views/project/ProjectHeader';
 import { SettingsTab } from '@/views/project/SettingsTab';
-import { isProjectTab } from '@/views/project/tabs';
+import { isProjectTab, type ProjectTab } from '@/views/project/tabs';
 
 export function ProjectView() {
-  const { t } = useTranslation();
   const { key, tab } = useParams({ from: '/projects/$key/$tab' });
-  const { data: detail, isError } = useProject(key);
-  const [filters, setFilters] = useState<Filters>(emptyFilters);
-
   if (!isProjectTab(tab)) {
     return <Navigate to="/projects/$key/$tab" params={{ key, tab: 'board' }} replace />;
   }
+  // Keyed by project: the filters of one project name milestones and labels another does not have.
+  return <ProjectScreen key={key} projectKey={key} tab={tab} />;
+}
+
+function ProjectScreen({ projectKey, tab }: { projectKey: string; tab: ProjectTab }) {
+  const { t } = useTranslation();
+  const { data: detail, isError } = useProject(projectKey);
+  const [filters, setFilters] = useState<Filters>(emptyFilters);
+
   if (isError) return <EmptyState title={t('project.notFound')} />;
   if (!detail) return <p className="p-8 text-sm text-muted-foreground">{t('common.loading')}</p>;
 

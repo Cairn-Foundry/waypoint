@@ -83,7 +83,9 @@ export function useTickets(filter: TicketFilter, enabled = true) {
       }
       return items;
     },
-    placeholderData: keepPreviousData,
+    // A new filter of the same project keeps its cards meanwhile; another project never shows them.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1].project === filter.project ? previous : undefined,
     enabled,
   });
 }
