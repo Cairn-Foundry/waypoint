@@ -45,6 +45,9 @@ export function DatePicker({
   const first = min ? parseDay(min) : undefined;
   const last = max ? parseDay(max) : undefined;
   const disabled = [...(first ? [{ before: first }] : []), ...(last ? [{ after: last }] : [])];
+  const today = dayIso(new Date());
+  // Days in `YYYY-MM-DD` compare as text.
+  const canPickToday = (!min || today >= min) && (!max || today <= max);
 
   const pick = (next: string) => {
     setOpen(false);
@@ -78,7 +81,7 @@ export function DatePicker({
           onSelect={(date) => date && pick(dayIso(date))}
         />
         <div className="flex gap-1 border-t p-2">
-          <Button type="button" size="sm" variant="ghost" onClick={() => pick(dayIso(new Date()))}>
+          <Button type="button" size="sm" variant="ghost" disabled={!canPickToday} onClick={() => pick(today)}>
             {t('common.date.today')}
           </Button>
           {isClearable && selected && (

@@ -52,6 +52,18 @@ describe('DatePicker', () => {
     expect(onChange).toHaveBeenCalledWith('');
   });
 
+  it('offers today only inside the range', async () => {
+    const today = dayIso(new Date());
+    const tomorrow = dayIso(new Date(Date.now() + 86_400_000));
+    const { unmount } = render(<DatePicker aria-label="End" value="" min={tomorrow} onChange={() => {}} />);
+    fireEvent.click(screen.getByLabelText('End'));
+    expect((await screen.findByRole('button', { name: 'Today' })).hasAttribute('disabled')).toBe(true);
+    unmount();
+    render(<DatePicker aria-label="End" value="" min={today} max={today} onChange={() => {}} />);
+    fireEvent.click(screen.getByLabelText('End'));
+    expect((await screen.findByRole('button', { name: 'Today' })).hasAttribute('disabled')).toBe(false);
+  });
+
   it('asks for a date when there is none', () => {
     render(<DatePicker aria-label="Start" value="" onChange={() => {}} />);
     expect(screen.getByLabelText('Start').textContent).toBe('Pick a date');
