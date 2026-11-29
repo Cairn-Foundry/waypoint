@@ -207,14 +207,16 @@ impl Server {
 }
 
 /// Reads one line of at most `limit` bytes. `Ok(None)` at the end of input; an overlong line is
-/// consumed to its end and reported as `Err(InvalidData)`.
+/// consumed to its end and reported as `Err(InvalidData)`, the last one too when no newline ends it.
 fn read_line(input: &mut impl BufRead, buffer: &mut Vec<u8>, limit: usize) -> io::Result<Option<()>> {
     buffer.clear();
     let mut is_overlong = false;
     loop {
         let available = input.fill_buf()?;
         if available.is_empty() {
-            return if buffer.is_empty() && !is_overlong {
+            return if is_overlong {
+                Err(io::Error::new(io::ErrorKind::InvalidData, "line too long"))
+            } else if buffer.is_empty() {
                 Ok(None)
             } else {
                 Ok(Some(()))
@@ -297,6 +299,20 @@ mod tests {
         );
         assert!(read_line(&mut input, &mut buffer, 8).expect("last").is_some());
         assert_eq!(buffer, b"last");
+        assert!(read_line(&mut input, &mut buffer, 8).expect("end").is_none());
+    }
+
+    /// A last message past the limit, with no newline after it, is refused like any other.
+    #[test]
+    fn refuses_an_overlong_last_line() {
+        let data = b"short\n0123456789abcdef".to_vec();
+        let mut input = io::BufReader::with_capacity(4, &data[..]);
+        let mut buffer = Vec::new();
+        assert!(read_line(&mut input, &mut buffer, 8).expect("first").is_some());
+        assert_eq!(
+            read_line(&mut input, &mut buffer, 8).expect_err("long").kind(),
+            io::ErrorKind::InvalidData
+        );
         assert!(read_line(&mut input, &mut buffer, 8).expect("end").is_none());
     }
 }
