@@ -1,7 +1,7 @@
 {
   "name": "update_ticket",
   "title": "Update ticket",
-  "description": "Changes only the fields given: title, description, add_acceptance_criteria and add_subtasks (texts to append), type, priority, project (moves the ticket; it gets a new key and keeps the old one as an alias), milestone and repository (null clears), blocked_manual and blocked_reason, add_assignees and remove_assignees (handles), add_labels and remove_labels (names of existing labels), custom_fields by key (null clears a value). Assigning never reserves a ticket: use claim_ticket to take it.",
+  "description": "Changes only the fields given: title, description, add_acceptance_criteria and add_subtasks (texts to append), type, priority, project (moves the ticket; it gets a new key and keeps the old one as an alias), milestone and repository (null clears), blocked_manual and blocked_reason, add_assignees and remove_assignees (handles; an agent may take only itself off a ticket), add_labels and remove_labels (names of existing labels), custom_fields by key (null clears a value). Assigning never reserves a ticket: use claim_ticket to take it.",
   "readOnly": false,
   "destructive": true,
   "inputSchema": {

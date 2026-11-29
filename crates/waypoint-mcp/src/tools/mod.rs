@@ -331,7 +331,7 @@ pub fn tools() -> Vec<ToolDef> {
             Destructive,
             UpdateTicketParams,
             TicketView,
-            "Changes only the fields given: title, description, add_acceptance_criteria and add_subtasks (texts to append), type, priority, project (moves the ticket; it gets a new key and keeps the old one as an alias), milestone and repository (null clears), blocked_manual and blocked_reason, add_assignees and remove_assignees (handles), add_labels and remove_labels (names of existing labels), custom_fields by key (null clears a value). Assigning never reserves a ticket: use claim_ticket to take it."
+            "Changes only the fields given: title, description, add_acceptance_criteria and add_subtasks (texts to append), type, priority, project (moves the ticket; it gets a new key and keeps the old one as an alias), milestone and repository (null clears), blocked_manual and blocked_reason, add_assignees and remove_assignees (handles; an agent may take only itself off a ticket), add_labels and remove_labels (names of existing labels), custom_fields by key (null clears a value). Assigning never reserves a ticket: use claim_ticket to take it."
         ),
         tool!(
             set_status,
@@ -339,7 +339,7 @@ pub fn tools() -> Vec<ToolDef> {
             Destructive,
             SetStatusParams,
             TicketView,
-            "Moves a ticket to a status, by status name or category name. Entering a ready status checks the Definition of Ready and fails with dor_not_met and the missing rules; it cannot be forced here. Starting work (in_progress) holds the checks of claim_ticket: it fails with blocked while the ticket is blocked, and with dor_not_met unless the ticket comes from ready. Entering done from triage or draft also needs the Definition of Ready. A ticket without project stays in triage. Cancelling requires a reason."
+            "Moves a ticket to a status, by status name or category name. Entering a ready status checks the Definition of Ready and fails with dor_not_met and the missing rules; it cannot be forced here. Starting work (in_progress) holds the checks of claim_ticket: it fails with blocked while the ticket is blocked, and with dor_not_met unless the ticket comes from ready. Entering done from anything but ready or in_progress also needs the Definition of Ready. A ticket without project stays in triage. Cancelling requires a reason."
         ),
         tool!(
             claim_ticket,
@@ -355,7 +355,7 @@ pub fn tools() -> Vec<ToolDef> {
             Destructive,
             ReleaseParams,
             TicketView,
-            "Hands an in-progress ticket back: it returns to the default ready status and the caller leaves its assignees. Give a reason so the next taker knows why."
+            "Hands an in-progress ticket back: it returns to the default ready status and the caller leaves its assignees. Only an assignee may release it: it fails with forbidden otherwise. Give a reason so the next taker knows why."
         ),
         tool!(
             add_comment,
