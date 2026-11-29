@@ -90,6 +90,10 @@ impl Workspace {
         let id = self.write(|tx| {
             let ticket = find_ticket(tx, key)?;
             let target = find_ticket_any(tx, depends_on)?;
+            // Removing a dependency that is not there changes nothing, so the history says nothing either.
+            if !tx.dependencies(&ticket.id)?.contains(&target.id) {
+                return Ok(ticket.id);
+            }
             tx.delete_dependency(&ticket.id, &target.id)?;
             let target_key = key_of(tx, &target)?;
             self.log(

@@ -497,6 +497,13 @@ fn links_dependencies_and_checklist_items_come_off_a_ticket() {
     assert!(ws.get_ticket("DEMO-2").expect("ticket").is_blocked);
     let freed = ws.remove_dependency(&agent, "DEMO-2", "DEMO-1").expect("remove");
     assert!(freed.depends_on.is_empty() && !freed.is_blocked);
+    let before = ws.ticket_activity("DEMO-2").expect("activity").len();
+    ws.remove_dependency(&agent, "DEMO-2", "DEMO-1").expect("already gone");
+    assert_eq!(
+        ws.ticket_activity("DEMO-2").expect("activity").len(),
+        before,
+        "nothing removed, nothing logged"
+    );
     assert_eq!(
         code(ws.remove_dependency(&agent, "DEMO-2", "DEMO-9").expect_err("unknown")),
         ErrorCode::NotFound
