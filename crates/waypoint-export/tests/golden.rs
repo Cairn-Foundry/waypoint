@@ -313,3 +313,31 @@ fn exports_one_project_without_the_inbox() {
         files.keys()
     );
 }
+
+/// What a YAML reader would take for another type is quoted: a date-shaped title, a field keyed `on`.
+#[test]
+fn the_front_matter_keeps_every_string_a_string() {
+    let ws = fixture();
+    let me = ws.human_ctx().expect("human");
+    ws.create_custom_field(
+        &me,
+        NewCustomField {
+            key: "on".into(),
+            name: "On".into(),
+            field_type: FieldType::Text,
+            options: None,
+            type_ids: None,
+            required_for_ready: None,
+            show_on_card: None,
+        },
+    )
+    .expect("field");
+    let mut dated = ticket("2026-12-01");
+    dated.custom_fields = Some([("on".to_owned(), json!("<<"))].into());
+    ws.create_tickets(&me, "DEMO", vec![dated]).expect("ticket");
+    let files = render(&ws, &ExportOptions::default()).expect("render");
+    let file = &files["DEMO/tickets/DEMO-5.md"];
+    assert!(file.contains("\ntitle: \"2026-12-01\"\n"), "{file}");
+    assert!(file.contains("\n  \"on\": \"<<\"\n"), "{file}");
+    assert!(file.contains("\ncreated_at: 2026-"), "{file}");
+}

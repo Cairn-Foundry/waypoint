@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use waypoint_api::{
-    Category, ChecklistKind, Configuration, ExportResult, Milestone, Project, Ticket, TicketFilter, TicketSummary,
+    Category, ChecklistKind, Configuration, ExportResult, FieldType, Milestone, Project, Ticket, TicketFilter,
+    TicketSummary,
 };
 use waypoint_core::{Error, Result, Workspace};
 
@@ -33,7 +34,8 @@ fn io(error: std::io::Error, path: &Path) -> Error {
     Error::Storage(format!("{}: {error}", path.display()))
 }
 
-/// A YAML scalar: plain when that is unambiguous, else double-quoted (JSON escaping is valid YAML).
+/// A YAML scalar: plain when every reader takes it for that string, else double-quoted (JSON escaping
+/// is valid YAML).
 fn scalar(text: &str) -> String {
     let is_plain = !text.is_empty()
         && text.trim() == text
@@ -46,9 +48,12 @@ fn scalar(text: &str) -> String {
         && !text.starts_with(|c: char| "-?:!&*|>%@#".contains(c))
         && !matches!(
             text.to_ascii_lowercase().as_str(),
-            "true" | "false" | "null" | "yes" | "no" | "on" | "off" | "~"
+            "true" | "false" | "null" | "yes" | "no" | "on" | "off" | "y" | "n" | "~"
         )
-        && !reads_as_number(text);
+        // The value and merge keys of YAML 1.1, which a reader such as PyYAML refuses as a plain value.
+        && !matches!(text, "=" | "<<")
+        && !reads_as_number(text)
+        && !reads_as_date(text);
     if is_plain {
         text.to_owned()
     } else {
@@ -79,6 +84,35 @@ fn reads_as_number(text: &str) -> bool {
     let (whole, fraction) = unsigned.split_once('.').unwrap_or((&unsigned, ""));
     let fraction = fraction.split_once('e').map_or(fraction, |(f, _)| f);
     whole.split(':').all(|part| digits(part, 10)) && (fraction.is_empty() || digits(fraction, 10))
+}
+
+/// Whether a YAML 1.1 reader may take `text` for a date or a timestamp: a `2026-11-02` day, alone or
+/// followed by nothing but the digits and signs of a time. Free text stays plain.
+fn reads_as_date(text: &str) -> bool {
+    let mut parts = text.splitn(3, '-');
+    let (Some(year), Some(month), Some(rest)) = (parts.next(), parts.next(), parts.next()) else {
+        return false;
+    };
+    let day_len = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let is_number = |s: &str, lengths: std::ops::RangeInclusive<usize>| {
+        lengths.contains(&s.len()) && s.chars().all(|c| c.is_ascii_digit())
+    };
+    is_number(year, 4..=4)
+        && is_number(month, 1..=2)
+        && (1..=2).contains(&day_len)
+        && rest[day_len..]
+            .chars()
+            .all(|c| c.is_ascii_digit() || " \t:.+-TtZ".contains(c))
+}
+
+/// A date or a timestamp of Waypoint itself, left plain so a YAML reader loads it as a date. One with
+/// a space is quoted all the same: it could read as a mapping.
+fn date(text: &str) -> String {
+    if reads_as_date(text) && !text.contains(char::is_whitespace) {
+        text.to_owned()
+    } else {
+        scalar(text)
+    }
 }
 
 fn value(value: &Value) -> String {
@@ -336,16 +370,30 @@ fn render_ticket(context: &Context, ticket: &Ticket, milestones: &[Milestone]) -
     }
     let fields = readable::field_values(&context.config.custom_fields, &ticket.custom_fields, &context.actors);
     if !fields.is_empty() {
+        let is_date = |key: &str| {
+            context
+                .config
+                .custom_fields
+                .iter()
+                .any(|f| f.key == key && f.field_type == FieldType::Date)
+        };
         let nested: String = fields
             .iter()
-            .map(|(key, v)| format!("\n  {key}: {}", value(v)))
+            .map(|(key, v)| {
+                let rendered = match v {
+                    Value::String(text) if is_date(key) => date(text),
+                    other => value(other),
+                };
+                // A key goes through `scalar` too: a field keyed `on` or `null` would load as a boolean or null.
+                format!("\n  {}: {rendered}", scalar(key))
+            })
             .collect();
         lines.push(("custom_fields".into(), nested));
     }
-    lines.push(("created_at".into(), scalar(&ticket.created_at)));
-    lines.push(("updated_at".into(), scalar(&ticket.updated_at)));
+    lines.push(("created_at".into(), date(&ticket.created_at)));
+    lines.push(("updated_at".into(), date(&ticket.updated_at)));
     if let Some(completed) = &ticket.completed_at {
-        lines.push(("completed_at".into(), scalar(completed)));
+        lines.push(("completed_at".into(), date(completed)));
     }
 
     let mut out = front_matter(&lines);
@@ -426,10 +474,10 @@ fn render_milestone(milestone: &Milestone, tickets: &[&TicketSummary]) -> String
         ("state".into(), milestone.state.as_str().into()),
     ];
     if let Some(start) = &milestone.start_date {
-        lines.push(("start_date".into(), scalar(start)));
+        lines.push(("start_date".into(), date(start)));
     }
     if let Some(target) = &milestone.target_date {
-        lines.push(("target_date".into(), scalar(target)));
+        lines.push(("target_date".into(), date(target)));
     }
     lines.push((
         "progress".into(),
@@ -654,6 +702,27 @@ mod tests {
         assert_eq!(scalar("- dash"), "\"- dash\"");
         assert_eq!(scalar("Prêt"), "Prêt");
         assert_eq!(scalar(""), "\"\"");
+    }
+
+    #[test]
+    fn quotes_what_yaml_reads_as_another_type() {
+        for text in [
+            "=",
+            "<<",
+            "y",
+            "N",
+            "2026-12-01",
+            "2026-1-5",
+            "2026-11-02T09:00:00Z",
+            "2026-11-02 10:00",
+        ] {
+            assert_eq!(scalar(text), format!("\"{text}\""), "{text}");
+        }
+        for text in ["a = b", "<<x", "2026-12-01 standup", "12-01", "v2026-12-01"] {
+            assert_eq!(scalar(text), text, "{text}");
+        }
+        assert_eq!(date("2026-11-02T09:00:00.000Z"), "2026-11-02T09:00:00.000Z");
+        assert_eq!(date("soon"), "soon");
     }
 
     #[test]
