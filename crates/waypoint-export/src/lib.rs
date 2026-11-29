@@ -547,6 +547,17 @@ fn by_number(tickets: &mut [TicketSummary]) {
     tickets.sort_by_key(|t| number_of(&t.key));
 }
 
+/// The folder of a project: its key, but for the names Windows reserves for a device (`CON`, `PRN`,
+/// `AUX`, `NUL`; the others carry a digit, which a key never does), followed by `_` so the folder can
+/// be created and checked out there. No key holds a `_`, so the name stays unique.
+fn project_dir(key: &str) -> String {
+    if matches!(key, "CON" | "PRN" | "AUX" | "NUL") {
+        format!("{key}_")
+    } else {
+        key.to_owned()
+    }
+}
+
 /// The folder the tickets of a project, or of the Inbox, are written to, and the milestones they name.
 struct Place<'a> {
     dir: String,
@@ -595,7 +606,7 @@ pub fn render(ws: &Workspace, options: &ExportOptions) -> Result<BTreeMap<String
         .iter()
         .map(|detail| {
             let place = Place {
-                dir: format!("{}/tickets", detail.project.key),
+                dir: format!("{}/tickets", project_dir(&detail.project.key)),
                 milestones: &detail.milestones,
             };
             (Some(detail.project.key.clone()), place)
@@ -610,7 +621,8 @@ pub fn render(ws: &Workspace, options: &ExportOptions) -> Result<BTreeMap<String
     }
     for detail in &details {
         let key = &detail.project.key;
-        files.insert(format!("{key}/project.md"), render_project(&detail.project));
+        let dir = project_dir(key);
+        files.insert(format!("{dir}/project.md"), render_project(&detail.project));
         let mut tickets = all_tickets(
             ws,
             TicketFilter {
@@ -630,7 +642,7 @@ pub fn render(ws: &Workspace, options: &ExportOptions) -> Result<BTreeMap<String
                 .filter(|t| t.milestone_id.as_deref() == Some(milestone.id.as_str()))
                 .collect();
             files.insert(
-                format!("{key}/milestones/{:02}-{}.md", index + 1, slug(&milestone.name)),
+                format!("{dir}/milestones/{:02}-{}.md", index + 1, slug(&milestone.name)),
                 render_milestone(milestone, &mine),
             );
         }
@@ -941,6 +953,14 @@ mod tests {
         places.insert(Some("SAMPLE".to_owned()), place("SAMPLE"));
         write_ticket(&ws, &context, &places, "DEMO-1", &mut files).expect("write");
         assert_eq!(files.keys().collect::<Vec<_>>(), ["SAMPLE/tickets/SAMPLE-1.md"]);
+    }
+
+    #[test]
+    fn a_project_folder_never_takes_a_name_windows_reserves() {
+        assert_eq!(project_dir("DEMO"), "DEMO");
+        assert_eq!(project_dir("CON"), "CON_");
+        assert_eq!(project_dir("NUL"), "NUL_");
+        assert_eq!(project_dir("CONS"), "CONS");
     }
 
     #[test]
