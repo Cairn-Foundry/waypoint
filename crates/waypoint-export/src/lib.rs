@@ -334,18 +334,42 @@ fn render_milestone(milestone: &Milestone, tickets: &[&TicketSummary]) -> String
     out
 }
 
-fn all_tickets(ws: &Workspace, mut filter: TicketFilter) -> Result<Vec<TicketSummary>> {
-    let mut out = Vec::new();
+fn all_tickets(ws: &Workspace, filter: TicketFilter) -> Result<Vec<TicketSummary>> {
+    every_page(filter, |filter| ws.list_tickets(filter))
+}
+
+/// How many times the pages are read again when a write moved a ticket between two of them.
+const READS: usize = 5;
+
+/// Every ticket of a filter, read page by page. Each page is its own snapshot: a ticket that an agent
+/// moves between two reads would cross the page boundary, then show twice or not at all. Such a read
+/// is started again, so the export never silently leaves out a ticket.
+fn every_page(
+    mut filter: TicketFilter,
+    mut fetch: impl FnMut(&TicketFilter) -> Result<waypoint_api::Page<TicketSummary>>,
+) -> Result<Vec<TicketSummary>> {
     filter.limit = Some(1000);
-    loop {
-        let page = ws.list_tickets(&filter)?;
-        out.extend(page.items);
-        match page.next_cursor {
-            Some(cursor) => filter.cursor = Some(cursor),
-            None => break,
+    for _ in 0..READS {
+        filter.cursor = None;
+        let mut out: Vec<TicketSummary> = Vec::new();
+        let mut totals = std::collections::BTreeSet::new();
+        loop {
+            let page = fetch(&filter)?;
+            totals.insert(page.total);
+            out.extend(page.items);
+            match page.next_cursor {
+                Some(cursor) => filter.cursor = Some(cursor),
+                None => break,
+            }
+        }
+        let distinct: std::collections::BTreeSet<&str> = out.iter().map(|t| t.id.as_str()).collect();
+        if totals.len() <= 1 && distinct.len() == out.len() && totals.first().is_none_or(|&t| t as usize == out.len()) {
+            return Ok(out);
         }
     }
-    Ok(out)
+    Err(Error::Conflict(
+        "the workspace kept changing during the export, try again".into(),
+    ))
 }
 
 fn number_of(key: &str) -> u32 {
@@ -531,6 +555,59 @@ mod tests {
             comment_body("done\n### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code"),
             "done\n\\### 2026-11-28 10:00 - sam-example\n\nShip it\n    # code"
         );
+    }
+
+    fn summary(id: usize) -> TicketSummary {
+        serde_json::from_value(serde_json::json!({
+            "id": format!("t{id}"), "key": format!("DEMO-{id}"), "title": "Task", "project_id": null,
+            "project_key": "DEMO", "type_id": "task", "status_id": "draft", "category": "draft",
+            "priority": "none", "milestone_id": null, "repository_id": null, "assignees": [], "label_ids": [],
+            "is_blocked": false, "is_stale": false, "is_dor_met": true, "criteria_done": 0, "criteria_total": 0,
+            "subtasks_done": 0, "subtasks_total": 0, "card_fields": {}, "position": "a",
+            "created_at": "2026-11-01T09:00:00Z", "updated_at": "2026-11-01T09:00:00Z",
+            "status_changed_at": "2026-11-01T09:00:00Z"
+        }))
+        .expect("summary")
+    }
+
+    /// Pages of two over five tickets, `order` read at each call: what `list_tickets` answers.
+    fn pages(order: &[usize], filter: &TicketFilter) -> waypoint_api::Page<TicketSummary> {
+        let offset: usize = filter.cursor.as_deref().map_or(0, |c| c.parse().expect("cursor"));
+        let next = offset + 2;
+        waypoint_api::Page {
+            items: order.iter().skip(offset).take(2).map(|&id| summary(id)).collect(),
+            next_cursor: (next < order.len()).then(|| next.to_string()),
+            total: order.len() as u32,
+        }
+    }
+
+    /// A ticket an agent moves between two page reads crosses the boundary: the read starts again
+    /// rather than leave it out of the export.
+    #[test]
+    fn a_ticket_moved_between_two_pages_is_never_left_out() {
+        let mut calls = 0;
+        let found = every_page(TicketFilter::default(), |filter| {
+            calls += 1;
+            // After the first page, ticket 1 moves to the end of the board, once.
+            let order: &[usize] = if calls == 1 { &[1, 2, 3, 4, 5] } else { &[2, 3, 4, 5, 1] };
+            Ok(pages(order, filter))
+        })
+        .expect("read");
+        let mut ids: Vec<String> = found.into_iter().map(|t| t.id).collect();
+        ids.sort();
+        assert_eq!(ids, ["t1", "t2", "t3", "t4", "t5"]);
+    }
+
+    #[test]
+    fn a_workspace_that_never_settles_fails_the_export() {
+        let mut calls = 0;
+        let refused = every_page(TicketFilter::default(), |filter| {
+            calls += 1;
+            let order: &[usize] = if calls % 2 == 1 { &[1, 2, 3] } else { &[2, 3, 1] };
+            Ok(pages(order, filter))
+        })
+        .expect_err("refused");
+        assert!(refused.to_string().contains("try again"), "{refused}");
     }
 
     #[test]
