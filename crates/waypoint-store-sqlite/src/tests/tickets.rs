@@ -57,6 +57,37 @@ fn a_failed_batch_creates_nothing() {
 }
 
 #[test]
+fn an_archived_milestone_lets_its_tickets_go_and_takes_no_new_one() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let milestone = ws
+        .create_milestone(
+            &me,
+            NewMilestone {
+                project: "DEMO".into(),
+                name: "First".into(),
+                goal: None,
+                start_date: None,
+                target_date: None,
+            },
+        )
+        .expect("milestone");
+    let mut held = ticket("Held");
+    held.milestone = Some("First".into());
+    ws.create_tickets(&me, "DEMO", vec![held]).expect("ticket");
+    ws.archive_milestone(&me, &milestone.id, true).expect("archive");
+    assert!(ws.get_ticket("DEMO-1").expect("ticket").milestone_id.is_none());
+    let back = TicketPatch {
+        milestone: Some(Some(milestone.id.clone())),
+        ..empty_patch()
+    };
+    assert_eq!(
+        code(ws.update_ticket(&me, "DEMO-1", back).expect_err("archived")),
+        ErrorCode::ValidationFailed
+    );
+}
+
+#[test]
 fn an_archived_project_takes_no_capture_and_no_move() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);

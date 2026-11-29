@@ -8,7 +8,7 @@ use waypoint_api::{Ticket, TicketPatch};
 
 use super::{apply_fields, key_of, next_number, resolve_label};
 use crate::rules::{TEXT_MAX, TITLE_MAX, position, ticket_key};
-use crate::service::milestones::resolve_milestone;
+use crate::service::milestones::resolve_open_milestone;
 use crate::service::{Entity, clean_text, find_project, find_ticket, require_open};
 use crate::{ActorCtx, Error, Loaded, Result, Workspace};
 
@@ -97,7 +97,7 @@ impl Workspace {
                             .project_id
                             .clone()
                             .ok_or_else(|| Error::invalid("milestone", "the ticket has no project"))?;
-                        Some(resolve_milestone(tx, &project_id, wanted)?)
+                        Some(resolve_open_milestone(tx, &project_id, wanted)?)
                     }
                     None => None,
                 };

@@ -8,7 +8,7 @@ use waypoint_api::{Milestone, MilestonePatch, MilestoneState, NewMilestone};
 
 use super::{Entity, clean_text, find_project, require_human};
 use crate::rules::{NAME_MAX, TEXT_MAX, is_valid_date, position};
-use crate::store::{MilestoneRow, Tx};
+use crate::store::{MilestoneRow, TicketQuery, Tx};
 use crate::{ActorCtx, Error, Result, Workspace, new_id};
 
 fn check_dates(start: Option<&str>, target: Option<&str>) -> Result<()> {
@@ -51,6 +51,18 @@ pub(crate) fn resolve_milestone(tx: &dyn Tx, project_id: &str, wanted: &str) -> 
         })
         .cloned()
         .ok_or_else(|| Error::invalid("milestone", format!("no milestone `{wanted}` in this project")))
+}
+
+/// Same as [`resolve_milestone`] for a ticket to join: an archived milestone takes no ticket.
+pub(crate) fn resolve_open_milestone(tx: &dyn Tx, project_id: &str, wanted: &str) -> Result<MilestoneRow> {
+    let milestone = resolve_milestone(tx, project_id, wanted)?;
+    if milestone.archived_at.is_some() {
+        return Err(Error::invalid(
+            "milestone",
+            format!("the milestone `{}` is archived", milestone.name),
+        ));
+    }
+    Ok(milestone)
 }
 
 impl Workspace {
@@ -164,6 +176,25 @@ impl Workspace {
                 None
             };
             tx.upsert_milestone(&milestone)?;
+            if archived {
+                let query = TicketQuery {
+                    milestone_id: Some(milestone.id.clone()),
+                    include_deleted: true,
+                    ..Default::default()
+                };
+                for mut row in tx.list_tickets(&query)?.into_iter().map(|row| row.ticket) {
+                    row.milestone_id = None;
+                    row.updated_at = self.now();
+                    tx.update_ticket(&row)?;
+                    self.log(
+                        tx,
+                        ctx,
+                        Entity::ticket(&row),
+                        "ticket.updated",
+                        json!({ "milestone": { "from": milestone.id, "to": null } }),
+                    )?;
+                }
+            }
             self.log(
                 tx,
                 ctx,

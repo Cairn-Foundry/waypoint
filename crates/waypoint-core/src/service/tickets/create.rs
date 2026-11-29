@@ -8,7 +8,7 @@ use waypoint_api::{CaptureInput, Category, ChecklistItem, ChecklistKind, NewTick
 
 use super::{apply_fields, next_number, resolve_label};
 use crate::rules::{TEXT_MAX, TITLE_MAX, creates_cycle, position, split_capture_title};
-use crate::service::milestones::resolve_milestone;
+use crate::service::milestones::resolve_open_milestone;
 use crate::service::{Entity, clean_text, find_project, find_ticket, require_open};
 use crate::store::TicketRow;
 use crate::{ActorCtx, Error, Loaded, Result, Workspace, new_id};
@@ -134,7 +134,7 @@ impl Workspace {
                 };
                 let milestone_id = match input.milestone.as_deref().filter(|m| !m.trim().is_empty()) {
                     Some(wanted) => Some(
-                        resolve_milestone(tx, &project.id, wanted)
+                        resolve_open_milestone(tx, &project.id, wanted)
                             .map_err(|e| relabel(e, "milestone"))?
                             .id,
                     ),
