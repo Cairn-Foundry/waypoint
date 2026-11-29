@@ -3,6 +3,7 @@
   "title": "Create milestone",
   "description": "Creates a milestone (a deliverable increment with a goal and optional dates) in a project.",
   "readOnly": false,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

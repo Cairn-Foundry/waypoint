@@ -3,6 +3,7 @@
   "title": "Create project",
   "description": "Creates a project. The key (2 to 6 capital letters) prefixes its ticket keys. Repositories are optional; when a project has some, a ticket needs a target repository to be ready.",
   "readOnly": false,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

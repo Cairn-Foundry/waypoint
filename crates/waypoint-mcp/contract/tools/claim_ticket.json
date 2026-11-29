@@ -3,6 +3,7 @@
   "title": "Claim ticket",
   "description": "Takes a ready, unblocked ticket atomically: it moves to the default in-progress status and the caller joins its assignees. Fails with not_ready, blocked (with the dependencies it waits for) or already_claimed when someone else took it first. Two callers never both win.",
   "readOnly": false,
+  "destructive": true,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

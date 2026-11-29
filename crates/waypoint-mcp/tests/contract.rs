@@ -23,7 +23,8 @@ fn contract() -> BTreeMap<String, String> {
             "name": tool.name,
             "title": tool.title,
             "description": tool.description,
-            "readOnly": tool.is_read_only,
+            "readOnly": tool.effect == tools::Effect::Read,
+            "destructive": tool.effect == tools::Effect::Destructive,
             "inputSchema": (tool.input)(),
             "outputSchema": (tool.output)(),
         });

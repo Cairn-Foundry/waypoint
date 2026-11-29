@@ -201,6 +201,21 @@ fn breaks_a_project_down_in_one_call() {
     assert_eq!(next["tickets"][0]["key"], "DEMO-5");
 }
 
+/// Only a tool that adds without changing what exists says it is not destructive.
+#[test]
+fn the_annotations_tell_additive_from_destructive_writes() {
+    let mut session = Session::new("demo-agent");
+    let tools = session.rpc("tools/list", json!({}));
+    for tool in tools["result"]["tools"].as_array().expect("tools") {
+        let name = tool["name"].as_str().expect("name");
+        let annotations = &tool["annotations"];
+        let is_read_only = name.starts_with("get_") || name.starts_with("list_");
+        let is_additive = name == "capture" || name.starts_with("create_") || name.starts_with("add_");
+        assert_eq!(annotations["readOnlyHint"], is_read_only, "{name}");
+        assert_eq!(annotations["destructiveHint"], !is_read_only && !is_additive, "{name}");
+    }
+}
+
 /// A ticket of an archived project still names its milestone, never its id.
 #[test]
 fn a_ticket_of_an_archived_project_names_its_milestone() {

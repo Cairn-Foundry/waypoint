@@ -3,6 +3,7 @@
   "title": "Get project",
   "description": "One project by key: description, repositories, milestones with goals, dates and progress, and the labels its tickets may carry.",
   "readOnly": true,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

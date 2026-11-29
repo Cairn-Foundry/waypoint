@@ -151,8 +151,8 @@ impl Server {
                             "inputSchema": (tool.input)(),
                             "annotations": {
                                 "title": tool.title,
-                                "readOnlyHint": tool.is_read_only,
-                                "destructiveHint": false,
+                                "readOnlyHint": tool.effect == tools::Effect::Read,
+                                "destructiveHint": tool.effect == tools::Effect::Destructive,
                                 "openWorldHint": false,
                             },
                         })

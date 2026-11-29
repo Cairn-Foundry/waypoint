@@ -3,6 +3,7 @@
   "title": "Check an item",
   "description": "Checks or unchecks an acceptance criterion or a subtask, by the item id get_ticket returns.",
   "readOnly": false,
+  "destructive": true,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

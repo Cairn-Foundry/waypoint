@@ -3,6 +3,7 @@
   "title": "Configuration",
   "description": "The global configuration every project shares: statuses and their fixed categories (triage, draft, ready, in_progress, done, cancelled), ticket types with their description templates, custom fields (key, type, options, which are required by the Definition of Ready), labels, and the active Definition of Ready rules. Read it before creating or moving tickets.",
   "readOnly": true,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false

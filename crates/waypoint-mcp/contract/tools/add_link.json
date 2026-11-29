@@ -3,6 +3,7 @@
   "title": "Add link",
   "description": "Attaches a link to a ticket: a merge or pull request, a document, anything else (http or https only).",
   "readOnly": false,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

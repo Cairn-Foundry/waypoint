@@ -3,6 +3,7 @@
   "title": "Get ticket",
   "description": "Everything about one ticket by key: description, acceptance criteria and subtasks (with the ids set_checklist_item needs), Definition of Ready rule by rule, dependencies, links, custom fields, recent comments, and the target repository with its remote URL and local path.",
   "readOnly": true,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

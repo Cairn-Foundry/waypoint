@@ -193,12 +193,22 @@ pub struct CreatedTickets {
     pub tickets: Vec<CreatedTicket>,
 }
 
+/// What a tool does to the workspace, which its annotations tell the client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Effect {
+    Read,
+    /// Adds something new and changes nothing that exists.
+    Additive,
+    /// Changes or overwrites what exists: a status, a field, an assignment, a checked item.
+    Destructive,
+}
+
 /// One tool as `tools/list` shows it and as the contract files record it.
 pub struct ToolDef {
     pub name: &'static str,
     pub title: &'static str,
     pub description: &'static str,
-    pub is_read_only: bool,
+    pub effect: Effect,
     pub input: fn() -> Value,
     pub output: fn() -> Value,
     /// Parses the arguments, calls the core, and returns the answer with a one-line summary.
@@ -220,12 +230,12 @@ pub fn schema<T: JsonSchema>() -> Value {
 }
 
 macro_rules! tool {
-    ($name:ident, $title:literal, $read:expr, $input:ty, $output:ty, $description:expr) => {
+    ($name:ident, $title:literal, $effect:ident, $input:ty, $output:ty, $description:expr) => {
         ToolDef {
             name: stringify!($name),
             title: $title,
             description: $description,
-            is_read_only: $read,
+            effect: Effect::$effect,
             input: input_schema::<$input>,
             output: schema::<$output>,
             run: run::$name,
@@ -238,7 +248,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             get_overview,
             "Overview",
-            true,
+            Read,
             NoParams,
             OverviewView,
             "Where every project stands: counts per status category, active milestone, the ready and unblocked tickets of all projects (most urgent first), the tickets in progress, and what needs attention (stagnant work, blocked tickets, late milestones). Start here to find work."
@@ -246,7 +256,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             get_configuration,
             "Configuration",
-            true,
+            Read,
             NoParams,
             Configuration,
             "The global configuration every project shares: statuses and their fixed categories (triage, draft, ready, in_progress, done, cancelled), ticket types with their description templates, custom fields (key, type, options, which are required by the Definition of Ready), labels, and the active Definition of Ready rules. Read it before creating or moving tickets."
@@ -254,7 +264,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             list_projects,
             "List projects",
-            true,
+            Read,
             ListProjectsParams,
             ProjectList,
             "Projects with their repositories and ticket counts per category."
@@ -262,7 +272,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             get_project,
             "Get project",
-            true,
+            Read,
             ProjectKeyParams,
             ProjectDetailView,
             "One project by key: description, repositories, milestones with goals, dates and progress, and the labels its tickets may carry."
@@ -270,7 +280,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             list_tickets,
             "List tickets",
-            true,
+            Read,
             ListTicketsParams,
             TicketPage,
             "Ticket summaries matching every filter given, in board order, paginated (pass next_cursor back for the next page). Use category=ready and blocked=false to find work that can be taken now."
@@ -278,7 +288,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             get_ticket,
             "Get ticket",
-            true,
+            Read,
             TicketKeyParams,
             TicketView,
             "Everything about one ticket by key: description, acceptance criteria and subtasks (with the ids set_checklist_item needs), Definition of Ready rule by rule, dependencies, links, custom fields, recent comments, and the target repository with its remote URL and local path."
@@ -286,7 +296,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             capture,
             "Capture an idea",
-            false,
+            Additive,
             CaptureInput,
             TicketView,
             "Drops an idea in the Inbox (triage). Give a project key, or write #KEY in the title, to attach it to a project; it still waits in triage until someone refines it."
@@ -294,7 +304,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             create_project,
             "Create project",
-            false,
+            Additive,
             CreateProjectParams,
             ProjectView,
             "Creates a project. The key (2 to 6 capital letters) prefixes its ticket keys. Repositories are optional; when a project has some, a ticket needs a target repository to be ready."
@@ -302,7 +312,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             create_milestone,
             "Create milestone",
-            false,
+            Additive,
             CreateMilestoneParams,
             MilestoneView,
             "Creates a milestone (a deliverable increment with a goal and optional dates) in a project."
@@ -310,7 +320,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             create_tickets,
             "Create tickets",
-            false,
+            Additive,
             CreateTicketsParams,
             CreatedTickets,
             "Creates several tickets in one transaction, in the draft status unless a status is given. Each ticket takes title, description (the type template when absent), type, priority, milestone and repository by name, acceptance_criteria and subtasks as lists of text, labels by name (existing ones only: an unknown name fails with validation_failed, since only a person who administers creates labels), custom_fields by key, and depends_on with existing keys or #n references to the n-th ticket of the same call, so a whole project is broken down in one call. Answers with each key and the Definition of Ready rules still missing."
@@ -318,7 +328,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             update_ticket,
             "Update ticket",
-            false,
+            Destructive,
             UpdateTicketParams,
             TicketView,
             "Changes only the fields given: title, description, add_acceptance_criteria and add_subtasks (texts to append), type, priority, project (moves the ticket; it gets a new key and keeps the old one as an alias), milestone and repository (null clears), blocked_manual and blocked_reason, add_assignees and remove_assignees (handles), add_labels and remove_labels (names of existing labels), custom_fields by key (null clears a value). Assigning never reserves a ticket: use claim_ticket to take it."
@@ -326,7 +336,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             set_status,
             "Set status",
-            false,
+            Destructive,
             SetStatusParams,
             TicketView,
             "Moves a ticket to a status, by status name or category name. Entering a ready status checks the Definition of Ready and fails with dor_not_met and the missing rules; it cannot be forced here. Starting work (in_progress) holds the checks of claim_ticket: it fails with blocked while the ticket is blocked, and with dor_not_met unless the ticket comes from ready. Entering done from triage or draft also needs the Definition of Ready. A ticket without project stays in triage. Cancelling requires a reason."
@@ -334,7 +344,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             claim_ticket,
             "Claim ticket",
-            false,
+            Destructive,
             TicketKeyParams,
             TicketView,
             "Takes a ready, unblocked ticket atomically: it moves to the default in-progress status and the caller joins its assignees. Fails with not_ready, blocked (with the dependencies it waits for) or already_claimed when someone else took it first. Two callers never both win."
@@ -342,7 +352,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             release_ticket,
             "Release ticket",
-            false,
+            Destructive,
             ReleaseParams,
             TicketView,
             "Hands an in-progress ticket back: it returns to the default ready status and the caller leaves its assignees. Give a reason so the next taker knows why."
@@ -350,7 +360,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             add_comment,
             "Add comment",
-            false,
+            Additive,
             AddCommentParams,
             TicketView,
             "Adds a markdown comment to a ticket: progress, questions, decisions, a summary of the work done."
@@ -358,7 +368,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             set_checklist_item,
             "Check an item",
-            false,
+            Destructive,
             SetChecklistItemParams,
             TicketView,
             "Checks or unchecks an acceptance criterion or a subtask, by the item id get_ticket returns."
@@ -366,7 +376,7 @@ pub fn tools() -> Vec<ToolDef> {
         tool!(
             add_link,
             "Add link",
-            false,
+            Additive,
             AddLinkParams,
             TicketView,
             "Attaches a link to a ticket: a merge or pull request, a document, anything else (http or https only)."

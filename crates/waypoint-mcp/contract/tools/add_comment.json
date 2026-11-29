@@ -3,6 +3,7 @@
   "title": "Add comment",
   "description": "Adds a markdown comment to a ticket: progress, questions, decisions, a summary of the work done.",
   "readOnly": false,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

@@ -3,6 +3,7 @@
   "title": "Release ticket",
   "description": "Hands an in-progress ticket back: it returns to the default ready status and the caller leaves its assignees. Give a reason so the next taker knows why.",
   "readOnly": false,
+  "destructive": true,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

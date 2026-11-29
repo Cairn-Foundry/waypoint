@@ -3,6 +3,7 @@
   "title": "Overview",
   "description": "Where every project stands: counts per status category, active milestone, the ready and unblocked tickets of all projects (most urgent first), the tickets in progress, and what needs attention (stagnant work, blocked tickets, late milestones). Start here to find work.",
   "readOnly": true,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false

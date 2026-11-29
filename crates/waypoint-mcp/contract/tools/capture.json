@@ -3,6 +3,7 @@
   "title": "Capture an idea",
   "description": "Drops an idea in the Inbox (triage). Give a project key, or write #KEY in the title, to attach it to a project; it still waits in triage until someone refines it.",
   "readOnly": false,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "properties": {

@@ -3,6 +3,7 @@
   "title": "List projects",
   "description": "Projects with their repositories and ticket counts per category.",
   "readOnly": true,
+  "destructive": false,
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
