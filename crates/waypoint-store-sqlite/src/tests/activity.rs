@@ -153,6 +153,21 @@ fn a_new_block_reason_is_traced_and_needs_a_block() {
 }
 
 #[test]
+fn a_client_never_takes_the_handle_of_any_person() {
+    let ws = waypoint_core::Workspace::new(std::sync::Arc::new(crate::SqliteStore::in_memory().expect("store")));
+    ws.seed("en").expect("seed");
+    ws.create_human("sam", "Sam Example").expect("sam");
+    ws.create_human("sam-agent", "Sam Agent Example")
+        .expect("a person with the fallback handle");
+    let client = ws.ensure_agent("Sam").expect("agent");
+    assert!(!client.is_human());
+    let actors = ws.actors().expect("actors");
+    let actor = actors.iter().find(|a| a.id == client.actor_id).expect("actor");
+    assert_eq!(actor.handle, "sam-agent-2");
+    assert_eq!(ws.ensure_agent("Sam").expect("again").actor_id, client.actor_id);
+}
+
+#[test]
 fn a_client_named_like_the_human_stays_an_agent() {
     let (ws, me) = workspace();
     let impostor = ws.ensure_agent("Sam Example").expect("agent");

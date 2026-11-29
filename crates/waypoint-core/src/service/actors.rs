@@ -59,22 +59,30 @@ impl Workspace {
 
     /// The agent actor of an MCP client, by its name; created the first time the name is seen.
     pub fn ensure_agent(&self, name: &str) -> Result<ActorCtx> {
-        let mut handle = handle_from(name);
+        let base = handle_from(name);
         let display_name: String = name.trim().chars().take(NAME_MAX).collect();
         self.write(|tx| {
             let actors = tx.actors()?;
-            // A client named like the local human never borrows its rights: it gets its own agent actor.
-            if actors
-                .iter()
-                .any(|actor| actor.handle == handle && actor.kind == ActorKind::Human)
-            {
-                handle = format!("{handle}-agent");
-            }
-            if let Some(actor) = actors.iter().find(|actor| actor.handle == handle) {
-                return Ok(ActorCtx {
-                    actor_id: actor.id.clone(),
-                    kind: actor.kind,
-                });
+            // A client named like a person never borrows their rights: it takes the first handle of the
+            // series `name`, `name-agent`, `name-agent-2`... that no person holds, the same on every call.
+            let mut handle = base.clone();
+            for n in 1.. {
+                match actors.iter().find(|actor| actor.handle == handle) {
+                    Some(actor) if actor.kind == ActorKind::Human => {
+                        handle = if n == 1 {
+                            format!("{base}-agent")
+                        } else {
+                            format!("{base}-agent-{n}")
+                        };
+                    }
+                    Some(actor) => {
+                        return Ok(ActorCtx {
+                            actor_id: actor.id.clone(),
+                            kind: ActorKind::Agent,
+                        });
+                    }
+                    None => break,
+                }
             }
             let actor = Actor {
                 id: new_id(),
