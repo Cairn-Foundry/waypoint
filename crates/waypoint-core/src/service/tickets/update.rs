@@ -37,18 +37,22 @@ impl Workspace {
             }
             if let Some(wanted) = &patch.r#type {
                 let kind = loaded.resolve_type(wanted)?;
+                let previous = loaded.types.iter().find(|t| t.id == ticket.type_id);
                 note(
                     &mut changes,
                     "type",
-                    json!(
-                        loaded
-                            .types
-                            .iter()
-                            .find(|t| t.id == ticket.type_id)
-                            .map(|t| t.name.clone())
-                    ),
+                    json!(previous.map(|t| t.name.clone())),
                     json!(kind.name),
                 );
+                // A description still equal to the old template says nothing yet; kept, it would differ from
+                // the new template and pass the Definition of Ready. It takes the new template instead.
+                if kind.id != ticket.type_id
+                    && ticket.description.trim() == previous.map_or("", |t| t.template.trim())
+                    && ticket.description != kind.template
+                {
+                    ticket.description = kind.template.clone();
+                    changes.insert("description".into(), json!({ "edited": true }));
+                }
                 ticket.type_id = kind.id.clone();
             }
             if let Some(priority) = patch.priority {

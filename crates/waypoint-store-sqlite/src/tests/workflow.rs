@@ -47,6 +47,40 @@ fn the_dor_guards_ready_and_names_the_missing_rules() {
 }
 
 #[test]
+fn a_template_left_untouched_follows_a_type_change_and_still_fails_the_dor() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let mut bug = ticket("Crash on start");
+    bug.r#type = Some("Bug".into());
+    bug.acceptance_criteria = Some(vec!["It starts".into()]);
+    let created = ws.create_tickets(&me, "DEMO", vec![bug]).expect("ticket");
+    assert!(created[0].description.starts_with("## Context"));
+    let to_task = TicketPatch {
+        r#type: Some("Task".into()),
+        ..empty_patch()
+    };
+    let task = ws.update_ticket(&me, "DEMO-1", to_task).expect("type");
+    assert_eq!(task.description, "## Context\n\n\n## Technical notes\n");
+    match ws
+        .set_status(&me, "DEMO-1", "Ready", false, None)
+        .expect_err("template")
+    {
+        Error::DorNotMet(rules) => assert_eq!(rules, [DorRule::Description]),
+        other => panic!("unexpected {other:?}"),
+    }
+    // A written description stays as it is.
+    let mut written = empty_patch();
+    written.description = Some("The application crashes when the cache is empty.".into());
+    ws.update_ticket(&me, "DEMO-1", written).expect("write");
+    let to_bug = TicketPatch {
+        r#type: Some("Bug".into()),
+        ..empty_patch()
+    };
+    let bug = ws.update_ticket(&me, "DEMO-1", to_bug).expect("type");
+    assert_eq!(bug.description, "The application crashes when the cache is empty.");
+}
+
+#[test]
 fn a_ready_ticket_that_loses_the_dor_keeps_its_status_with_a_warning() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);
