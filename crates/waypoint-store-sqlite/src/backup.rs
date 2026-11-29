@@ -89,6 +89,13 @@ pub fn candidate(backup: &Path, database: &Path) -> Result<Candidate> {
         std::fs::create_dir_all(dir).map_err(|e| Error::Storage(format!("cannot create {}: {e}", dir.display())))?;
     }
     std::fs::copy(backup, &candidate.path).map_err(|e| Error::Storage(format!("cannot read the backup: {e}")))?;
+    // An empty file, or one Waypoint never migrated, would open as a fresh workspace and pass every check
+    // below: restoring it would replace the workspace with an empty one.
+    if written_version(&candidate.path)? == 0 {
+        return Err(Error::Conflict(
+            "this file is not a Waypoint backup: it holds no workspace".into(),
+        ));
+    }
     let store = SqliteStore::open(&candidate.path)?;
     let problems = store.integrity_check()?;
     if !problems.is_empty() {
@@ -113,6 +120,15 @@ pub fn candidate(backup: &Path, database: &Path) -> Result<Candidate> {
     }
     drop(store);
     Ok(candidate)
+}
+
+/// The `user_version` of a file, read without creating or migrating anything: 0 for an empty file.
+fn written_version(path: &Path) -> Result<usize> {
+    let connection = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .map_err(crate::storage)?;
+    connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(crate::storage)
 }
 
 impl Candidate {

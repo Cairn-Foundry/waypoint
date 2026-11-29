@@ -129,3 +129,22 @@ fn the_database_of_another_program_is_refused_and_left_alone() {
     assert_eq!(std::fs::read(&other).expect("read"), before);
     assert!(!crate::side_file(&other, "-wal").exists());
 }
+
+/// An empty file, or a database Waypoint never wrote to, would migrate into a fresh workspace and pass
+/// every later check: restoring it must not replace the workspace with an empty one.
+#[test]
+fn an_empty_backup_is_refused_and_leaves_the_workspace_alone() {
+    let dir = tempfile::tempdir().expect("dir");
+    let target = dir.path().join("waypoint.db");
+    {
+        let ws = Workspace::new(Arc::new(SqliteStore::open(&target).expect("store")));
+        ws.initialize("en", "Sam Example").expect("init");
+    }
+    let before = std::fs::read(&target).expect("read");
+    let empty = dir.path().join("waypoint-2026-11-01.db");
+    std::fs::write(&empty, b"").expect("write");
+    let refused = crate::backup::restore(&empty, &target).expect_err("refused");
+    assert!(refused.to_string().contains("not a Waypoint backup"), "{refused}");
+    assert_eq!(std::fs::read(&target).expect("read"), before);
+    assert!(!crate::side_file(&target, ".restore").exists());
+}
