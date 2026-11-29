@@ -37,6 +37,24 @@ fn backups_rotate_and_restore() {
     assert_eq!(back.configuration().expect("config").types.len(), 3);
 }
 
+/// A copy a restore kept aside as it was may carry its WAL: the rotation removes both together.
+#[test]
+fn the_rotation_removes_the_wal_of_a_raw_copy_with_it() {
+    let dir = tempfile::tempdir().expect("dir");
+    let path = dir.path().join("waypoint.db");
+    let store = SqliteStore::open(&path).expect("store");
+    let backups = crate::backup::backup_dir(&path);
+    std::fs::create_dir_all(&backups).expect("dir");
+    let raw = backups.join("waypoint-2026-10-01T09-00-00-before-restore.db");
+    std::fs::write(&raw, b"not a database at all").expect("raw");
+    std::fs::write(crate::side_file(&raw, "-wal"), b"frames").expect("wal");
+    for day in 1..=crate::backup::KEEP {
+        crate::backup::create(&store, &backups, &format!("2026-11-{day:02}")).expect("backup");
+    }
+    assert!(!raw.exists());
+    assert!(!crate::side_file(&raw, "-wal").exists());
+}
+
 #[test]
 fn a_damaged_backup_is_refused_and_leaves_the_workspace_alone() {
     let dir = tempfile::tempdir().expect("dir");

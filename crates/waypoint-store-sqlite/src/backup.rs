@@ -94,7 +94,10 @@ pub fn create(store: &SqliteStore, dir: &Path, stamp: &str) -> Result<BackupInfo
     // before the others, must not remove it before the caller hands out its path.
     let others = list(dir).into_iter().filter(|old| Path::new(&old.path) != target);
     for old in others.skip(KEEP - 1) {
-        let _ = std::fs::remove_file(old.path);
+        // A copy kept aside as it was by a restore may carry its WAL beside it.
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(crate::side_file(Path::new(&old.path), suffix));
+        }
     }
     let size_bytes = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
     Ok(BackupInfo {

@@ -198,6 +198,50 @@ fn restores_over_a_workspace_that_no_longer_opens() {
     assert!(doctor.status.success(), "{}", String::from_utf8_lossy(&doctor.stdout));
 }
 
+/// A workspace that no longer opens may still hold commits in its WAL, as a client stopped abruptly
+/// leaves them: the copy kept aside carries that WAL, byte for byte, beside the file.
+#[test]
+fn the_raw_copy_a_restore_keeps_aside_carries_the_wal() {
+    let dir = tempfile::tempdir().expect("dir");
+    let db = dir.path().join("waypoint.db");
+    seed(&db, 2);
+    let backups = db.parent().expect("parent").join("backups");
+    let file = std::fs::read_dir(&backups)
+        .expect("backups")
+        .flatten()
+        .next()
+        .expect("one")
+        .path();
+    // A WAL SQLite can read would open the workspace and go into a regular backup: only one it cannot
+    // read leaves the file unopenable, which is the case of the raw copy.
+    let _ = std::fs::remove_file(dir.path().join("waypoint.db-shm"));
+    let wal_bytes = b"frames a stopped client left behind".to_vec();
+    std::fs::write(dir.path().join("waypoint.db-wal"), &wal_bytes).expect("wal");
+    std::fs::write(&db, b"not a database at all").expect("damage");
+
+    let restored = waypoint(&db)
+        .args(["doctor", "--restore"])
+        .arg(&file)
+        .arg("--yes")
+        .output()
+        .expect("restore");
+    let report = String::from_utf8_lossy(&restored.stdout);
+    assert!(
+        restored.status.success(),
+        "{}",
+        String::from_utf8_lossy(&restored.stderr)
+    );
+    let kept = report
+        .lines()
+        .find_map(|line| line.strip_prefix("current workspace saved to "))
+        .expect("the copy kept aside");
+    assert_eq!(std::fs::read(kept).expect("read"), b"not a database at all");
+    assert_eq!(
+        std::fs::read(format!("{kept}-wal")).expect("the WAL kept aside"),
+        wal_bytes
+    );
+}
+
 /// An MCP client still has the workspace open: the restore is refused before anything is written, the
 /// client goes on working, and the restore goes through once it is closed.
 #[test]

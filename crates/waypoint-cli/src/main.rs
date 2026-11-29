@@ -187,15 +187,18 @@ fn doctor(args: &[String]) -> Result<(), Failure> {
 fn restore(path: &Path, backups: &Path, file: &Path) -> Result<(), Failure> {
     // Checked first: a refused file must not write a copy that pushes a good backup out of the rotation.
     let candidate = backup::candidate(file, path).map_err(fail)?;
+    // Read before any connection opens the files: SQLite removes a WAL it cannot read when its connection
+    // closes, and with it the commits a workspace that no longer opens may still hold.
+    let raw = path.exists().then(|| RawWorkspace::read(path)).transpose()?;
     backup::ensure_closed(path).map_err(fail)?;
-    if path.exists() {
+    if let Some(raw) = raw {
         // The current state is kept aside first, so a wrong restore can be undone.
         let stamp = format!("{}-before-restore", now_stamp(true));
         let kept = match SqliteStore::open(path) {
             Ok(store) => backup::create(&store, backups, &stamp).map_err(fail)?.path,
             // A workspace that no longer opens is the case a restore exists for: kept aside as it is. A busy
             // or foreign file is a conflict, not damage, and still stops the restore.
-            Err(waypoint_core::Error::Storage(_)) => keep_raw_copy(path, backups, &stamp)?,
+            Err(waypoint_core::Error::Storage(_)) => raw.keep(backups, &stamp)?,
             Err(error) => return Err(fail(error)),
         };
         println!("current workspace saved to {kept}");
@@ -205,10 +208,43 @@ fn restore(path: &Path, backups: &Path, file: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Copies the workspace file byte for byte into the backups, readable by its owner only.
-fn keep_raw_copy(path: &Path, backups: &Path, stamp: &str) -> Result<String, Failure> {
-    std::fs::create_dir_all(backups).map_err(fail)?;
-    let target = backups.join(format!("waypoint-{stamp}.db"));
+/// The workspace file and its WAL, byte for byte. The SHM is only an index SQLite rebuilds from the WAL.
+struct RawWorkspace {
+    database: Vec<u8>,
+    wal: Option<Vec<u8>>,
+}
+
+impl RawWorkspace {
+    fn read(path: &Path) -> Result<Self, Failure> {
+        let mut wal = path.as_os_str().to_owned();
+        wal.push("-wal");
+        let wal = match std::fs::read(&wal) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(fail(error)),
+        };
+        Ok(RawWorkspace {
+            database: std::fs::read(path).map_err(fail)?,
+            wal,
+        })
+    }
+
+    /// Writes the copy into the backups, readable by its owner only, its WAL beside it.
+    fn keep(&self, backups: &Path, stamp: &str) -> Result<String, Failure> {
+        std::fs::create_dir_all(backups).map_err(fail)?;
+        let target = backups.join(format!("waypoint-{stamp}.db"));
+        write_private(&target, &self.database)?;
+        if let Some(wal) = &self.wal {
+            let mut wal_copy = target.as_os_str().to_owned();
+            wal_copy.push("-wal");
+            write_private(Path::new(&wal_copy), wal)?;
+        }
+        Ok(target.to_string_lossy().into_owned())
+    }
+}
+
+fn write_private(target: &Path, bytes: &[u8]) -> Result<(), Failure> {
+    use std::io::Write;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -216,10 +252,10 @@ fn keep_raw_copy(path: &Path, backups: &Path, stamp: &str) -> Result<String, Fai
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut copy = options.open(&target).map_err(fail)?;
-    let mut source = std::fs::File::open(path).map_err(fail)?;
-    std::io::copy(&mut source, &mut copy).map_err(fail)?;
-    Ok(target.to_string_lossy().into_owned())
+    options
+        .open(target)
+        .and_then(|mut file| file.write_all(bytes))
+        .map_err(fail)
 }
 
 fn profile(args: &[String]) -> Result<(), Failure> {
