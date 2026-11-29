@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/command';
 import { activeStatuses } from '@/lib/config';
 import { useAction, useActors, useConfiguration, useProject } from '@/lib/queries';
+import { useCapabilities } from '@/lib/session';
 
 export type PickerKind = 'status' | 'type' | 'priority' | 'assignees' | 'labels' | 'milestone';
 
@@ -74,6 +75,7 @@ export function TicketPicker({
   const { data: actors } = useActors();
   const { data: project } = useProject(ticket?.project_key ?? '');
   const changeStatus = useChangeStatus();
+  const { isConfigReadOnly } = useCapabilities();
   const [search, setSearch] = useState('');
   const update = useAction((client, key: string, patch: TicketPatch) => client.updateTicket(key, patch));
 
@@ -170,8 +172,10 @@ export function TicketPicker({
     }
   }
 
+  // Naming a new label creates it, which the core keeps to an administrator.
   const canCreateLabel =
     kind === 'labels' &&
+    !isConfigReadOnly &&
     !!ticket.project_key &&
     search.trim().length > 0 &&
     !(project?.labels ?? []).some((l) => l.name.toLowerCase() === search.trim().toLowerCase());
