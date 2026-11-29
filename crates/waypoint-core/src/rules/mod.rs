@@ -62,8 +62,9 @@ pub fn ticket_key(project_key: Option<&str>, number: u32) -> String {
     format!("{}-{number}", project_key.unwrap_or(INBOX_KEY))
 }
 
-/// Finds a `#KEY` token in a captured title and returns the title without it.
-pub fn split_capture_title(title: &str) -> (String, Option<String>) {
+/// Finds the first `#KEY` token naming a project in a captured title and returns the title without it.
+/// A `#word` that names no project (`#perf`, `#ui`) is ordinary text and stays in the title.
+pub fn split_capture_title(title: &str, is_project: impl Fn(&str) -> bool) -> (String, Option<String>) {
     let mut project = None;
     let words: Vec<&str> = title
         .split_whitespace()
@@ -72,7 +73,7 @@ pub fn split_capture_title(title: &str) -> (String, Option<String>) {
                 && let Some(key) = word.strip_prefix('#')
             {
                 let key = key.to_ascii_uppercase();
-                if is_valid_project_key(&key) {
+                if is_valid_project_key(&key) && is_project(&key) {
                     project = Some(key);
                     return false;
                 }

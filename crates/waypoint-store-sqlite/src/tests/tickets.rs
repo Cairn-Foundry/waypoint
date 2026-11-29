@@ -57,6 +57,32 @@ fn a_failed_batch_creates_nothing() {
 }
 
 #[test]
+fn a_capture_tag_is_a_project_only_when_the_project_exists() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let capture = |title: &str, project: Option<&str>| {
+        ws.capture(
+            &me,
+            CaptureInput {
+                title: title.into(),
+                project: project.map(Into::into),
+                note: None,
+            },
+        )
+        .expect("capture")
+    };
+    let loose = capture("Look into #perf regression", None);
+    assert_eq!(loose.key, "INBOX-1");
+    assert_eq!(loose.title, "Look into #perf regression");
+    let chosen = capture("Ask #demo about #ui", Some("DEMO"));
+    assert_eq!(chosen.key, "DEMO-1");
+    assert_eq!(
+        chosen.title, "Ask #demo about #ui",
+        "a chosen project leaves the title whole"
+    );
+}
+
+#[test]
 fn a_ticket_without_project_stays_in_triage() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);

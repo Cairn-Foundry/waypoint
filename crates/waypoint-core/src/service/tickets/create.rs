@@ -16,15 +16,23 @@ use crate::{ActorCtx, Error, Loaded, Result, Workspace, new_id};
 impl Workspace {
     /// Quick capture: a title, maybe `#KEY`, into the triage status. Returns the new ticket.
     pub fn capture(&self, ctx: &ActorCtx, input: CaptureInput) -> Result<Ticket> {
-        let (title, tagged) = split_capture_title(&input.title);
-        let title = clean_text("title", &title, TITLE_MAX, true)?;
         let description = clean_text("note", input.note.as_deref().unwrap_or(""), TEXT_MAX, false)?;
         let id = self.write(|tx| {
             let loaded = Loaded::load(tx)?;
-            let mut project = match input.project.as_deref().or(tagged.as_deref()) {
-                Some(key) => Some(find_project(tx, key)?),
-                None => None,
+            // A project chosen outright leaves the title whole; otherwise a `#KEY` of a real project files it.
+            let (title, mut project) = match input.project.as_deref() {
+                Some(key) => (input.title.clone(), Some(find_project(tx, key)?)),
+                None => {
+                    let projects = tx.projects()?;
+                    let (title, tagged) =
+                        split_capture_title(&input.title, |key| projects.iter().any(|p| p.key == key));
+                    (
+                        title,
+                        tagged.and_then(|key| projects.into_iter().find(|p| p.key == key)),
+                    )
+                }
             };
+            let title = clean_text("title", &title, TITLE_MAX, true)?;
             let status = loaded.default_status(Category::Triage)?.clone();
             let kind = match project.as_ref().and_then(|p| p.default_type_id.clone()) {
                 Some(id) => loaded

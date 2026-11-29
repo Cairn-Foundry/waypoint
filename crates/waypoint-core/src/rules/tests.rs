@@ -89,11 +89,19 @@ fn validates_field_keys_colors_dates_and_urls() {
 
 #[test]
 fn reads_a_project_tag_in_a_capture() {
+    let is_demo = |key: &str| key == "DEMO";
     assert_eq!(
-        split_capture_title("Night mode for the icon #demo"),
+        split_capture_title("Night mode for the icon #demo", is_demo),
         ("Night mode for the icon".into(), Some("DEMO".into()))
     );
-    assert_eq!(split_capture_title("Fix #1 issue"), ("Fix #1 issue".into(), None));
+    assert_eq!(
+        split_capture_title("Fix #1 issue", is_demo),
+        ("Fix #1 issue".into(), None)
+    );
+    assert_eq!(
+        split_capture_title("Look into #perf for #demo", is_demo),
+        ("Look into #perf for".into(), Some("DEMO".into()))
+    );
 }
 
 #[test]
