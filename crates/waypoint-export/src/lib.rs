@@ -189,7 +189,8 @@ const COMMENT_LEVEL: usize = 3;
 /// thematic break, which ends the paragraph above just as the underline did. So the code blocks of the
 /// text stay where they were, as written, and a line is edited only where the parser found a heading.
 fn nested_markdown(body: &str, parent: usize) -> String {
-    let body = body.trim_end().lines().collect::<Vec<_>>().join("\n");
+    // The parser also ends a line at a lone `\r`, which the edits below, reading lines at `\n`, would miss.
+    let body = body.trim_end().replace("\r\n", "\n").replace('\r', "\n");
     let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     for (event, range) in Parser::new_ext(&body, Options::empty()).into_offset_iter() {
         let Event::Start(Tag::Heading { level, .. }) = event else {
@@ -933,6 +934,15 @@ mod tests {
         assert_eq!(nested("<script>\nx"), "<script>\nx\n</script>");
         assert_eq!(nested("<div>\nx"), "<div>\nx");
         assert_eq!(nested("- ```\n  open in an item"), "- ```\n  open in an item");
+    }
+
+    /// A lone carriage return breaks a line for the parser as much as a newline does: a setext heading
+    /// written with one is still found, and cannot pass for a section or another comment.
+    #[test]
+    fn a_carriage_return_cannot_hide_a_heading() {
+        assert_eq!(nested("Acceptance criteria\r---"), "Acceptance criteria\n***");
+        assert_eq!(nested("## Context\r\nText\r# Title"), "### Context\nText\n### Title");
+        assert_eq!(nested_markdown("done\r\rPlan\r---", COMMENT_LEVEL), "done\n\nPlan\n***");
     }
 
     /// The headings of a comment stay under the `###` that names its author.
