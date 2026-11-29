@@ -16,3 +16,12 @@ export function errorMessage(error: unknown): string {
 export function showError(error: unknown) {
   toast.error(errorMessage(error));
 }
+
+/**
+ * The toast of a failed read. Reads fail together (the server is down, the session ended): one toast
+ * per distinct message, however many queries share it.
+ */
+export function showReadError(error: unknown) {
+  const message = errorMessage(error);
+  toast.error(message, { id: `read:${message}` });
+}

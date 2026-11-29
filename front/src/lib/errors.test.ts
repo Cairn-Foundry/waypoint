@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { WaypointError } from '@waypoint/client';
-import { describe, expect, it } from 'vitest';
+import { QueryCache, QueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { describe, expect, it, vi } from 'vitest';
 
-import { errorMessage } from '@/lib/errors';
+import { errorMessage, showReadError } from '@/lib/errors';
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
 describe('errorMessage', () => {
   it('reads the message of the core, of a shell command and of anything thrown', () => {
@@ -12,5 +16,22 @@ describe('errorMessage', () => {
     expect(errorMessage({ code: 'internal', message: 'the export folder is read-only' })).toBe('the export folder is read-only');
     expect(errorMessage(new Error('offline'))).toBe('offline');
     expect(errorMessage('refused')).toBe('refused');
+  });
+});
+
+describe('showReadError', () => {
+  it('shows one toast for the reads that fail with the same message', async () => {
+    const queryClient = new QueryClient({
+      queryCache: new QueryCache({ onError: showReadError }),
+      defaultOptions: { queries: { retry: false } },
+    });
+    const offline = () => Promise.reject(new Error('offline'));
+    await Promise.allSettled([
+      queryClient.fetchQuery({ queryKey: ['overview'], queryFn: offline }),
+      queryClient.fetchQuery({ queryKey: ['projects'], queryFn: offline }),
+    ]);
+    const calls = vi.mocked(toast.error).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls.map(([, options]) => options?.id)).toEqual(['read:offline', 'read:offline']);
   });
 });
