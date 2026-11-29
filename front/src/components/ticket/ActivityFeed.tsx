@@ -4,7 +4,7 @@
 // The history of a ticket: comments and events mixed in time order, each with its actor, and the
 // comment composer.
 
-import type { Activity, Comment, JsonValue, Ticket } from '@waypoint/client';
+import type { Activity, Comment, CustomField, JsonValue, Ticket } from '@waypoint/client';
 import type { TFunction } from 'i18next';
 import { Pencil, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -15,10 +15,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { useAction, useTicketActivity } from '@/lib/queries';
+import { useAction, useConfiguration, useTicketActivity } from '@/lib/queries';
 import { useFormatShortcut } from '@/lib/keyboard';
 import { relativeTime } from '@/lib/dates';
-
 
 type Entry = { kind: 'event'; at: string; activity: Activity } | { kind: 'comment'; at: string; comment: Comment };
 
@@ -26,16 +25,26 @@ function text(value: JsonValue | undefined): string {
   return typeof value === 'string' ? value : value === null || value === undefined ? '' : JSON.stringify(value);
 }
 
-export function describeEvent(t: TFunction, activity: Activity): string {
+/** The fields an edit of the core names, as words; a custom field by its name in the configuration. */
+const UPDATED_FIELDS = ['title', 'description', 'type', 'priority', 'project', 'milestone', 'repository', 'blocked_manual'];
+
+function fieldLabel(t: TFunction, field: string, customFields: CustomField[]): string {
+  if (field.startsWith('label:')) return t('ticket.updatedFields.labels');
+  if (field.startsWith('field:')) {
+    const key = field.slice(6);
+    return customFields.find((custom) => custom.key === key)?.name ?? key;
+  }
+  return UPDATED_FIELDS.includes(field) ? t(`ticket.updatedFields.${field}`) : field;
+}
+
+export function describeEvent(t: TFunction, activity: Activity, customFields: CustomField[] = []): string {
   const payload = (activity.payload ?? {}) as Record<string, JsonValue>;
   if (activity.kind === 'ticket.status_changed') {
     const key = payload.forced === true ? 'ticket.events.ticket_status_forced' : 'ticket.events.ticket_status_changed';
     return t(key, { from: text(payload.from), to: text(payload.to) });
   }
   if (activity.kind === 'ticket.updated') {
-    const fields = Object.keys(payload).map((field) =>
-      field.startsWith('label:') ? t('ticket.labels') : field.startsWith('field:') ? field.slice(6) : field,
-    );
+    const fields = Object.keys(payload).map((field) => fieldLabel(t, field, customFields));
     return t('ticket.events.ticket_updated', { fields: [...new Set(fields)].join(', ') });
   }
   const key = `ticket.events.${activity.kind.replace('.', '_')}`;
@@ -53,6 +62,7 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
   const { t } = useTranslation();
   const formatKeys = useFormatShortcut();
   const { data: activity } = useTicketActivity(ticket.key);
+  const { data: config } = useConfiguration();
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -88,7 +98,7 @@ export function ActivityFeed({ ticket, humanId }: { ticket: Ticket; humanId: str
               <ActorAvatar actor={entry.activity.actor} />
               <span className="flex-1 leading-5">
                 <strong className="font-medium text-foreground">{entry.activity.actor.display_name}</strong>{' '}
-                {describeEvent(t, entry.activity)}
+                {describeEvent(t, entry.activity, config?.custom_fields)}
               </span>
               <time dateTime={entry.at} className="leading-5 text-faint">
                 {relativeTime(entry.at, t)}

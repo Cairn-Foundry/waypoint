@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { createFakeClient, fullTicket, human, ref } from '@/test/fake-client';
+import { configuration, createFakeClient, fullTicket, human, ref } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 
 import { describeEvent } from './ActivityFeed';
@@ -76,5 +77,12 @@ describe('describeEvent', () => {
   it('tells a forced status change from a normal one', () => {
     expect(describeEvent(t, { ...base, kind: 'ticket.status_changed', payload: { from: 'A', to: 'B', forced: true } })).toContain('ticket_status_forced');
     expect(describeEvent(t, { ...base, kind: 'ticket.status_changed', payload: { from: 'A', to: 'B', forced: false } })).toContain('ticket_status_changed');
+  });
+  it('names the edited fields in words, a custom field by its name', () => {
+    const en = i18next.getFixedT('en');
+    const payload = { title: { from: 'A', to: 'B' }, 'label:l-ui': { added: true }, 'field:effort': { edited: true }, 'field:gone': { edited: true } };
+    expect(describeEvent(en, { ...base, kind: 'ticket.updated', payload }, configuration.custom_fields)).toBe(
+      'edited the title, the labels, Effort, gone',
+    );
   });
 });
