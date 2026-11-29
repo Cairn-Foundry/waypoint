@@ -6,7 +6,7 @@
 //! Same workspace, same files, to the byte: nothing depends on the time of the export or on a hash
 //! order, so a versioned export gives clean diffs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag};
@@ -682,8 +682,9 @@ pub fn render(ws: &Workspace, options: &ExportOptions) -> Result<BTreeMap<String
 }
 
 /// Removes what an earlier export wrote, so a deleted ticket does not linger. A folder that holds
-/// anything else than an export is refused rather than emptied.
-fn clear_previous(dir: &Path) -> Result<()> {
+/// anything else than an export is refused rather than emptied. With `only`, the export of one project,
+/// the entries of the other projects and of the inbox stay as they were.
+fn clear_previous(dir: &Path, only: Option<&BTreeSet<String>>) -> Result<()> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Ok(());
     };
@@ -703,7 +704,7 @@ fn clear_previous(dir: &Path) -> Result<()> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let is_export = name == CONFIG_FILE || name == INBOX_DIR || path.join("project.md").is_file();
-        if !is_export {
+        if !is_export || only.is_some_and(|names| !names.contains(&name)) {
             continue;
         }
         if path.is_dir() {
@@ -735,7 +736,14 @@ pub fn export(ws: &Workspace, out_dir: &Path, options: &ExportOptions) -> Result
     let files = render(ws, options)?;
     let dir = &out_dir.join(EXPORT_DIR);
     refuse_link(dir)?;
-    clear_previous(dir)?;
+    let written: Option<BTreeSet<String>> = options.project.is_some().then(|| {
+        files
+            .keys()
+            .filter_map(|relative| relative.split('/').next())
+            .map(str::to_owned)
+            .collect()
+    });
+    clear_previous(dir, written.as_ref())?;
     for (relative, content) in &files {
         let path = dir.join(relative);
         let mut walked = dir.clone();

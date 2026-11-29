@@ -257,6 +257,29 @@ fn two_exports_are_identical_and_a_rerun_cleans_up() {
 }
 
 #[test]
+fn the_export_of_one_project_leaves_the_others_in_place() {
+    let ws = fixture();
+    let dir = tempfile::tempdir().expect("dir");
+    export(&ws, dir.path(), &ExportOptions::default()).expect("full");
+    let root = dir.path().join(waypoint_export::EXPORT_DIR);
+    let before = read_tree(&root);
+    let me = ws.human_ctx().expect("human");
+    ws.delete_ticket(&me, "DEMO-2").expect("delete");
+    let only = ExportOptions {
+        project: Some("DEMO".into()),
+        ..ExportOptions::default()
+    };
+    export(&ws, dir.path(), &only).expect("one project");
+    let after = read_tree(&root);
+    assert!(!after.contains_key("DEMO/tickets/DEMO-2.md"), "its own folder is rewritten");
+    let others = |tree: &std::collections::BTreeMap<String, String>| -> Vec<String> {
+        tree.keys().filter(|k| !k.starts_with("DEMO/") && k.contains('/')).cloned().collect()
+    };
+    assert!(!others(&before).is_empty());
+    assert_eq!(others(&before), others(&after), "the other projects and the inbox stay");
+}
+
+#[test]
 fn refuses_a_folder_that_is_not_an_export() {
     let ws = fixture();
     let dir = tempfile::tempdir().expect("dir");
