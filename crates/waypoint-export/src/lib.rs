@@ -35,6 +35,9 @@ fn io(error: std::io::Error, path: &Path) -> Error {
     Error::Storage(format!("{}: {error}", path.display()))
 }
 
+/// The characters a YAML reader breaks a line at besides `\n` and `\r`.
+const UNICODE_BREAKS: [char; 3] = ['\u{85}', '\u{2028}', '\u{2029}'];
+
 /// A YAML scalar: plain when every reader takes it for that string, else double-quoted (JSON escaping
 /// is valid YAML).
 fn scalar(text: &str) -> String {
@@ -45,7 +48,7 @@ fn scalar(text: &str) -> String {
         && !text.ends_with(':')
         && text
             .chars()
-            .all(|c| !c.is_control() && !matches!(c, '"' | '\'' | '[' | ']' | '{' | '}' | ',' | '`' | '\\'))
+            .all(|c| !c.is_control() && !UNICODE_BREAKS.contains(&c) && !matches!(c, '"' | '\'' | '[' | ']' | '{' | '}' | ',' | '`' | '\\'))
         && !text.starts_with(|c: char| "-?:!&*|>%@#".contains(c))
         && !matches!(
             text.to_ascii_lowercase().as_str(),
@@ -56,10 +59,14 @@ fn scalar(text: &str) -> String {
         && !reads_as_number(text)
         && !reads_as_date(text);
     if is_plain {
-        text.to_owned()
-    } else {
-        serde_json::to_string(text).unwrap_or_default()
+        return text.to_owned();
     }
+    // JSON leaves these raw, and a reader would fold them into a space even inside the quotes.
+    let mut quoted = serde_json::to_string(text).unwrap_or_default();
+    for c in UNICODE_BREAKS {
+        quoted = quoted.replace(c, &format!("\\u{:04x}", c as u32));
+    }
+    quoted
 }
 
 /// Whether a YAML 1.1 or 1.2 reader takes `text` for a number: what Rust parses as a float, plus
@@ -754,6 +761,18 @@ mod tests {
         assert_eq!(scalar("- dash"), "\"- dash\"");
         assert_eq!(scalar("Prêt"), "Prêt");
         assert_eq!(scalar(""), "\"\"");
+    }
+
+    /// YAML readers break a line at U+0085, U+2028 and U+2029: a plain title holding one would forge a
+    /// key of the front matter, and a quoted one would lose it to line folding.
+    #[test]
+    fn quotes_and_escapes_the_line_breaks_of_unicode() {
+        assert_eq!(
+            scalar("Fix\u{2028}milestone:\u{2028}Release"),
+            "\"Fix\\u2028milestone:\\u2028Release\""
+        );
+        assert_eq!(scalar("a\u{2029}b"), "\"a\\u2029b\"");
+        assert_eq!(scalar("a\u{85}b"), "\"a\\u0085b\"");
     }
 
     #[test]
