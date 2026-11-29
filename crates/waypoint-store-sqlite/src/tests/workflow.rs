@@ -264,6 +264,97 @@ fn a_ticket_blocked_by_hand_cannot_be_claimed_and_says_why() {
     assert!(overview.watch.iter().any(|w| w.kind == "blocked_ticket"));
 }
 
+/// A status change, a move on the board or a batch created in progress never skips the checks of a claim.
+#[test]
+fn a_status_change_holds_what_a_claim_enforces() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    let mut waits = ready_ticket("Waits");
+    waits.depends_on = Some(vec!["#1".into()]);
+    ws.create_tickets(&me, "DEMO", vec![ticket("Unrefined"), waits, ready_ticket("Refined")])
+        .expect("tickets");
+
+    // Into the work from draft: the DoR, forced only by a person, and traced.
+    match ws
+        .set_status(&agent, "DEMO-1", "In progress", false, None)
+        .expect_err("dor")
+    {
+        Error::DorNotMet(rules) => assert_eq!(rules, [DorRule::Description, DorRule::AcceptanceCriterion]),
+        other => panic!("unexpected {other:?}"),
+    }
+    assert_eq!(
+        code(
+            ws.set_status(&agent, "DEMO-1", "In progress", true, None)
+                .expect_err("agent")
+        ),
+        ErrorCode::DorNotMet
+    );
+    let moved = ws.move_ticket(
+        &agent,
+        waypoint_api::MoveTicket {
+            key: "DEMO-1".into(),
+            status: Some("In review".into()),
+            after: None,
+            before: None,
+            force: None,
+        },
+    );
+    assert_eq!(code(moved.expect_err("board")), ErrorCode::DorNotMet);
+    let forced = ws.set_status(&me, "DEMO-1", "In progress", true, None).expect("forced");
+    assert_eq!(forced.category, Category::InProgress);
+    let last = ws.ticket_activity("DEMO-1").expect("activity").pop().expect("entry");
+    assert_eq!(last.payload["forced"], json!(true));
+
+    // Done straight from draft: the DoR too.
+    ws.set_status(&agent, "DEMO-1", "To refine", false, None)
+        .expect("back to draft");
+    assert_eq!(
+        code(
+            ws.set_status(&agent, "DEMO-1", "Done", false, None)
+                .expect_err("done from draft")
+        ),
+        ErrorCode::DorNotMet
+    );
+    ws.set_status(&agent, "DEMO-3", "Done", false, None)
+        .expect("refined, done");
+
+    // A blocked ticket never starts, forced or not, whatever the category it comes from.
+    for force in [false, true] {
+        assert_eq!(
+            code(
+                ws.set_status(&me, "DEMO-2", "In progress", force, None)
+                    .expect_err("blocked")
+            ),
+            ErrorCode::Blocked
+        );
+    }
+    let patch = TicketPatch {
+        blocked_manual: Some(true),
+        ..empty_patch()
+    };
+    ws.update_ticket(&me, "DEMO-3", patch).expect("block");
+    assert_eq!(
+        code(
+            ws.set_status(&me, "DEMO-3", "In progress", false, None)
+                .expect_err("by hand")
+        ),
+        ErrorCode::Blocked
+    );
+
+    // A batch asking for a status in progress gets the same checks.
+    let mut started = ticket("Started at once");
+    started.status = Some("In progress".into());
+    assert_eq!(
+        code(ws.create_tickets(&agent, "DEMO", vec![started]).expect_err("batch")),
+        ErrorCode::DorNotMet
+    );
+    let mut started = ready_ticket("Refined and started");
+    started.status = Some("In progress".into());
+    let created = ws.create_tickets(&agent, "DEMO", vec![started]).expect("batch");
+    assert_eq!(created[0].category, Category::InProgress);
+}
+
 #[test]
 fn closed_or_deleted_dependencies_no_longer_block() {
     let (ws, me) = workspace();

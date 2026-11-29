@@ -6,13 +6,14 @@
 use serde_json::json;
 use waypoint_api::{Category, MoveTicket, Ticket};
 
-use super::{key_of, open_dependencies};
+use super::{key_of, why_blocked};
 use crate::rules::position;
 use crate::service::{Entity, find_ticket};
 use crate::{ActorCtx, Error, Loaded, Result, Workspace};
 
 impl Workspace {
-    /// Changes the status of a ticket. The DoR guards ready; only a human may force it, and it is traced.
+    /// Changes the status of a ticket. The DoR guards ready, the start of the work from before ready, and
+    /// done from triage or draft; only a human may force it, and it is traced. A blocked ticket never starts.
     pub fn set_status(
         &self,
         ctx: &ActorCtx,
@@ -89,16 +90,7 @@ impl Workspace {
                     )));
                 }
             }
-            let open = open_dependencies(tx, &loaded, &ticket.id)?;
-            if ticket.blocked_manual || !open.is_empty() {
-                let why = if open.is_empty() {
-                    ticket
-                        .blocked_reason
-                        .clone()
-                        .unwrap_or_else(|| "blocked by hand".into())
-                } else {
-                    format!("waits for {}", open.join(", "))
-                };
+            if let Some(why) = why_blocked(tx, &loaded, &ticket)? {
                 return Err(Error::Blocked(format!("{ticket_key} is blocked: {why}")));
             }
             let target = loaded.default_status(Category::InProgress)?.clone();

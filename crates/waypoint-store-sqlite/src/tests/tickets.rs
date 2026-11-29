@@ -9,7 +9,7 @@ use waypoint_api::{
     TicketPatch,
 };
 
-use super::{code, empty_patch, project, ticket, workspace};
+use super::{code, empty_patch, project, ready_ticket, ticket, workspace};
 
 #[test]
 fn creates_a_batch_with_local_references_in_draft() {
@@ -231,7 +231,7 @@ fn a_new_project_key_keeps_old_keys_resolvable() {
 fn moves_keep_their_order() {
     let (ws, me) = workspace();
     project(&ws, &me, "DEMO", false);
-    ws.create_tickets(&me, "DEMO", vec![ticket("A"), ticket("B"), ticket("C")])
+    ws.create_tickets(&me, "DEMO", vec![ticket("A"), ticket("B"), ready_ticket("C")])
         .expect("tickets");
     ws.move_ticket(
         &me,

@@ -70,6 +70,23 @@ pub(crate) fn open_dependencies(tx: &dyn Tx, loaded: &Loaded, ticket_id: &str) -
     Ok(open)
 }
 
+/// Why a ticket may not start yet: a dependency still open or a block by hand; `None` when it may.
+pub(crate) fn why_blocked(tx: &dyn Tx, loaded: &Loaded, ticket: &TicketRow) -> Result<Option<String>> {
+    let open = open_dependencies(tx, loaded, &ticket.id)?;
+    Ok(if !open.is_empty() {
+        Some(format!("waits for {}", open.join(", ")))
+    } else if ticket.blocked_manual {
+        Some(
+            ticket
+                .blocked_reason
+                .clone()
+                .unwrap_or_else(|| "blocked by hand".into()),
+        )
+    } else {
+        None
+    })
+}
+
 pub(crate) fn key_of(tx: &dyn Tx, ticket: &TicketRow) -> Result<String> {
     let project_key = match &ticket.project_id {
         Some(id) => Some(find_project(tx, id)?.key),
@@ -235,7 +252,18 @@ impl Workspace {
         }
         let from = loaded.category_of(&ticket.status_id);
         let mut is_forced = false;
-        if target.category == Category::Ready && from != Category::Ready {
+        // A status change never skips what a claim would check: the work starts unblocked, from a ticket that
+        // met the Definition of Ready, and nothing is done that was never ready.
+        let enters = |category: Category| target.category == category && from != category;
+        if enters(Category::InProgress)
+            && let Some(why) = why_blocked(tx, loaded, ticket)?
+        {
+            return Err(Error::Blocked(format!("{} is blocked: {why}", key_of(tx, ticket)?)));
+        }
+        let needs_dor = enters(Category::Ready)
+            || (enters(Category::InProgress) && from != Category::Ready)
+            || (enters(Category::Done) && matches!(from, Category::Triage | Category::Draft));
+        if needs_dor {
             let report = dor_for(tx, loaded, ticket)?;
             if !report.is_met {
                 if force && ctx.is_human() {

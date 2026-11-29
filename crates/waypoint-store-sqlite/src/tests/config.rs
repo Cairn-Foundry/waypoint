@@ -55,7 +55,7 @@ fn a_new_status_shows_in_every_project_and_counts_in_its_category() {
         at("In review") < at("Testing") && at("Testing") < at("Done"),
         "{order:?}"
     );
-    ws.create_tickets(&me, "SAMPLE", vec![ticket("Under test")])
+    ws.create_tickets(&me, "SAMPLE", vec![ready_ticket("Under test")])
         .expect("ticket");
     ws.set_status(&me, "SAMPLE-1", &testing.name, false, None)
         .expect("testing");
