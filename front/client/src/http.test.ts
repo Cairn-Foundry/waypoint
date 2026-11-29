@@ -65,6 +65,21 @@ describe('httpTransport', () => {
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 
+  it('turns an answer that is not JSON into a WaypointError, success or refusal', async () => {
+    const html = (status: number) => new Response('<html>sign in to the proxy</html>', { status, headers: { 'Content-Type': 'text/html' } });
+    const fetch = vi.fn().mockResolvedValueOnce(html(200)).mockResolvedValueOnce(html(502)).mockResolvedValueOnce(html(401));
+    const transport = httpTransport({ baseUrl: 'https://waypoint.example.com', fetch });
+    const success = await transport.call('overview', {}).catch((e: unknown) => e);
+    expect(success).toBeInstanceOf(WaypointError);
+    expect((success as WaypointError).code).toBe('internal');
+    expect((success as WaypointError).message).toBe('the server answered with something that is not JSON');
+    const refused = await transport.call('overview', {}).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(WaypointError);
+    expect((refused as WaypointError).body).toEqual({ code: 'internal', message: 'the server answered HTTP 502' });
+    const signedOut = await transport.call('overview', {}).catch((e: unknown) => e);
+    expect((signedOut as WaypointError).code).toBe('unauthorized');
+  });
+
   it('streams events, reconnects and resumes after the last id', async () => {
     vi.useFakeTimers();
     const seen: number[] = [];

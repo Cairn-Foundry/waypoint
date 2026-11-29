@@ -38,10 +38,22 @@ function headers(token: string | undefined): Record<string, string> {
   return out;
 }
 
+/** The JSON of an answer, or `undefined` when it cannot be read or is not JSON (a proxy page, a cut body). */
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return JSON.parse(await response.text()) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 async function failure(response: Response): Promise<WaypointError> {
-  const body: unknown = await response.json().catch(() => null);
+  const body = await readJson(response);
   if (isErrorBody(body)) return new WaypointError(body);
-  return new WaypointError({ code: response.status === 401 ? 'unauthorized' : 'internal', message: `HTTP ${response.status}` });
+  return new WaypointError({
+    code: response.status === 401 ? 'unauthorized' : 'internal',
+    message: `the server answered HTTP ${response.status}`,
+  });
 }
 
 async function request<T>(options: HttpOptions, path: string, init: RequestInit): Promise<T> {
@@ -57,7 +69,13 @@ async function request<T>(options: HttpOptions, path: string, init: RequestInit)
     throw await failure(response);
   }
   if (response.status === 204 || response.status === 202) return undefined as T;
-  return (await response.json()) as T;
+  // A success that is not JSON is an error with a code, like every other failure, never a raw
+  // SyntaxError the page cannot place.
+  const body = await readJson(response);
+  if (body === undefined) {
+    throw new WaypointError({ code: 'internal', message: 'the server answered with something that is not JSON' });
+  }
+  return body as T;
 }
 
 /** The WebSocket address of the activity stream, from an http(s) base or the page itself. */
