@@ -209,7 +209,9 @@ async fn a_login_refuses_a_long_handle_and_a_large_body_before_any_check() {
     let large = post("/api/auth/login")
         .body(json_body(json!({ "handle": "sam", "password": "x".repeat(8 * 1024) })))
         .expect("request");
-    assert_eq!(send(&s.app, large).await.status, StatusCode::PAYLOAD_TOO_LARGE);
+    let large = send(&s.app, large).await;
+    assert_eq!(large.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(large.body["code"], "validation_failed", "{:?}", large.body);
     assert_eq!(login(&s.app, "sam").await.status, StatusCode::OK);
 }
 
@@ -498,6 +500,75 @@ async fn a_body_that_never_ends_times_out() {
         .await
         .expect("the server answered a stalled body");
     assert_eq!(answer.status, StatusCode::REQUEST_TIMEOUT);
+    assert_eq!(answer.body["code"], "internal", "a timeout answers an error body too");
+    assert!(answer.body["message"].is_string());
+}
+
+/// Asserts the refusal carries the error body of the core, never a plain text the front shows as a status.
+fn assert_error_body(answer: &Answer, status: StatusCode, code: &str) {
+    assert_eq!(answer.status, status, "{:?}", answer.body);
+    assert_eq!(answer.body["code"], code, "{:?}", answer.body);
+    assert!(
+        answer.body["message"].as_str().is_some_and(|m| !m.is_empty()),
+        "{:?}",
+        answer.body
+    );
+    let content_type = answer.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok());
+    assert_eq!(content_type, Some("application/json"));
+}
+
+#[tokio::test]
+async fn every_refused_request_answers_an_error_body() {
+    let s = setup();
+    let session = bearer_of(&s.app, "sam").await;
+    let syntax = post("/api/auth/login").body(Body::from("{not json")).expect("request");
+    assert_error_body(
+        &send(&s.app, syntax).await,
+        StatusCode::BAD_REQUEST,
+        "validation_failed",
+    );
+    let no_type = Request::post("/api/auth/login")
+        .body(json_body(json!({ "handle": "sam", "password": PASSWORD })))
+        .expect("request");
+    assert_error_body(
+        &send(&s.app, no_type).await,
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        "validation_failed",
+    );
+    let missing = post("/api/tokens")
+        .header(header::AUTHORIZATION, format!("Bearer {session}"))
+        .body(json_body(json!({})))
+        .expect("request");
+    let missing = send(&s.app, missing).await;
+    assert_error_body(&missing, StatusCode::UNPROCESSABLE_ENTITY, "validation_failed");
+    assert!(missing.body["message"].as_str().is_some_and(|m| m.contains("name")));
+    let query = Request::get("/api/events?after=yesterday")
+        .header(header::AUTHORIZATION, format!("Bearer {session}"))
+        .body(Body::empty())
+        .expect("request");
+    assert_error_body(&send(&s.app, query).await, StatusCode::BAD_REQUEST, "validation_failed");
+    let not_json = post("/api/rpc/overview")
+        .header(header::AUTHORIZATION, format!("Bearer {session}"))
+        .body(Body::from("<html>not json</html>"))
+        .expect("request");
+    assert_error_body(
+        &send(&s.app, not_json).await,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "validation_failed",
+    );
+    let oversized = post("/api/rpc/capture")
+        .header(header::AUTHORIZATION, format!("Bearer {session}"))
+        .body(json_body(json!({ "title": "x".repeat(3 * 1024 * 1024) })))
+        .expect("request");
+    assert_error_body(
+        &send(&s.app, oversized).await,
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "validation_failed",
+    );
+    assert!(
+        s.state.ws.get_ticket("INBOX-1").is_err(),
+        "nothing of an oversized body was written"
+    );
 }
 
 #[tokio::test]

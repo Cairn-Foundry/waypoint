@@ -15,7 +15,7 @@ use waypoint_api::ErrorCode;
 
 use crate::AppState;
 use crate::error::{ApiError, ApiResult, blocking};
-use crate::extract::Authed;
+use crate::extract::{ApiJson, Authed};
 
 pub(crate) async fn list_tokens(State(state): State<Arc<AppState>>, authed: Authed) -> ApiResult<Json<Value>> {
     authed.require_session()?;
@@ -32,7 +32,7 @@ pub(crate) struct NewToken {
 pub(crate) async fn create_token(
     State(state): State<Arc<AppState>>,
     authed: Authed,
-    Json(input): Json<NewToken>,
+    ApiJson(input): ApiJson<NewToken>,
 ) -> ApiResult<Response> {
     authed.require_session()?;
     let auth = state.auth.clone();

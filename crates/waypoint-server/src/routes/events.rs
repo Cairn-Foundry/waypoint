@@ -6,14 +6,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Query, State};
 use axum::response::Response;
 use serde::Deserialize;
 
 use crate::AppState;
 use crate::error::{ApiResult, blocking};
-use crate::extract::Authed;
+use crate::extract::{ApiQuery, Authed};
 
 const EVENTS_EVERY: Duration = Duration::from_secs(1);
 /// The page never writes to the stream: anything larger than a control message closes it, rather
@@ -28,7 +28,7 @@ pub(crate) struct EventsQuery {
 pub(crate) async fn events(
     State(state): State<Arc<AppState>>,
     authed: Authed,
-    Query(query): Query<EventsQuery>,
+    ApiQuery(query): ApiQuery<EventsQuery>,
     upgrade: WebSocketUpgrade,
 ) -> ApiResult<Response> {
     authed.require_session()?;

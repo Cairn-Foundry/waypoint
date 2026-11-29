@@ -6,10 +6,13 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::Json;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::extract::{ConnectInfo, FromRequest, FromRequestParts, Query, Request};
 use axum::http::Method;
 use axum::http::header::{self, HeaderMap};
 use axum::http::request::Parts;
+use serde::de::DeserializeOwned;
 use waypoint_api::{ActorKind, ErrorCode};
 use waypoint_core::ActorCtx;
 
@@ -141,5 +144,34 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
             .get::<ConnectInfo<SocketAddr>>()
             .map(|c| c.0.ip().to_string());
         Ok(ClientIp(ip.unwrap_or_else(|| "local".into())))
+    }
+}
+
+/// A JSON body whose refusal (not JSON, a missing field, no content type) answers the error body of
+/// the core, with the reason serde gives.
+pub(crate) struct ApiJson<T>(pub(crate) T);
+
+impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for ApiJson<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, state: &S) -> ApiResult<Self> {
+        Json::<T>::from_request(request, state)
+            .await
+            .map(|Json(value)| ApiJson(value))
+            .map_err(|rejection: JsonRejection| ApiError::from_status(rejection.status(), rejection.body_text()))
+    }
+}
+
+/// A query string, refused as [`ApiJson`] refuses a body.
+pub(crate) struct ApiQuery<T>(pub(crate) T);
+
+impl<T: DeserializeOwned, S: Send + Sync> FromRequestParts<S> for ApiQuery<T> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> ApiResult<Self> {
+        Query::<T>::from_request_parts(parts, state)
+            .await
+            .map(|Query(value)| ApiQuery(value))
+            .map_err(|rejection: QueryRejection| ApiError::from_status(rejection.status(), rejection.body_text()))
     }
 }

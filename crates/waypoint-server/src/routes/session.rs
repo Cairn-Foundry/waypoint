@@ -16,7 +16,7 @@ use waypoint_api::{ErrorBody, ErrorCode};
 
 use crate::auth::{Credential, User};
 use crate::error::{ApiError, ApiResult, blocking};
-use crate::extract::{Authed, ClientIp};
+use crate::extract::{ApiJson, Authed, ClientIp};
 use crate::{AppState, SESSION_COOKIE, SESSION_TOKEN_HEADER};
 
 /// The longest handle the core gives a member.
@@ -71,7 +71,7 @@ pub(crate) async fn login(
     State(state): State<Arc<AppState>>,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    Json(input): Json<Login>,
+    ApiJson(input): ApiJson<Login>,
 ) -> ApiResult<Response> {
     let handle = input.handle.trim().to_lowercase();
     // No member has a longer handle (the core refuses one): a longer one is refused before it costs a
