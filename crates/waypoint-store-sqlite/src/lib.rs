@@ -205,6 +205,14 @@ impl SqliteStore {
     }
 
     fn snapshot_through(&self, target: &Path, partial: &Path) -> Result<()> {
+        // SQLite takes the name as UTF-8 text: a lossy one would write the copy to another file and leave
+        // the empty one created below to be renamed into a backup that holds nothing.
+        let partial_name = partial.to_str().ok_or_else(|| {
+            Error::Storage(format!(
+                "cannot write a backup to {}: the path is not valid UTF-8",
+                target.display()
+            ))
+        })?;
         let connection = self
             .writer
             .lock()
@@ -215,7 +223,7 @@ impl SqliteStore {
         let _ = std::fs::remove_file(partial);
         create_private(partial)?;
         let copied = connection
-            .execute("VACUUM INTO ?1", [partial.to_string_lossy()])
+            .execute("VACUUM INTO ?1", [partial_name])
             .map_err(storage)
             .and_then(|_| {
                 restrict_permissions(partial);

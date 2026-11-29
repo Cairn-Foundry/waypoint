@@ -150,6 +150,22 @@ fn a_failed_snapshot_leaves_no_file_behind() {
     assert_eq!(entries.len(), 1, "only the folder in the way");
 }
 
+/// SQLite takes a path as UTF-8 text: a name that is not UTF-8 would send the copy elsewhere and leave
+/// an empty file reported as a backup. It is refused with a clear error, and nothing is written.
+#[cfg(unix)]
+#[test]
+fn a_backup_path_that_is_not_utf8_is_refused() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = tempfile::tempdir().expect("dir");
+    let store = SqliteStore::open(&dir.path().join("waypoint.db")).expect("store");
+    let backups = dir.path().join("backups");
+    std::fs::create_dir(&backups).expect("dir");
+    let target = backups.join(std::ffi::OsStr::from_bytes(b"waypoint-\xff.db"));
+    let refused = store.snapshot_to(&target).expect_err("refused");
+    assert!(refused.to_string().contains("UTF-8"), "{refused}");
+    assert_eq!(std::fs::read_dir(&backups).expect("read").count(), 0);
+}
+
 /// An empty file, or a database Waypoint never wrote to, would migrate into a fresh workspace and pass
 /// every later check: restoring it must not replace the workspace with an empty one.
 #[test]
