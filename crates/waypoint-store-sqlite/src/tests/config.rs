@@ -595,6 +595,35 @@ fn a_restore_runs_the_checks_of_a_creation() {
     );
 }
 
+#[test]
+fn a_category_name_never_resolves_to_another_category() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_status(
+        &me,
+        NewStatus {
+            category: Category::Done,
+            name: "Draft".into(),
+            color: None,
+        },
+    )
+    .expect("a done status named Draft");
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Named")])
+        .expect("ticket");
+    ws.set_status(&me, "DEMO-1", "ready", false, None).expect("ready");
+    let back = ws.set_status(&me, "DEMO-1", "draft", false, None).expect("draft");
+    assert_eq!(back.category, Category::Draft);
+    // The seeded status `Done` lives in its own category: `done` still finds it.
+    let done = ws.set_status(&me, "DEMO-1", "done", false, None).expect("done");
+    let config = ws.configuration().expect("config");
+    let status = config.statuses.iter().find(|s| s.id == done.status_id).expect("status");
+    assert_eq!((status.category, status.name.as_str()), (Category::Done, "Done"));
+    // The name itself still reaches the status.
+    let named = ws.set_status(&me, "DEMO-1", "Draft", false, None).expect("by name");
+    assert_eq!(named.category, Category::Done);
+    assert_ne!(named.status_id, done.status_id);
+}
+
 fn label(project: Option<&str>, name: &str) -> waypoint_api::NewLabel {
     waypoint_api::NewLabel {
         project: project.map(str::to_owned),

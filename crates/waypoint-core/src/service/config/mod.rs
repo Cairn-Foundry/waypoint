@@ -76,17 +76,23 @@ impl Loaded {
     }
 
     /// A status by id, by name (any case) or by category name, which stands for its default status.
+    /// A category name never lands in another category: a status named `Draft` in done leaves `draft`
+    /// to the draft category, while a status `Done` of the done category still answers to `done`.
     pub fn resolve_status(&self, wanted: &str) -> Result<&Status> {
         let wanted = wanted.trim();
         let active = self.statuses.iter().filter(|status| status.archived_at.is_none());
-        if let Some(status) = active
-            .clone()
-            .find(|s| s.id == wanted || s.name.to_lowercase() == wanted.to_lowercase())
-        {
+        let named = |s: &&Status| s.name.to_lowercase() == wanted.to_lowercase();
+        if let Some(status) = active.clone().find(|s| s.id == wanted) {
             return Ok(status);
         }
         if let Some(category) = Category::parse(wanted) {
-            return self.default_status(category);
+            return match active.clone().filter(|s| s.category == category).find(named) {
+                Some(status) => Ok(status),
+                None => self.default_status(category),
+            };
+        }
+        if let Some(status) = active.clone().find(named) {
+            return Ok(status);
         }
         Err(Error::invalid(
             "status",
