@@ -73,6 +73,7 @@ const en = {
     submit: 'Sign in',
     submitting: 'Signing in...',
     unreachable: 'The server cannot be reached. Check the connection, then try again.',
+    retry: 'Try again',
   },
 };
 
@@ -148,6 +149,7 @@ const fr: typeof en = {
     submit: 'Se connecter',
     submitting: 'Connexion...',
     unreachable: 'Le serveur est injoignable. Vérifie la connexion, puis réessaie.',
+    retry: 'Réessayer',
   },
 };
 
