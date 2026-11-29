@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Benjamin Bonneton and the Cairn Foundry contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Backups and workspace files: daily rotation, restore, the refusal of a damaged or foreign file, modes.
+//! Backups and workspace files: daily rotation, restore, the refusal of a damaged or foreign file, modes,
+//! concurrent opens and the watch of `data_version`.
 
 use std::sync::Arc;
 
@@ -288,4 +289,33 @@ fn a_failed_backup_keeps_the_earlier_one_of_the_same_stamp() {
     assert!(crate::backup::create(&store, &backups, stamp).is_err());
     assert!(target.is_file(), "the earlier backup is still there");
     crate::backup::restore(target, &dir.path().join("restored.db")).expect("and still restores");
+}
+
+/// The watch of the application reads `data_version`: it moves after a write, in memory as on a file,
+/// so a test of the watch sees what the application would.
+#[test]
+fn data_version_moves_after_a_write() {
+    let dir = tempfile::tempdir().expect("dir");
+    let stores = [
+        SqliteStore::in_memory().expect("memory"),
+        SqliteStore::open(&dir.path().join("waypoint.db")).expect("file"),
+    ];
+    for store in stores {
+        let ws = Workspace::new(Arc::new(store));
+        let before = ws.data_version().expect("version");
+        assert_eq!(ws.data_version().expect("version"), before, "no write, no move");
+        ws.initialize("en", "Sam Example").expect("init");
+        assert_ne!(ws.data_version().expect("version"), before);
+    }
+}
+
+/// Two in-memory workspaces never share their data.
+#[test]
+fn in_memory_workspaces_are_apart() {
+    let first = Workspace::new(Arc::new(SqliteStore::in_memory().expect("memory")));
+    first.initialize("en", "Sam Example").expect("init");
+    let second = SqliteStore::in_memory().expect("memory");
+    assert!(second.schema_objects().expect("schema").len() > 1);
+    let second = Workspace::new(Arc::new(second));
+    assert!(second.configuration().expect("config").statuses.is_empty());
 }

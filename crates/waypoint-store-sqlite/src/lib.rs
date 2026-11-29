@@ -166,14 +166,31 @@ impl SqliteStore {
 
     /// A private in-memory workspace, for tests.
     pub fn in_memory() -> Result<Self> {
-        let mut writer = Connection::open_in_memory().map_err(storage)?;
+        // A named database of the memory VFS, shared by the writer and the watcher: a private in-memory
+        // database per connection would leave the watcher on an empty one whose `data_version` never moves.
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let name = format!(
+            "file:/waypoint-{}-{}?vfs=memdb",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        let open = || {
+            Connection::open_with_flags(
+                &name,
+                OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_URI,
+            )
+            .map_err(storage)
+        };
+        let mut writer = open()?;
         configure(&writer)?;
         migrate(&mut writer)?;
+        let watcher = open()?;
+        configure(&watcher)?;
         Ok(SqliteStore {
             writer: Mutex::new(writer),
             readers: Vec::new(),
             next_reader: AtomicUsize::new(0),
-            watcher: Mutex::new(Connection::open_in_memory().map_err(storage)?),
+            watcher: Mutex::new(watcher),
             path: None,
         })
     }
