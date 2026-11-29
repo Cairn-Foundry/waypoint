@@ -650,7 +650,7 @@ impl Tx for SqliteTx<'_> {
     fn last_position(&self, project_id: Option<&str>, status_id: &str) -> Result<Option<String>> {
         self.conn
             .query_row(
-                "SELECT max(position) FROM ticket WHERE ifnull(project_id, '') = ifnull(?1, '') AND status_id = ?2 AND deleted_at IS NULL",
+                "SELECT max(position) FROM ticket WHERE ifnull(project_id, '') = ifnull(?1, '') AND status_id = ?2",
                 params![project_id, status_id],
                 |row| row.get(0),
             )

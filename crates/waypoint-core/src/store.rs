@@ -190,7 +190,7 @@ pub trait Tx {
     fn claim(&mut self, ticket_id: &str, status_id: &str, now: &str) -> Result<bool>;
     fn hard_delete_ticket(&mut self, id: &str) -> Result<()>;
     fn list_tickets(&self, query: &TicketQuery) -> Result<Vec<TicketListRow>>;
-    /// The last position in a status column, to append after it.
+    /// The last position in a status column, to append after it; trashed tickets count, as a restore keeps its place.
     fn last_position(&self, project_id: Option<&str>, status_id: &str) -> Result<Option<String>>;
     fn max_inbox_number(&self) -> Result<u32>;
 

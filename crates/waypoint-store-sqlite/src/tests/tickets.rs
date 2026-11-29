@@ -489,3 +489,18 @@ fn a_ticket_moved_back_and_forth_keeps_every_key() {
         assert_eq!(ws.get_ticket(key).expect(key).id, back.id, "{key}");
     }
 }
+
+/// A ticket in the trash keeps its place: a ticket created meanwhile never takes the same one.
+#[test]
+fn a_restored_ticket_never_shares_a_position() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("First"), ticket("Second")])
+        .expect("tickets");
+    ws.delete_ticket(&me, "DEMO-2").expect("delete");
+    let third = ws.create_tickets(&me, "DEMO", vec![ticket("Third")]).expect("third");
+    let second = ws.restore_ticket(&me, "DEMO-2").expect("restore");
+    assert_ne!(second.position, third[0].position);
+    let first = ws.get_ticket("DEMO-1").expect("first");
+    assert!(first.position < second.position && second.position < third[0].position);
+}
