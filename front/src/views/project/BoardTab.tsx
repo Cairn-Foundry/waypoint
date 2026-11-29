@@ -36,28 +36,35 @@ import { useConfiguration, useTickets } from '@/lib/queries';
 import { useOpenTicket, useUi } from '@/lib/ui';
 
 import { TicketCursorHints, useTicketCursor } from './cursor';
+import { dropPlacement, laneOf, NO_LANE } from './drop';
 import { toTicketFilter, type Filters } from './filters';
 import { ProjectToolbar } from './ProjectToolbar';
-
-const NO_LANE = '-';
 
 interface Lane {
   id: string;
   name: string | null;
 }
 
+/** What every drop target of the board carries: the cell it belongs to. */
+interface DropData {
+  statusId: string;
+  lane: string;
+}
+
 const SortableCard = memo(function SortableCard({
   ticket,
+  lane,
   isSelected,
   onOpen,
 }: {
   ticket: TicketSummary;
+  lane: string;
   isSelected: boolean;
   onOpen: (key: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: ticket.key,
-    data: { statusId: ticket.status_id },
+    data: { statusId: ticket.status_id, lane } satisfies DropData,
   });
   return (
     <div
@@ -89,7 +96,7 @@ function Column({
   onAdd: (status: Status) => void;
 }) {
   const { t } = useTranslation();
-  const { setNodeRef, isOver } = useDroppable({ id: `col:${status.id}:${lane}`, data: { statusId: status.id } });
+  const { setNodeRef, isOver } = useDroppable({ id: `col:${status.id}:${lane}`, data: { statusId: status.id, lane } satisfies DropData });
   return (
     <section
       aria-label={status.name}
@@ -116,7 +123,7 @@ function Column({
       <SortableContext items={tickets.map((ticket) => ticket.key)} strategy={verticalListSortingStrategy}>
         <div className="flex min-h-10 flex-col gap-2">
           {tickets.map((ticket) => (
-            <SortableCard key={ticket.key} ticket={ticket} isSelected={selected === ticket.key} onOpen={onOpen} />
+            <SortableCard key={ticket.key} ticket={ticket} lane={lane} isSelected={selected === ticket.key} onOpen={onOpen} />
           ))}
         </div>
       </SortableContext>
@@ -124,9 +131,9 @@ function Column({
   );
 }
 
-function FoldedColumn({ status, count, onExpand }: { status: Status; count: number; onExpand: () => void }) {
+function FoldedColumn({ status, lane, count, onExpand }: { status: Status; lane: string; count: number; onExpand: () => void }) {
   const { t } = useTranslation();
-  const { setNodeRef, isOver } = useDroppable({ id: `col:${status.id}:folded`, data: { statusId: status.id } });
+  const { setNodeRef, isOver } = useDroppable({ id: `col:${status.id}:${lane}:folded`, data: { statusId: status.id, lane } satisfies DropData });
   return (
     <button
       ref={setNodeRef}
@@ -178,8 +185,7 @@ export function BoardTab({
   const byCell = useMemo(() => {
     const cells = new Map<string, TicketSummary[]>();
     for (const ticket of all) {
-      const lane = hasLanes ? (ticket.milestone_id ?? NO_LANE) : NO_LANE;
-      const cell = `${ticket.status_id}:${lane}`;
+      const cell = `${ticket.status_id}:${laneOf(ticket, hasLanes)}`;
       const list = cells.get(cell);
       if (list) list.push(ticket);
       else cells.set(cell, [ticket]);
@@ -225,31 +231,13 @@ export function BoardTab({
   const onDragEnd = (event: DragEndEvent) => {
     setDragging(null);
     const { active, over } = event;
-    if (!over || active.id === over.id) return;
+    const data = over?.data.current as Partial<DropData> | undefined;
+    if (!over || !data?.statusId || data.lane === undefined) return;
     const key = String(active.id);
-    const moved = all.find((ticket) => ticket.key === key);
-    if (!moved) return;
-    const overStatus = (over.data.current as { statusId?: string } | undefined)?.statusId;
-    if (!overStatus) return;
     const overId = String(over.id);
-    const column = all.filter((ticket) => ticket.status_id === overStatus && ticket.key !== key);
-    let after: string | null;
-    let before: string | null = null;
-    if (!overId.startsWith('col:')) {
-      const index = column.findIndex((ticket) => ticket.key === overId);
-      const target = all.find((ticket) => ticket.key === overId);
-      const isMovingDown = moved.status_id === overStatus && target !== undefined && moved.position < target.position;
-      if (isMovingDown) {
-        after = overId;
-        before = column[index + 1]?.key ?? null;
-      } else {
-        before = overId;
-        after = column[index - 1]?.key ?? null;
-      }
-    } else {
-      after = column[column.length - 1]?.key ?? null;
-    }
-    void changeStatus({ key, status: overStatus, after, before });
+    const target = { id: overId, statusId: data.statusId, lane: data.lane, isColumn: overId.startsWith('col:') };
+    const placement = dropPlacement(all, key, target, hasLanes);
+    if (placement) void changeStatus({ key, ...placement });
   };
 
   return (
@@ -288,6 +276,7 @@ export function BoardTab({
                         <FoldedColumn
                           key={status.id}
                           status={status}
+                          lane={lane.id}
                           count={cell.length}
                           onExpand={() => setExpanded((set) => new Set(set).add(status.id))}
                         />
