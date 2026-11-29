@@ -14,6 +14,7 @@ import { DatePicker } from '@/components/DatePicker';
 import { OptionSelect } from '@/components/OptionSelect';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { typeOf, useFieldText } from '@/lib/config';
 import { useAction, useActors, useConfiguration, useProject } from '@/lib/queries';
 
@@ -103,6 +104,21 @@ function FieldEditor({ ticket, field }: { ticket: Ticket; field: CustomField }) 
         />
       );
     case 'long_text':
+      return (
+        <Textarea
+          id={id}
+          aria-label={field.name}
+          rows={3}
+          className="min-h-16 text-[13px]"
+          value={draft ?? fieldText(field, value)}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={(event) => draft !== null && commitText(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter writes a new line; Cmd or Ctrl+Enter saves, as everywhere else.
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) event.currentTarget.blur();
+          }}
+        />
+      );
     case 'text':
     case 'number':
     case 'url':
