@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Kbd, ProjectSquare } from '@/components/bits';
 import { Logo } from '@/components/Logo';
+import { useSingleFlight } from '@/lib/hooks';
 import { useAction, useConfiguration, useProjects } from '@/lib/queries';
 
 /**
@@ -70,9 +71,8 @@ export const CaptureForm = forwardRef<
   const capture = useAction((client, text: string) => client.capture({ title: text }));
   const changeType = useAction((client, key: string, typeId: string) => client.updateTicket(key, { type: typeId }));
 
-  const submit = async () => {
-    const text = title.trim();
-    if (!text || capture.isPending) return;
+  const runOnce = useSingleFlight();
+  const save = async (text: string) => {
     const typeId = type?.id ?? null;
     const ticket = await capture.run(text);
     if (!ticket) return;
@@ -82,6 +82,10 @@ export const CaptureForm = forwardRef<
     // The capture lands with the default type of its project; another pick is applied right after.
     const typed = typeId && ticket.type_id !== typeId ? await changeType.run(ticket.key, typeId) : ticket;
     onSaved(typed ?? ticket);
+  };
+  const submit = () => {
+    const text = title.trim();
+    if (text) runOnce(() => save(text));
   };
 
   return (
@@ -95,7 +99,7 @@ export const CaptureForm = forwardRef<
         className={cn('flex items-center gap-3 px-5 py-[18px]', isWindow && 'flex-1')}
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          submit();
         }}
       >
         <Logo size={20} />

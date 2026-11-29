@@ -83,6 +83,17 @@ describe('CaptureForm', () => {
     expect(screen.queryByText(/unknown project/)).toBeNull();
   });
 
+  it('captures once when Enter is pressed twice', async () => {
+    const { capture, onSaved } = renderForm();
+    const input = await screen.findByLabelText('Title of the idea');
+    await screen.findByText('Feature');
+    fireEvent.change(input, { target: { value: 'Night mode' } });
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+    fireEvent.submit(input.closest('form') as HTMLFormElement);
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
   it('applies the type picked with Tab', async () => {
     const { capture, updateTicket } = renderForm();
     const input = await screen.findByLabelText('Title of the idea');

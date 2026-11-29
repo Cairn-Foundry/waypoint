@@ -113,6 +113,17 @@ describe('LotsTab', () => {
 });
 
 describe('NewTicketDialog', () => {
+  it('creates the ticket once when Cmd+Enter is pressed twice', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(<NewTicketDialog defaults={{ project: 'DEMO' }} onClose={noop} />, client);
+    const title = await screen.findByLabelText('Title');
+    fireEvent.change(title, { target: { value: 'Night mode' } });
+    fireEvent.keyDown(title, { key: 'Enter', metaKey: true });
+    fireEvent.keyDown(title, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(calls.some(([method]) => method === 'createTickets')).toBe(true));
+    expect(calls.filter(([method]) => method === 'createTickets')).toHaveLength(1);
+  });
+
   it('creates one ticket with its criteria on Cmd+Enter', async () => {
     const { client, calls } = createFakeClient();
     renderWithApp(<NewTicketDialog defaults={{ project: 'DEMO' }} onClose={noop} />, client);
