@@ -15,20 +15,43 @@ const PROJECT_COLORS: [&str; 8] = [
     "#0EA5E9", "#E11D48", "#8B5CF6", "#059669", "#F59E0B", "#18181B", "#DB2777", "#2563EB",
 ];
 
-fn check_repository(input: &NewRepository, issues: &mut Issues, prefix: &str) {
+/// The checks of a repository, the same for a new project, an added repository and an edit. `others` may
+/// hold every repository: only the ones of the same project count for the name.
+fn check_repository(repository: &Repository, others: &[Repository], prefix: &str) -> Result<()> {
+    let length = |text: &str| text.chars().count();
+    let mut issues = Issues::default();
     issues.check(
-        !input.name.trim().is_empty() && input.name.len() <= NAME_MAX,
+        !repository.name.is_empty() && length(&repository.name) <= NAME_MAX,
         format!("{prefix}name"),
         "required, 80 characters at most",
     );
     issues.check(
-        input.remote_url.len() <= 2048,
-        format!("{prefix}remote_url"),
-        "too long",
+        !others.iter().any(|r| {
+            r.id != repository.id
+                && r.project_id == repository.project_id
+                && r.name.to_lowercase() == repository.name.to_lowercase()
+        }),
+        format!("{prefix}name"),
+        "the project already has a repository with this name",
     );
-    if let Some(path) = &input.local_path {
-        issues.check(path.len() <= 4096, format!("{prefix}local_path"), "too long");
+    issues.check(
+        length(&repository.remote_url) <= 2048,
+        format!("{prefix}remote_url"),
+        "2048 characters at most",
+    );
+    if let Some(path) = &repository.local_path {
+        issues.check(
+            length(path) <= 4096,
+            format!("{prefix}local_path"),
+            "4096 characters at most",
+        );
     }
+    issues.check(
+        !repository.default_branch.is_empty() && length(&repository.default_branch) <= 200,
+        format!("{prefix}default_branch"),
+        "required, 200 characters at most",
+    );
+    issues.finish()
 }
 
 fn repository_from(project_id: &str, input: NewRepository) -> Repository {
@@ -59,9 +82,6 @@ impl Workspace {
         if let Some(color) = &input.color {
             issues.check(is_valid_color(color), "color", "expected a color #RRGGBB");
         }
-        for (index, repository) in input.repositories.iter().flatten().enumerate() {
-            check_repository(repository, &mut issues, &format!("repositories[{index}]."));
-        }
         issues.finish()?;
         let description = clean_text(
             "description",
@@ -69,6 +89,7 @@ impl Workspace {
             TEXT_MAX,
             false,
         )?;
+        let icon = clean_text("icon", input.icon.as_deref().unwrap_or("folder"), 40, true)?;
         let id = self.write(|tx| {
             let projects = tx.projects()?;
             // A former key keeps resolving to its tickets: it is never handed to another project.
@@ -84,7 +105,7 @@ impl Workspace {
                     .color
                     .map(|c| c.to_uppercase())
                     .unwrap_or_else(|| PROJECT_COLORS[projects.len() % PROJECT_COLORS.len()].into()),
-                icon: input.icon.unwrap_or_else(|| "folder".into()),
+                icon: icon.clone(),
                 default_type_id: None,
                 is_favorite: false,
                 ticket_seq: 0,
@@ -92,8 +113,12 @@ impl Workspace {
                 created_at: self.now(),
             };
             tx.upsert_project(&project)?;
-            for repository in input.repositories.into_iter().flatten() {
-                tx.upsert_repository(&repository_from(&project.id, repository))?;
+            let mut added: Vec<Repository> = Vec::new();
+            for (index, repository) in input.repositories.iter().flatten().enumerate() {
+                let repository = repository_from(&project.id, repository.clone());
+                check_repository(&repository, &added, &format!("repositories[{index}]."))?;
+                tx.upsert_repository(&repository)?;
+                added.push(repository);
             }
             self.log(
                 tx,
@@ -223,22 +248,10 @@ impl Workspace {
     }
 
     pub fn add_repository(&self, ctx: &ActorCtx, project: &str, input: NewRepository) -> Result<Repository> {
-        let mut issues = Issues::default();
-        check_repository(&input, &mut issues, "");
-        issues.finish()?;
         self.write(|tx| {
             let project = find_project(tx, project)?;
-            if tx
-                .repositories()?
-                .iter()
-                .any(|r| r.project_id == project.id && r.name.eq_ignore_ascii_case(input.name.trim()))
-            {
-                return Err(Error::invalid(
-                    "name",
-                    "the project already has a repository with this name",
-                ));
-            }
-            let repository = repository_from(&project.id, input);
+            let repository = repository_from(&project.id, input.clone());
+            check_repository(&repository, &tx.repositories()?, "")?;
             tx.upsert_repository(&repository)?;
             self.log(
                 tx,
@@ -253,23 +266,29 @@ impl Workspace {
 
     pub fn update_repository(&self, ctx: &ActorCtx, id: &str, patch: RepositoryPatch) -> Result<Repository> {
         self.write(|tx| {
-            let mut repository = tx
-                .repositories()?
-                .into_iter()
+            let repositories = tx.repositories()?;
+            let mut repository = repositories
+                .iter()
                 .find(|r| r.id == id)
+                .cloned()
                 .ok_or_else(|| Error::not_found(format!("repository `{id}`")))?;
-            if let Some(name) = patch.name {
-                repository.name = clean_text("name", &name, NAME_MAX, true)?;
+            if let Some(name) = &patch.name {
+                repository.name = name.trim().to_owned();
             }
-            if let Some(url) = patch.remote_url {
-                repository.remote_url = clean_text("remote_url", &url, 2048, false)?;
+            if let Some(url) = &patch.remote_url {
+                repository.remote_url = url.trim().to_owned();
             }
-            if let Some(path) = patch.local_path {
-                repository.local_path = path.map(|p| p.trim().to_owned()).filter(|p| !p.is_empty());
+            if let Some(path) = &patch.local_path {
+                repository.local_path = path
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|p| !p.is_empty())
+                    .map(str::to_owned);
             }
-            if let Some(branch) = patch.default_branch {
-                repository.default_branch = clean_text("default_branch", &branch, 200, true)?;
+            if let Some(branch) = &patch.default_branch {
+                repository.default_branch = branch.trim().to_owned();
             }
+            check_repository(&repository, &repositories, "")?;
             tx.upsert_repository(&repository)?;
             let project = find_project(tx, &repository.project_id)?;
             self.log(

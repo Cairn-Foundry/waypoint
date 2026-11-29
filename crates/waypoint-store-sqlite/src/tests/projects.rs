@@ -24,6 +24,60 @@ fn milestone_patch(value: serde_json::Value) -> MilestonePatch {
     serde_json::from_value(value).expect("patch")
 }
 
+/// Any input type, from the JSON an entry point would send.
+fn from<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> T {
+    serde_json::from_value(value).expect("input")
+}
+
+#[test]
+fn a_project_and_its_repositories_get_the_same_checks_everywhere() {
+    let (ws, me) = workspace();
+    let long_icon = "i".repeat(41);
+    let refused = ws
+        .create_project(&me, from(json!({ "key": "DEMO", "name": "Demo", "icon": long_icon })))
+        .expect_err("icon");
+    assert_eq!(code(refused), ErrorCode::ValidationFailed);
+    let twice = json!([
+        { "name": "demo-app", "remote_url": "https://git.example.com/demo/app.git" },
+        { "name": "Demo-App", "remote_url": "https://git.example.com/demo/other.git" },
+    ]);
+    let refused = ws
+        .create_project(
+            &me,
+            from(json!({ "key": "DEMO", "name": "Demo", "repositories": twice })),
+        )
+        .expect_err("same name twice");
+    assert_eq!(code(refused), ErrorCode::ValidationFailed);
+    assert!(ws.list_projects(true).expect("projects").is_empty());
+
+    // Eighty accented letters are eighty characters, wherever the name is given.
+    let accented = "é".repeat(80);
+    let created = ws
+        .create_project(
+            &me,
+            from(json!({
+                "key": "DEMO",
+                "name": "Demo",
+                "repositories": [{ "name": accented, "remote_url": "https://git.example.com/demo/app.git" }],
+            })),
+        )
+        .expect("project");
+    assert_eq!(created.icon, "folder");
+    let other = ws
+        .add_repository(
+            &me,
+            "DEMO",
+            from(json!({ "name": "demo-docs", "remote_url": "https://git.example.com/demo/docs.git" })),
+        )
+        .expect("second repository");
+    let renamed = ws.update_repository(&me, &other.id, from(json!({ "name": accented.to_uppercase() })));
+    assert_eq!(code(renamed.expect_err("duplicate name")), ErrorCode::ValidationFailed);
+    let too_long = ws.update_repository(&me, &other.id, from(json!({ "name": "é".repeat(81) })));
+    assert_eq!(code(too_long.expect_err("81 characters")), ErrorCode::ValidationFailed);
+    let empty_branch = ws.update_repository(&me, &other.id, from(json!({ "default_branch": " " })));
+    assert_eq!(code(empty_branch.expect_err("branch")), ErrorCode::ValidationFailed);
+}
+
 #[test]
 fn dates_are_stored_only_in_their_canonical_form() {
     let (ws, me) = workspace();
