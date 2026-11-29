@@ -79,16 +79,24 @@ pub(crate) async fn login(
         )
             .into_response());
     }
-    let auth = state.auth.clone();
+    // The failure is counted where the check ends, not after the await: a client that hangs up as
+    // soon as its guess is sent would otherwise guess without ever being counted.
+    let checked = state.clone();
     let user = state
         .password_gate
-        .run(move || auth.verify(&handle, &input.password))
+        .run(move || {
+            let user = checked.auth.verify(&handle, &input.password);
+            match &user {
+                Ok(Some(_)) => checked.limiter.succeed(&keys),
+                Ok(None) => checked.limiter.fail(&keys),
+                Err(_) => {}
+            }
+            user
+        })
         .await??;
     let Some(user) = user else {
-        state.limiter.fail(&keys);
         return Err(ApiError::new(ErrorCode::Unauthorized, "wrong handle or password"));
     };
-    state.limiter.succeed(&keys);
     let auth = state.auth.clone();
     let actor_id = user.actor_id.clone();
     let token = blocking(move || auth.create_session(&actor_id)).await??;

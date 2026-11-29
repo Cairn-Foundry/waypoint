@@ -5,7 +5,7 @@
 //! the bound on password checks running at once.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tokio::sync::Semaphore;
@@ -15,11 +15,11 @@ use crate::error::{ApiError, ApiResult, blocking};
 /// A password check holds about 19 MiB of argon2 memory, and an unknown handle costs as much as a
 /// known one: without a bound, a flood of sign-ins with fresh handles (which no lock ever stops)
 /// runs one check per blocking thread and exhausts the memory. Extra checks wait their turn.
-pub(crate) struct PasswordGate(Semaphore);
+pub(crate) struct PasswordGate(Arc<Semaphore>);
 
 impl PasswordGate {
     pub(crate) fn new(permits: usize) -> Self {
-        PasswordGate(Semaphore::new(permits.max(1)))
+        PasswordGate(Arc::new(Semaphore::new(permits.max(1))))
     }
 
     /// As many checks at once as the machine has cores, eight at most.
@@ -28,9 +28,15 @@ impl PasswordGate {
         Self::new(cores.min(8))
     }
 
+    /// The permit goes with the work, not with the request: a client that hangs up drops the request
+    /// future, while the check it started keeps running (and holding its memory) to the end.
     pub(crate) async fn run<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> ApiResult<T> {
-        let _permit = self.0.acquire().await.map_err(ApiError::internal)?;
-        blocking(work).await
+        let permit = self.0.clone().acquire_owned().await.map_err(ApiError::internal)?;
+        blocking(move || {
+            let _permit = permit;
+            work()
+        })
+        .await
     }
 }
 
@@ -110,5 +116,45 @@ mod tests {
             assert!(check.await.expect("joined").is_ok());
         }
         assert_eq!(peak.load(Ordering::SeqCst), 2, "never more checks at once than permits");
+    }
+
+    /// A client that hangs up mid check: its request future is dropped, its check is not.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_abandoned_check_keeps_its_permit_until_it_ends() {
+        let gate = Arc::new(PasswordGate::new(2));
+        let (running, peak) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let start = |gate: Arc<PasswordGate>, running: Arc<AtomicUsize>, peak: Arc<AtomicUsize>| {
+            tokio::spawn(async move {
+                gate.run(move || {
+                    let now = running.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(now, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(100));
+                    running.fetch_sub(1, Ordering::SeqCst);
+                })
+                .await
+            })
+        };
+        let abandoned: Vec<_> = (0..8)
+            .map(|_| start(gate.clone(), running.clone(), peak.clone()))
+            .collect();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        for check in &abandoned {
+            check.abort();
+        }
+        let kept: Vec<_> = (0..8)
+            .map(|_| start(gate.clone(), running.clone(), peak.clone()))
+            .collect();
+        for check in kept {
+            assert!(check.await.expect("joined").is_ok());
+        }
+        while running.load(Ordering::SeqCst) > 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(
+            peak.load(Ordering::SeqCst),
+            2,
+            "a dropped request freed the permit of a running check"
+        );
+        assert_eq!(gate.0.available_permits(), 2);
     }
 }
