@@ -37,13 +37,12 @@ pub fn database_path() -> Option<PathBuf> {
         .or_else(|| data_dir().map(|dir| dir.join(DB_FILE)))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use std::ffi::OsString;
 
     use super::{APP_ID, data_dir_from};
 
-    #[cfg(unix)]
     #[test]
     fn a_relative_base_is_ignored() {
         let with = |pairs: &'static [(&'static str, &'static str)]| {
