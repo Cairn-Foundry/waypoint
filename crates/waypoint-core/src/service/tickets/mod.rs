@@ -261,7 +261,8 @@ impl Workspace {
         let from = loaded.category_of(&ticket.status_id);
         let mut is_forced = false;
         // A status change never skips what a claim would check: the work starts unblocked, from a ticket that
-        // met the Definition of Ready, and nothing is done that was never ready.
+        // met the Definition of Ready, and nothing is done that was never ready
+        // (a cancelled ticket may have left draft without ever meeting it).
         let enters = |category: Category| target.category == category && from != category;
         if enters(Category::InProgress)
             && let Some(why) = why_blocked(tx, loaded, ticket)?
@@ -270,7 +271,7 @@ impl Workspace {
         }
         let needs_dor = enters(Category::Ready)
             || (enters(Category::InProgress) && from != Category::Ready)
-            || (enters(Category::Done) && matches!(from, Category::Triage | Category::Draft));
+            || (enters(Category::Done) && !matches!(from, Category::Ready | Category::InProgress));
         if needs_dor {
             let report = dor_for(tx, loaded, ticket)?;
             if !report.is_met {

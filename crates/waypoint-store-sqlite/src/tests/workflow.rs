@@ -318,6 +318,30 @@ fn a_status_change_holds_what_a_claim_enforces() {
     );
     ws.set_status(&agent, "DEMO-3", "Done", false, None)
         .expect("refined, done");
+    // Nor through cancelled: only the ready work and the work in progress met the DoR on the way.
+    ws.set_status(&agent, "DEMO-1", "Cancelled", false, Some("Not needed"))
+        .expect("cancelled");
+    for force in [false, true] {
+        assert_eq!(
+            code(
+                ws.set_status(&agent, "DEMO-1", "Done", force, None)
+                    .expect_err("done from cancelled")
+            ),
+            ErrorCode::DorNotMet
+        );
+    }
+    assert_eq!(
+        code(
+            ws.set_status(&me, "DEMO-1", "Done", false, None)
+                .expect_err("a person too, unforced")
+        ),
+        ErrorCode::DorNotMet
+    );
+    ws.set_status(&me, "DEMO-1", "Done", true, None).expect("forced");
+    let last = ws.ticket_activity("DEMO-1").expect("activity").pop().expect("entry");
+    assert_eq!(last.payload["forced"], json!(true));
+    ws.set_status(&me, "DEMO-1", "To refine", false, None)
+        .expect("reopened");
 
     // A blocked ticket never starts, forced or not, whatever the category it comes from.
     for force in [false, true] {

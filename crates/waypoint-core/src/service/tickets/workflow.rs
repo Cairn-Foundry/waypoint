@@ -13,7 +13,7 @@ use crate::{ActorCtx, Error, Loaded, Result, Workspace};
 
 impl Workspace {
     /// Changes the status of a ticket. The DoR guards ready, the start of the work from before ready, and
-    /// done from triage or draft; only a human may force it, and it is traced. A blocked ticket never starts.
+    /// done from anything but ready or in progress; only a human may force it, and it is traced. A blocked ticket never starts.
     pub fn set_status(
         &self,
         ctx: &ActorCtx,
