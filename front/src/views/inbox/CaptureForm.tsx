@@ -13,11 +13,14 @@ import { Kbd, ProjectSquare } from '@/components/bits';
 import { Logo } from '@/components/Logo';
 import { useAction, useConfiguration, useProjects } from '@/lib/queries';
 
-/** The `#KEY` a title targets, as the core reads it: the first tag of 2 to 6 letters. */
-export function taggedKey(title: string): string | null {
+/**
+ * The `#KEY` a title targets, for the preview only: the core reads the title itself on capture. Like
+ * the core, the first tag of a project key (2 to 6 letters, not INBOX) that `isProject` accepts.
+ */
+export function taggedKey(title: string, isProject: (key: string) => boolean = () => true): string | null {
   for (const word of title.split(/\s+/)) {
-    const match = /^#([A-Za-z]{2,6})$/.exec(word);
-    if (match?.[1]) return match[1].toUpperCase();
+    const key = /^#([A-Za-z]{2,6})$/.exec(word)?.[1]?.toUpperCase();
+    if (key && key !== 'INBOX' && isProject(key)) return key;
   }
   return null;
 }
@@ -55,21 +58,23 @@ export const CaptureForm = forwardRef<
   }));
 
   const types = useMemo(() => (config?.types ?? []).filter((type) => !type.archived_at), [config]);
-  const tag = taggedKey(title);
-  const project = tag ? projects?.find((p) => p.key === tag) : undefined;
+  const activeProjects = useMemo(() => (projects ?? []).filter((p) => !p.archived_at), [projects]);
+  const projectKey = taggedKey(title, (key) => activeProjects.some((p) => p.key === key));
+  const project = projectKey ? activeProjects.find((p) => p.key === projectKey) : undefined;
+  // A tag that names no project stays in the title and the capture goes to the inbox: the chip says so.
+  const tag = projectKey ?? taggedKey(title);
   const type =
     types.find((item) => item.id === pickedTypeId) ?? types.find((item) => item.id === project?.default_type_id) ?? types[0];
 
-  const capture = useAction((client, text: string, projectKey: string | null) =>
-    client.capture({ title: text, ...(projectKey ? { project: projectKey } : {}) }),
-  );
+  // The title goes whole: the core files it under the project its tag names and takes the tag out.
+  const capture = useAction((client, text: string) => client.capture({ title: text }));
   const changeType = useAction((client, key: string, typeId: string) => client.updateTicket(key, { type: typeId }));
 
   const submit = async () => {
     const text = title.trim();
     if (!text || capture.isPending) return;
     const typeId = type?.id ?? null;
-    const ticket = await capture.run(text, project ? project.key : null);
+    const ticket = await capture.run(text);
     if (!ticket) return;
     // The capture is saved: the form empties now, so a failed type change below never makes Enter create it twice.
     setTitle('');

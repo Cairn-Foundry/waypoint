@@ -56,7 +56,7 @@ export const TriagePane = forwardRef<
   const update = useAction((client, patch: Parameters<typeof client.updateTicket>[1]) => client.updateTicket(ticket.key, patch));
   const types = (config?.types ?? []).filter((type) => !type.archived_at);
   const milestones = (detail?.milestones ?? []).filter((m) => !m.archived_at && m.state !== 'done' && m.state !== 'cancelled');
-  const tag = taggedKey(ticket.title);
+  const tag = taggedKey(ticket.title, (key) => projects.some((p) => p.key === key && !p.archived_at));
 
   const pickProject = (target: Project | undefined) => {
     if (target && target.id !== ticket.project_id) void update.run({ project: target.key });
