@@ -4,7 +4,7 @@
 //! Remote profiles seen from the shell: the front names a profile, the shell carries its calls to the
 //! server with the token, so a token never reaches the page and the CSP keeps every remote origin out.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -48,6 +48,18 @@ impl ProfileInfo {
 
 fn load() -> Result<Profiles, ErrorBody> {
     profiles::load().map_err(|message| ErrorBody::new(ErrorCode::Internal, message))
+}
+
+/// Changes the profiles file as one step. Each command runs on its own thread: two loads, two
+/// changes and two saves at once would otherwise keep only the last change.
+fn update<T>(change: impl FnOnce(&mut Profiles) -> Result<T, ErrorBody>) -> Result<T, ErrorBody> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    // A panic mid change leaves the file as it was: the lock it poisoned still guards it.
+    let _held = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut all = load()?;
+    let out = change(&mut all)?;
+    profiles::save(&all).map_err(|message| ErrorBody::new(ErrorCode::Internal, message))?;
+    Ok(out)
 }
 
 fn profile(name: &str) -> Result<Profile, ErrorBody> {
@@ -145,18 +157,18 @@ pub fn add(name: &str, url: &str, handle: &str, password: &str) -> Result<Profil
         token: token.to_owned(),
     };
     let info = ProfileInfo::of(name.to_owned(), &profile);
-    let mut all = load()?;
-    all.insert(name.to_owned(), profile);
-    profiles::save(&all).map_err(|message| ErrorBody::new(ErrorCode::Internal, message))?;
+    update(|all| {
+        all.insert(name.to_owned(), profile);
+        Ok(())
+    })?;
     Ok(info)
 }
 
 pub fn remove(name: &str) -> Result<(), ErrorBody> {
-    let mut all = load()?;
-    if all.remove(name).is_none() {
-        return Err(ErrorBody::new(ErrorCode::NotFound, format!("no profile {name}")));
-    }
-    profiles::save(&all).map_err(|message| ErrorBody::new(ErrorCode::Internal, message))
+    update(|all| match all.remove(name) {
+        Some(_) => Ok(()),
+        None => Err(ErrorBody::new(ErrorCode::NotFound, format!("no profile {name}"))),
+    })
 }
 
 /// One core operation on the server of a profile, as its member.
@@ -318,6 +330,28 @@ mod tests {
         let file = dir.path().join("profiles.json");
         // SAFETY: the only test of this binary that reads the variable; nothing else runs with it.
         unsafe { std::env::set_var("WAYPOINT_PROFILES", &file) };
+
+        // The commands run on their own threads: changes made at once are all kept.
+        let changes: Vec<_> = (0..8)
+            .map(|n| {
+                std::thread::spawn(move || {
+                    update(|all| {
+                        all.insert(
+                            format!("demo-{n}"),
+                            Profile {
+                                url: "https://waypoint.example.com".into(),
+                                token: "wpt_demo".into(),
+                            },
+                        );
+                        Ok(())
+                    })
+                })
+            })
+            .collect();
+        for change in changes {
+            change.join().expect("joined").expect("changed");
+        }
+        assert_eq!(list().expect("list").len(), 8, "a change made at once was lost");
 
         profiles::save(&Profiles::from([(
             "team".to_owned(),
