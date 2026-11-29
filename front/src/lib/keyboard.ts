@@ -16,6 +16,25 @@ export function isTyping(event: KeyboardEvent): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable || !!target.closest('.cm-editor');
 }
 
+/** Whether a dialog, a confirmation, a menu or an open select holds the keyboard: a single-key shortcut of
+ * the page behind leaves it alone, as a letter typed there picks an option. */
+export function isOverlayOpen(): boolean {
+  return !!document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]');
+}
+
+let isSequenceOpen = false;
+
+/** Marks the start or the end of a two-key sequence (G then a letter) of the global shortcuts. */
+export function setSequencePending(isPending: boolean) {
+  isSequenceOpen = isPending;
+}
+
+/** Whether this key ends a two-key sequence, which a shortcut of the page must not also take. Listeners
+ * run in the order they were added: either the sequence is still open, or its end was already claimed. */
+export function isSequenceKey(event: KeyboardEvent): boolean {
+  return isSequenceOpen || event.defaultPrevented;
+}
+
 /** A control that answers Enter itself (a button, a link, a switch...): a shortcut on Enter leaves it alone. */
 export function isOnControl(event: KeyboardEvent): boolean {
   const target = event.target;

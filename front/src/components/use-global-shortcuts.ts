@@ -9,7 +9,7 @@ import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useRef } from 'react';
 
 import { useWindowKeydown } from '@/lib/hooks';
-import { isTyping } from '@/lib/keyboard';
+import { isOverlayOpen, isTyping, setSequencePending } from '@/lib/keyboard';
 import { useProjects } from '@/lib/queries';
 import { useOpenTicket, type NewTicketDefaults } from '@/lib/ui';
 
@@ -36,10 +36,11 @@ export function useGlobalShortcuts({
       togglePalette();
       return;
     }
-    if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey || isOverlayOpen()) return;
     if (pendingG.current !== null) {
       window.clearTimeout(pendingG.current);
       pendingG.current = null;
+      setSequencePending(false);
       const key = event.key.toLowerCase();
       if (key === 'i') void navigate({ to: '/inbox' });
       else if (key === 'o') void navigate({ to: '/' });
@@ -52,15 +53,19 @@ export function useGlobalShortcuts({
       return;
     }
     if (event.key === 'g') {
-      pendingG.current = window.setTimeout(() => (pendingG.current = null), G_SEQUENCE_MS);
+      setSequencePending(true);
+      pendingG.current = window.setTimeout(() => {
+        pendingG.current = null;
+        setSequencePending(false);
+      }, G_SEQUENCE_MS);
       return;
     }
-    if (event.key === 'c' && !document.querySelector('[role="dialog"]')) {
+    if (event.key === 'c') {
       event.preventDefault();
       newTicket(currentProject ? { project: currentProject } : {});
       return;
     }
-    if (event.key === 'Escape' && openKey && !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) {
+    if (event.key === 'Escape' && openKey) {
       open(null);
     }
   });

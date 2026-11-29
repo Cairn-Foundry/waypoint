@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { fireEvent, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { setSequencePending } from '@/lib/keyboard';
 
 import { createFakeClient, tickets } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
@@ -38,4 +40,26 @@ describe('useTicketCursor', () => {
     expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
     expect(fireEvent.keyDown(document.body, { key: 'Enter' })).toBe(false);
   });
+
+  it('opens a picker on its key, but not over an open select nor as the end of a G sequence', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(<Harness />, client);
+    await screen.findByText((_, element) => element === document.body);
+    const select = document.body.appendChild(document.createElement('div'));
+    select.setAttribute('role', 'listbox');
+    fireEvent.keyDown(document.body, { key: 'j' });
+    fireEvent.keyDown(document.body, { key: 'p' });
+    expect(screen.queryByText(/Change the priority/)).toBeNull();
+    select.remove();
+    setSequencePending(true);
+    fireEvent.keyDown(document.body, { key: 'j' });
+    fireEvent.keyDown(document.body, { key: 'p' });
+    expect(screen.queryByText(/Change the priority/)).toBeNull();
+    setSequencePending(false);
+    fireEvent.keyDown(document.body, { key: 'j' });
+    fireEvent.keyDown(document.body, { key: 'p' });
+    expect((await screen.findAllByText(/Change the priority/)).length).toBeGreaterThan(0);
+  });
 });
+
+afterEach(() => setSequencePending(false));

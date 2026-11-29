@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { isClosedCategory } from '@/lib/config';
 import { useWindowKeydown } from '@/lib/hooks';
-import { isTyping } from '@/lib/keyboard';
+import { isOverlayOpen, isSequenceKey, isTyping } from '@/lib/keyboard';
 import { useCurrentActor } from '@/lib/queries';
 
 import { ActivityFeed } from './ActivityFeed';
@@ -27,7 +27,7 @@ import { TitleEditor } from './TitleEditor';
 function usePickerKeys(onPick: (kind: PickerKind) => void) {
   useWindowKeydown((event) => {
     if (isTyping(event) || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (document.querySelector('[data-ticket-cursor], [role="dialog"], [role="alertdialog"]')) return;
+    if (document.querySelector('[data-ticket-cursor]') || isOverlayOpen() || isSequenceKey(event)) return;
     const kind = PICKER_KEYS[event.key.toLowerCase()];
     if (kind) {
       event.preventDefault();

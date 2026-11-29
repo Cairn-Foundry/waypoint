@@ -40,4 +40,23 @@ describe('useGlobalShortcuts', () => {
 
     expect(togglePalette).toHaveBeenCalledTimes(1);
   });
+
+  it('leaves single keys to an open select or confirmation', async () => {
+    const newTicket = vi.fn();
+    const { client } = createFakeClient();
+    renderWithApp(
+      <>
+        <Probe togglePalette={vi.fn()} newTicket={newTicket} />
+        <div role="listbox" />
+        <div role="alertdialog" />
+      </>,
+      client,
+      '/projects/DEMO/board',
+    );
+    await screen.findByLabelText('Title');
+
+    fireEvent.keyDown(window, { key: 'c' });
+
+    expect(newTicket).not.toHaveBeenCalled();
+  });
 });

@@ -16,7 +16,7 @@ import { useChangeStatus } from '@/components/StatusGate';
 import { PICKER_KEYS } from '@/components/ticket/pickers';
 import { Button } from '@/components/ui/button';
 import { useWindowKeydown } from '@/lib/hooks';
-import { isTyping, moveCursor, useCaptureShortcut } from '@/lib/keyboard';
+import { isOverlayOpen, isSequenceKey, isTyping, moveCursor, useCaptureShortcut } from '@/lib/keyboard';
 import { useAction, useProjects, useTickets } from '@/lib/queries';
 import { useOpenTicket } from '@/lib/ui';
 import { relativeTime } from '@/lib/dates';
@@ -66,7 +66,7 @@ export function InboxView() {
       search.current?.focus();
       return;
     }
-    if (isTyping(event) || event.altKey || document.querySelector('[role="dialog"], [role="alertdialog"]') || !current) return;
+    if (isTyping(event) || event.altKey || isOverlayOpen() || isSequenceKey(event) || !current) return;
     const key = event.key;
     if ((event.metaKey || event.ctrlKey) && key === 'Enter') {
       event.preventDefault();

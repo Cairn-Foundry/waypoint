@@ -19,7 +19,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useWindowKeydown } from '@/lib/hooks';
-import { isTyping } from '@/lib/keyboard';
+import { isOverlayOpen, isTyping } from '@/lib/keyboard';
 import { useActors, useConfiguration } from '@/lib/queries';
 import { PRIORITIES } from '@/components/ticket/pickers';
 
@@ -45,7 +45,7 @@ export function ProjectToolbar({
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
 
   useWindowKeydown((event) => {
-    if (event.key === '/' && !isTyping(event) && !document.querySelector('[role="dialog"]')) {
+    if (event.key === '/' && !isTyping(event) && !isOverlayOpen()) {
       event.preventDefault();
       search.current?.focus();
     }
