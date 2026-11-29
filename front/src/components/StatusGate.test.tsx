@@ -10,13 +10,13 @@ import { useConfiguration } from '@/lib/queries';
 import { createFakeClient } from '@/test/fake-client';
 import { renderWithApp } from '@/test/render';
 
-function Trigger({ status }: { status: string }) {
+function Trigger({ status, after, before }: { status: string; after?: string | null; before?: string | null }) {
   const change = useChangeStatus();
   // The gate reads the category of the target in the configuration: wait for it, as the views do.
   const { data } = useConfiguration();
   if (!data) return null;
   return (
-    <button type="button" onClick={() => void change({ key: 'DEMO-1', status })}>
+    <button type="button" onClick={() => void change({ key: 'DEMO-1', status, ...(after !== undefined && { after }), ...(before !== undefined && { before }) })}>
       move
     </button>
   );
@@ -59,5 +59,19 @@ describe('StatusGate', () => {
         { force: false, reason: 'Duplicate of DEMO-2' },
       ]),
     );
+  });
+
+  it('keeps the place a card was dropped at in the cancelled column', async () => {
+    const { client, calls } = createFakeClient();
+    renderWithApp(<Trigger status="s-cancelled" after="DEMO-2" before="DEMO-3" />, client);
+    fireEvent.click(await screen.findByRole('button', { name: 'move' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Reason' }), { target: { value: 'Out of scope' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel the ticket' }));
+    await waitFor(() => expect(calls.some(([name]) => name === 'moveTicket')).toBe(true));
+    const writes = calls.filter(([name]) => name === 'setStatus' || name === 'moveTicket');
+    expect(writes).toEqual([
+      ['setStatus', ['DEMO-1', 's-cancelled', { force: false, reason: 'Out of scope' }]],
+      ['moveTicket', [{ key: 'DEMO-1', after: 'DEMO-2', before: 'DEMO-3' }]],
+    ]);
   });
 });

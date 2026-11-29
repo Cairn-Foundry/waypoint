@@ -61,15 +61,22 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
 
   const perform = useCallback(
     async (request: StatusRequest, force: boolean, cancelReason?: string) => {
-      if (request.after !== undefined || request.before !== undefined) {
-        const move: MoveTicket = { key: request.key, status: request.status, force };
-        if (request.after !== undefined) move.after = request.after;
-        if (request.before !== undefined) move.before = request.before;
-        await client.moveTicket(move);
-      } else {
+      const isPlaced = request.after !== undefined || request.before !== undefined;
+      // A move carries no reason: a cancellation changes the status first, then takes its place.
+      if (cancelReason || !isPlaced) {
         const options: { force: boolean; reason?: string } = { force };
         if (cancelReason) options.reason = cancelReason;
         await client.setStatus(request.key, request.status, options);
+      }
+      if (isPlaced) {
+        const move: MoveTicket = { key: request.key };
+        if (!cancelReason) {
+          move.status = request.status;
+          move.force = force;
+        }
+        if (request.after !== undefined) move.after = request.after;
+        if (request.before !== undefined) move.before = request.before;
+        await client.moveTicket(move);
       }
       void queryClient.invalidateQueries();
     },
@@ -109,10 +116,9 @@ export function StatusGateProvider({ children }: { children: React.ReactNode }) 
   );
 
   const confirmCancel = () => {
-    if (cancelling) void attempt({ key: cancelling.key, status: cancelling.status }, false, reason.trim());
+    if (cancelling) void attempt(cancelling, false, reason.trim());
     setCancelling(null);
   };
-
 
   return (
     <StatusGateContext.Provider value={change}>
