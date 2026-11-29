@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { defaultClient } from '@/lib/client';
-import { activeProfile, profiles, shell, switchProfile, type ProfileInfo } from '@/lib/shell';
+import { activeProfile, isFirstStart, profiles, shell, switchProfile, type ProfileInfo } from '@/lib/shell';
 import { LoginView } from '@/views/LoginView';
 
 import { App, queryClient, type Start } from './App';
@@ -23,12 +23,14 @@ type DesktopState =
   | { step: 'sign-in'; profile: ProfileInfo; reason: SignInReason };
 
 /**
- * The profile named by `WAYPOINT_PROFILE`, else the one chosen last, if it still exists; else the
- * local workspace.
+ * The profile named by `WAYPOINT_PROFILE` on the first start of the window, else the one chosen
+ * last, if it still exists; else the local workspace. After a switch the page reloads: the choice
+ * then wins over the variable, or "Back to the local workspace" would bring the profile back.
  */
 async function desktopStart(onUnauthorized: (profile: ProfileInfo) => void): Promise<DesktopState> {
   const info = await shell.appInfo().catch(() => null);
-  const name = info?.start_profile ?? activeProfile();
+  const startProfile = isFirstStart() ? info?.start_profile : null;
+  const name = startProfile ?? activeProfile();
   if (name) {
     const profile = (await profiles.list().catch(() => [])).find((p) => p.name === name);
     if (profile && !profile.can_open) return { step: 'sign-in', profile, reason: 'agent-only' };

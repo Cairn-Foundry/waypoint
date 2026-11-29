@@ -92,6 +92,22 @@ export function activeProfile(): string | null {
   return readStored(PROFILE_KEY);
 }
 
+const STARTED_KEY = 'waypoint.started';
+
+/**
+ * True on the first start of this window only. `WAYPOINT_PROFILE` picks the workspace of that
+ * start; a reload after a switch keeps the switch. Without session storage, every start is a first.
+ */
+export function isFirstStart(): boolean {
+  try {
+    if (window.sessionStorage.getItem(STARTED_KEY)) return false;
+    window.sessionStorage.setItem(STARTED_KEY, '1');
+  } catch {
+    // Storage refused: the start profile applies as before.
+  }
+  return true;
+}
+
 /** Switches the workspace of every window: the page starts again on the other client. */
 export function switchProfile(name: string | null) {
   // Without storage the restarted page would land on the same workspace: stay instead.

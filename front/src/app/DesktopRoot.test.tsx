@@ -28,6 +28,7 @@ vi.mock('@/lib/shell', async (original) => ({
 }));
 
 vi.mock('@waypoint/client/tauri', () => ({
+  tauriTransport: () => ({ call: vi.fn(), subscribe: () => () => undefined }),
   remoteTransport: (_profile: string, options: RemoteOptions) => {
     shell.transports.push(options);
     return { call: vi.fn(), subscribe: () => () => undefined };
@@ -44,6 +45,7 @@ const { DesktopRoot } = await import('@/app/DesktopRoot');
 
 afterEach(() => {
   vi.clearAllMocks();
+  window.sessionStorage.clear();
   shell.transports.length = 0;
 });
 
@@ -85,6 +87,17 @@ describe('DesktopRoot', () => {
     render(<DesktopRoot />);
     expect(await screen.findByText('The session of this server has ended or was revoked. Sign in again to go on.')).toBeTruthy();
     expect(shell.transports).toHaveLength(0);
+  });
+
+  it('applies the start profile to the first start only, so a reload keeps a switch', async () => {
+    shell.appInfo.mockResolvedValue({ start_profile: 'team' });
+    shell.list.mockResolvedValue([{ ...TEAM, can_open: true }]);
+    shell.member.mockResolvedValue({ handle: 'sam', is_admin: false });
+    const first = render(<DesktopRoot />);
+    expect(await screen.findByText('workspace remote')).toBeTruthy();
+    first.unmount();
+    render(<DesktopRoot />);
+    expect(await screen.findByText('workspace desktop')).toBeTruthy();
   });
 
   it('goes back to the local workspace on request', async () => {
