@@ -16,7 +16,9 @@ mod workspace;
 
 use std::sync::Arc;
 
-use tauri::Manager;
+use tauri::{AppHandle, Manager, WindowEvent};
+
+const MAIN_LABEL: &str = "main";
 
 fn main() {
     let state = match state::open() {
@@ -27,13 +29,7 @@ fn main() {
         }
     };
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_denylist(&[capture::CAPTURE_LABEL])
@@ -42,6 +38,22 @@ fn main() {
         .plugin(capture::shortcut_plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .on_window_event(|window, event| {
+            if window.label() != MAIN_LABEL {
+                return;
+            }
+            // The hidden capture window outlives the main one, so the process would stay without a
+            // window to show. On macOS the application stays in the Dock and the window only hides;
+            // elsewhere closing it quits.
+            match event {
+                WindowEvent::CloseRequested { api, .. } if cfg!(target_os = "macos") => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                WindowEvent::Destroyed => window.app_handle().exit(0),
+                _ => {}
+            }
+        })
         .manage(state.clone())
         .setup(move |app| {
             capture::setup(app.handle(), &state)?;
@@ -65,11 +77,27 @@ fn main() {
             remote::add_profile,
             remote::remove_profile
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .unwrap_or_else(|error| {
             eprintln!("waypoint: {error}");
             std::process::exit(1);
+        })
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                show_main(app);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
         });
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 #[cfg(test)]

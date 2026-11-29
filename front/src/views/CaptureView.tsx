@@ -4,6 +4,7 @@
 // The floating capture window, opened by the global shortcut from any application: type, Enter, gone.
 
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -19,15 +20,23 @@ export function CaptureView() {
     // The page is the card and nothing else: no margin of the application colour around it.
     document.documentElement.classList.add('capture-window');
     if (!isDesktop()) return;
-    let stop: (() => void) | undefined;
+    const stops: (() => void)[] = [];
     let isGone = false;
-    void listen('waypoint://capture-open', () => form.current?.reset()).then((unlisten) => {
+    const keep = (unlisten: () => void) => {
       if (isGone) unlisten();
-      else stop = unlisten;
-    });
+      else stops.push(unlisten);
+    };
+    void listen('waypoint://capture-open', () => form.current?.reset()).then(keep);
+    // The open event can arrive before the system makes the window key, and a focus given then is
+    // lost: the input takes it again once the window really has it.
+    void getCurrentWindow()
+      .onFocusChanged(({ payload: isFocused }) => {
+        if (isFocused) form.current?.focus();
+      })
+      .then(keep);
     return () => {
       isGone = true;
-      stop?.();
+      stops.forEach((stop) => stop());
     };
   }, []);
 
