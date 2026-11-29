@@ -319,6 +319,17 @@ fn arguments_by_position_are_refused() {
 }
 
 #[test]
+fn the_configuration_names_the_project_of_a_label_by_its_key() {
+    let mut session = Session::new("demo-agent");
+    demo(&mut session);
+    let config = session.ok("get_configuration", json!({}));
+    let labels = config["labels"].as_array().expect("labels");
+    let gameplay = labels.iter().find(|l| l["name"] == "gameplay").expect("gameplay");
+    assert_eq!(gameplay["project"], "DEMO", "{gameplay}");
+    assert!(gameplay.get("project_id").is_none() && gameplay.get("id").is_none());
+}
+
+#[test]
 fn a_refused_update_changes_nothing() {
     let mut session = Session::new("demo-agent");
     demo(&mut session);

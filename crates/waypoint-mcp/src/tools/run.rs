@@ -40,7 +40,7 @@ pub(super) fn get_overview(ws: &Workspace, _ctx: &ActorCtx, arguments: Value) ->
 
 pub(super) fn get_configuration(ws: &Workspace, _ctx: &ActorCtx, arguments: Value) -> Result<Answer> {
     params::<NoParams>(arguments)?;
-    let config = ws.configuration()?;
+    let config = Names::load(ws)?.configuration();
     let summary = format!(
         "{} statuses, {} types, {} custom fields",
         config.statuses.iter().filter(|s| s.archived_at.is_none()).count(),

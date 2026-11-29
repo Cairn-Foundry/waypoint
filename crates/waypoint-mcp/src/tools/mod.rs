@@ -8,10 +8,12 @@ use schemars::generate::SchemaSettings;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use waypoint_api::{CaptureInput, Category, Configuration, LinkKind, NewRepository, NewTicket, Priority, TicketPatch};
+use waypoint_api::{CaptureInput, Category, LinkKind, NewRepository, NewTicket, Priority, TicketPatch};
 use waypoint_core::{ActorCtx, Error, Result, Workspace};
 
-use crate::readable::{CreatedTicket, MilestoneView, OverviewView, ProjectView, TicketLine, TicketView};
+use crate::readable::{
+    ConfigurationView, CreatedTicket, MilestoneView, OverviewView, ProjectView, TicketLine, TicketView,
+};
 
 mod run;
 
@@ -258,7 +260,7 @@ pub fn tools() -> Vec<ToolDef> {
             "Configuration",
             Read,
             NoParams,
-            Configuration,
+            ConfigurationView,
             "The global configuration every project shares: statuses and their fixed categories (triage, draft, ready, in_progress, done, cancelled), ticket types with their description templates, custom fields (key, type, options, which are required by the Definition of Ready), labels, and the active Definition of Ready rules. Read it before creating or moving tickets."
         ),
         tool!(

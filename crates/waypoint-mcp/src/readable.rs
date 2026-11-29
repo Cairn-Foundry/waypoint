@@ -197,6 +197,28 @@ pub struct CreatedTicket {
 }
 
 /// Names by id, read once per call.
+/// A label by the key of its project, which a ticket of that project alone may carry.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LabelView {
+    pub name: String,
+    pub color: String,
+    /// Key of the project the label belongs to; `None` for a label every project shares.
+    pub project: Option<String>,
+}
+
+/// The configuration, its labels named by project key.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ConfigurationView {
+    pub statuses: Vec<waypoint_api::Status>,
+    pub types: Vec<waypoint_api::TicketType>,
+    pub custom_fields: Vec<waypoint_api::CustomField>,
+    pub labels: Vec<LabelView>,
+    pub settings: waypoint_api::Settings,
+    pub limits: waypoint_api::Limits,
+    /// The DoR rules that apply now, in order.
+    pub active_dor_rules: Vec<DorRule>,
+}
+
 pub struct Names {
     config: Configuration,
     actors: Vec<Actor>,
@@ -354,6 +376,27 @@ impl Names {
             depends_on: t.depends_on.iter().map(|d| d.key.clone()).collect(),
             is_dor_met: t.dor.is_met,
             missing_rules: t.dor.checks.iter().filter(|c| !c.is_met).map(|c| c.rule).collect(),
+        }
+    }
+
+    pub fn configuration(&self) -> ConfigurationView {
+        let config = self.config.clone();
+        ConfigurationView {
+            labels: config
+                .labels
+                .into_iter()
+                .map(|label| LabelView {
+                    project: label.project_id.and_then(|id| self.projects.get(&id).cloned()),
+                    name: label.name,
+                    color: label.color,
+                })
+                .collect(),
+            statuses: config.statuses,
+            types: config.types,
+            custom_fields: config.custom_fields,
+            settings: config.settings,
+            limits: config.limits,
+            active_dor_rules: config.active_dor_rules,
         }
     }
 

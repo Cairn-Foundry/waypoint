@@ -189,27 +189,24 @@
       "labels": {
         "type": "array",
         "items": {
+          "description": "Names by id, read once per call.\nA label by the key of its project, which a ticket of that project alone may carry.",
           "type": "object",
           "properties": {
-            "id": {
-              "type": "string"
-            },
-            "project_id": {
-              "description": "`None` for a label every project shares.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
             "name": {
               "type": "string"
             },
             "color": {
               "type": "string"
+            },
+            "project": {
+              "description": "Key of the project the label belongs to; `None` for a label every project shares.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
-            "id",
             "name",
             "color"
           ]
@@ -320,6 +317,7 @@
       "settings",
       "limits",
       "active_dor_rules"
-    ]
+    ],
+    "description": "The configuration, its labels named by project key."
   }
 }
