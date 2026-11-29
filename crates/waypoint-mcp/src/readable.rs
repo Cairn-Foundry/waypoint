@@ -206,22 +206,21 @@ pub struct Names {
 
 impl Names {
     pub fn load(ws: &Workspace) -> Result<Self> {
-        let projects = ws.list_projects(true)?;
-        // Project by project: the list of every milestone leaves out those of archived projects, whose
-        // tickets an agent still reads.
+        // The rows alone, in one read: the read models of projects and milestones compute their counts
+        // and progress over every ticket, and every answer loads these names. The rows also keep the
+        // milestones of archived projects, whose tickets an agent still reads.
+        let mut projects = HashMap::new();
         let mut milestones = HashMap::new();
-        for project in &projects {
-            milestones.extend(
-                ws.list_milestones(Some(&project.key))?
-                    .into_iter()
-                    .map(|m| (m.id, m.name)),
-            );
-        }
+        ws.store().read(&mut |tx| {
+            projects = tx.projects()?.into_iter().map(|p| (p.id, p.key)).collect();
+            milestones = tx.milestones(None)?.into_iter().map(|m| (m.id, m.name)).collect();
+            Ok(())
+        })?;
         Ok(Names {
             config: ws.configuration()?,
             actors: ws.actors()?,
             milestones,
-            projects: projects.into_iter().map(|p| (p.id, p.key)).collect(),
+            projects,
         })
     }
 
