@@ -96,7 +96,7 @@
               "default": null
             },
             "labels": {
-              "description": "Label names; unknown names create project labels.",
+              "description": "Label names. An unknown name creates a project label only when an administrator gives it; for\nanyone else, an agent included, it fails with `validation_failed`.",
               "type": [
                 "array",
                 "null"

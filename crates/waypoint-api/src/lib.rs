@@ -719,7 +719,8 @@ dto! {
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub subtasks: Option<Vec<String>>,
-        /// Label names; unknown names create project labels.
+        /// Label names. An unknown name creates a project label only when an administrator gives it; for
+        /// anyone else, an agent included, it fails with `validation_failed`.
         #[serde(default)]
         #[cfg_attr(test, ts(optional))]
         pub labels: Option<Vec<String>>,

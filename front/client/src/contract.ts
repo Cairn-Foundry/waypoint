@@ -218,7 +218,8 @@ milestone?: string,
  */
 repository?: string, acceptance_criteria?: Array<string>, subtasks?: Array<string>, 
 /**
- * Label names; unknown names create project labels.
+ * Label names. An unknown name creates a project label only when an administrator gives it; for
+ * anyone else, an agent included, it fails with `validation_failed`.
  */
 labels?: Array<string>, 
 /**
