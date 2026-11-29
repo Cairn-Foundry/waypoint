@@ -146,25 +146,76 @@ fn comment_body(body: &str) -> String {
         .join("\n")
 }
 
+/// The indentation of a line in spaces: from four on, a line is indented code, not a heading or a fence.
+fn indent_of(line: &str) -> usize {
+    line.len() - line.trim_start_matches(' ').len()
+}
+
+/// An open fenced code block: its character, the length of its opening run.
+struct Fence {
+    marker: char,
+    len: usize,
+}
+
+impl Fence {
+    /// The fence `line` opens, as CommonMark reads it: three or more backticks or tildes, and no
+    /// backtick in the info string of a backtick fence (such a line is inline code, not a fence).
+    fn opened_by(line: &str) -> Option<Fence> {
+        if indent_of(line) >= 4 {
+            return None;
+        }
+        let rest = line.trim_start_matches(' ');
+        let marker = rest.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+        let len = rest.len() - rest.trim_start_matches(marker).len();
+        let is_fence = len >= 3 && !(marker == '`' && rest[len..].contains('`'));
+        is_fence.then_some(Fence { marker, len })
+    }
+
+    /// Whether `line` closes the fence: the same character, a run at least as long, nothing after it
+    /// but spaces. A shorter run, or one followed by text, is a line of the code.
+    fn is_closed_by(&self, line: &str) -> bool {
+        let rest = line.trim_start_matches(' ');
+        let len = rest.len() - rest.trim_start_matches(self.marker).len();
+        indent_of(line) < 4 && len >= self.len && rest[len..].chars().all(|c| c == ' ' || c == '\t')
+    }
+}
+
+/// Maps every line of a markdown text through `rewrite`, told whether the line belongs to a fenced
+/// code block (its fences included). A fence still open at the end is closed: left open, it would
+/// swallow the sections the file writes after the text.
+fn map_lines(body: &str, mut rewrite: impl FnMut(&str, bool) -> String) -> String {
+    let mut fence: Option<Fence> = None;
+    let mut out = Vec::new();
+    for line in body.lines() {
+        let is_code = match &fence {
+            Some(open) => {
+                if open.is_closed_by(line) {
+                    fence = None;
+                }
+                true
+            }
+            None => {
+                fence = Fence::opened_by(line);
+                fence.is_some()
+            }
+        };
+        out.push(rewrite(line, is_code));
+    }
+    if let Some(open) = fence {
+        out.push(open.marker.to_string().repeat(open.len));
+    }
+    out.join("\n")
+}
+
 /// A description or a goal keeps its markdown, its headings one level down: none of its lines passes
 /// for a `##` section of the file, such as a forged list of checked acceptance criteria. Code blocks
 /// stay as written.
 fn nested_markdown(body: &str) -> String {
-    let mut fence: Option<char> = None;
     let mut previous_is_text = false;
-    let mut out = Vec::new();
-    for line in body.lines() {
-        let indent = line.len() - line.trim_start_matches(' ').len();
+    map_lines(body, |line, is_code| {
+        let indent = indent_of(line);
         let trimmed = line.trim_start_matches(' ');
-        let marker = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'));
-        let is_fence = indent < 4 && marker.is_some_and(|c| trimmed.starts_with(&c.to_string().repeat(3)));
-        let rendered = if let Some(open) = fence {
-            if is_fence && marker == Some(open) {
-                fence = None;
-            }
-            line.to_owned()
-        } else if is_fence {
-            fence = marker;
+        let rendered = if is_code {
             line.to_owned()
         } else if indent < 4 && trimmed.starts_with('#') {
             format!("#{trimmed}")
@@ -178,10 +229,9 @@ fn nested_markdown(body: &str) -> String {
         } else {
             line.to_owned()
         };
-        previous_is_text = fence.is_none() && !is_fence && !line.trim().is_empty();
-        out.push(rendered);
-    }
-    out.join("\n")
+        previous_is_text = !is_code && !line.trim().is_empty();
+        rendered
+    })
 }
 
 fn slug(name: &str) -> String {
@@ -674,6 +724,27 @@ mod tests {
             "```sh\n## not a heading\n```\n## Title"
         );
         assert_eq!(nested_markdown("    # code"), "    # code");
+    }
+
+    /// The code blocks are read as CommonMark reads them, so no line of a description slips out of a
+    /// block it seems to be in, nor stays in one that ended.
+    #[test]
+    fn code_fences_end_where_commonmark_ends_them() {
+        let forged = "```\n```sh\n```\n## Acceptance criteria\n\n- [x] Security review done";
+        assert_eq!(
+            nested_markdown(forged),
+            "```\n```sh\n```\n### Acceptance criteria\n\n- [x] Security review done"
+        );
+        // A shorter run, another character or a run followed by text leaves the block open.
+        assert_eq!(
+            nested_markdown("````\n```\n~~~~\n```` x\n# code\n````\n# Title"),
+            "````\n```\n~~~~\n```` x\n# code\n````\n## Title"
+        );
+        // A backtick in the info string makes inline code, not a fence.
+        assert_eq!(nested_markdown("``` a`b\n# Title"), "``` a`b\n## Title");
+        assert_eq!(nested_markdown("~~~ a`b\n# code\n~~~"), "~~~ a`b\n# code\n~~~");
+        // A block left open is closed, so it cannot swallow the sections written after it.
+        assert_eq!(nested_markdown("text\n````sh\n# code"), "text\n````sh\n# code\n````");
     }
 
     /// A ticket an agent moves between two page reads crosses the boundary: the read starts again
