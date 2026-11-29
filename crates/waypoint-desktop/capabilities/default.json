@@ -8,7 +8,6 @@
     "core:window:allow-hide",
     "core:window:allow-set-focus",
     "dialog:allow-open",
-    "dialog:allow-save",
     {
       "identifier": "opener:allow-open-url",
       "allow": [{ "url": "http://*" }, { "url": "https://*" }, { "url": "mailto:*" }]

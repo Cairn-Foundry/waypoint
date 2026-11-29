@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
 import { useCaptureShortcut } from '@/lib/keyboard';
 import { MCP_COMMAND } from '@/lib/integrations';
-import { dialogs, isDesktop, shell } from '@/lib/shell';
+import { isDesktop, shell } from '@/lib/shell';
 
 function CopyCommand({ command }: { command: string }) {
   return (
@@ -49,10 +49,8 @@ export function FirstRun() {
 
   const importConfig = async () => {
     if (!isDesktop()) return;
-    const path = await dialogs.pickJsonFile();
-    if (!path) return;
     try {
-      await shell.loadConfig(path);
+      if ((await shell.loadConfig()) === null) return;
       void queryClient.invalidateQueries();
       toast.success(t('home.firstRun.imported'));
     } catch (error) {

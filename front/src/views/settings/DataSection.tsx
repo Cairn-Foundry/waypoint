@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
 import { keys, useAppInfo } from '@/lib/queries';
 import { useCapabilities } from '@/lib/session';
-import { dialogs, shell } from '@/lib/shell';
+import { shell } from '@/lib/shell';
 
 import { SettingRow, SettingsSection } from './parts';
 
@@ -32,25 +32,20 @@ export function DataSection() {
 
   const exportMarkdown = () =>
     guarded(async () => {
-      const directory = await dialogs.pickDirectory();
-      if (!directory) return;
-      const result = await shell.exportMarkdown(directory, null, false);
+      const result = await shell.exportMarkdown(null, false);
+      if (!result) return;
       toast.success(t('settings.data.exported', { count: result.files, directory: result.directory }));
     });
 
   const exportConfig = () =>
     guarded(async () => {
-      const path = await dialogs.pickJsonTarget('waypoint.config.json');
-      if (!path) return;
-      await shell.saveConfig(path);
+      if (!(await shell.saveConfig())) return;
       toast.success(t('settings.data.configSaved'));
     });
 
   const importConfig = () =>
     guarded(async () => {
-      const path = await dialogs.pickJsonFile();
-      if (!path) return;
-      await shell.loadConfig(path);
+      if ((await shell.loadConfig()) === null) return;
       await queryClient.invalidateQueries();
       toast.success(t('settings.data.configImported'));
     });

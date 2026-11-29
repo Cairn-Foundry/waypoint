@@ -5,7 +5,7 @@
 // file dialogs and the browser of the system. Every other module reaches the shell through here.
 
 import { invoke } from '@tauri-apps/api/core';
-import { open, save } from '@tauri-apps/plugin-dialog';
+import { open } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { toWaypointError, type BackupInfo, type ExportResult } from '@waypoint/client';
 
@@ -27,29 +27,24 @@ export const shell = {
   /** Links the bundled CLI into the PATH; the caller confirms with the person first. */
   installCli: () => invoke<string>('install_cli'),
   backupNow: () => invoke<BackupInfo>('backup_now'),
-  exportMarkdown: (directory: string, project: string | null, includeArchived: boolean) =>
-    invoke<ExportResult>('export_markdown', { directory, project, includeArchived }),
-  saveConfig: (path: string) => invoke<void>('save_config', { path }),
-  loadConfig: (path: string) => invoke<unknown>('load_config', { path }),
+  // The shell opens the dialog of each file command itself, so the page never names a path to
+  // write or read: each answers null (or false) when the person cancels.
+  exportMarkdown: (project: string | null, includeArchived: boolean) =>
+    invoke<ExportResult | null>('export_markdown', { project, includeArchived }),
+  saveConfig: () => invoke<boolean>('save_config'),
+  loadConfig: () => invoke<unknown>('load_config'),
   syncNow: () => invoke<void>('sync_now'),
   showCapture: () => invoke<void>('show_capture'),
   hideCapture: () => invoke<void>('hide_capture'),
   setCaptureShortcut: (accelerator: string) => invoke<void>('set_capture_shortcut', { accelerator }),
 };
 
-const JSON_FILES = [{ name: 'JSON', extensions: ['json'] }];
-
-/** The file dialogs of the system; each answers null when the person cancels. */
+/** The folder dialog of the system, for a path the page only shows; null when the person cancels. */
 export const dialogs = {
   pickDirectory: async () => {
     const path = await open({ directory: true, multiple: false });
     return typeof path === 'string' ? path : null;
   },
-  pickJsonFile: async () => {
-    const path = await open({ multiple: false, filters: JSON_FILES });
-    return typeof path === 'string' ? path : null;
-  },
-  pickJsonTarget: (defaultPath: string) => save({ defaultPath, filters: JSON_FILES }),
 };
 
 /** The address itself when it is a web one, the only kind a link of the interface opens; null otherwise. */
