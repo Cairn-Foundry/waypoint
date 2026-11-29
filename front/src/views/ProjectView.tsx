@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { EmptyState } from '@/components/EmptyState';
+import { isNotFound } from '@/lib/errors';
 import { useProject } from '@/lib/queries';
 import { BoardTab } from '@/views/project/BoardTab';
 import { emptyFilters, type Filters } from '@/views/project/filters';
@@ -28,10 +29,11 @@ export function ProjectView() {
 
 function ProjectScreen({ projectKey, tab }: { projectKey: string; tab: ProjectTab }) {
   const { t } = useTranslation();
-  const { data: detail, isError } = useProject(projectKey);
+  const { data: detail, error, isError } = useProject(projectKey);
   const [filters, setFilters] = useState<Filters>(emptyFilters);
 
-  if (isError) return <EmptyState title={t('project.notFound')} />;
+  // A refetch that fails keeps the project already shown, unless the core says it no longer exists.
+  if (isNotFound(error) || (!detail && isError)) return <EmptyState title={t('project.notFound')} />;
   if (!detail) return <p className="p-8 text-sm text-muted-foreground">{t('common.loading')}</p>;
 
   return (
