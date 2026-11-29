@@ -113,8 +113,15 @@ impl Workspace {
                 .into_iter()
                 .find(|actor| actor.id == id)
                 .ok_or_else(|| Error::not_found(format!("actor `{id}`")))?;
-            actor.display_name = display_name;
+            let previous = std::mem::replace(&mut actor.display_name, display_name);
             tx.insert_actor(&actor)?;
+            self.log(
+                tx,
+                ctx,
+                Entity::config("actor", &actor.id),
+                "actor.renamed",
+                json!({ "from": previous, "to": actor.display_name }),
+            )?;
             Ok(actor)
         })
     }

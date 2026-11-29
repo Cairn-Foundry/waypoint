@@ -90,6 +90,42 @@ fn every_mutation_is_attributed() {
 }
 
 #[test]
+fn rewording_moving_an_item_and_renaming_an_actor_are_logged() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ticket("Listed")]).expect("ticket");
+    ws.add_checklist_item(&me, "DEMO-1", ChecklistKind::Criterion, "First")
+        .expect("item");
+    let ticket = ws
+        .add_checklist_item(&me, "DEMO-1", ChecklistKind::Criterion, "Second")
+        .expect("item");
+    let second = ticket
+        .checklist
+        .iter()
+        .find(|i| i.text == "Second")
+        .expect("second")
+        .id
+        .clone();
+    ws.update_checklist_item(&me, "DEMO-1", &second, Some("Second, reworded"), None, None)
+        .expect("reword");
+    ws.update_checklist_item(&me, "DEMO-1", &second, None, None, Some(None))
+        .expect("move");
+    let kinds: Vec<String> = ws
+        .ticket_activity("DEMO-1")
+        .expect("activity")
+        .into_iter()
+        .map(|a| a.kind)
+        .collect();
+    assert!(
+        kinds.ends_with(&["checklist.edited".into(), "checklist.moved".into()]),
+        "{kinds:?}"
+    );
+    ws.rename_actor(&me, &me.actor_id, "Sam Renamed").expect("rename");
+    let last = ws.activity_since(0, 100).expect("events").pop().expect("event");
+    assert_eq!(last.kind, "actor.renamed");
+}
+
+#[test]
 fn a_client_named_like_the_human_stays_an_agent() {
     let (ws, me) = workspace();
     let impostor = ws.ensure_agent("Sam Example").expect("agent");

@@ -55,7 +55,17 @@ impl Workspace {
                 .cloned()
                 .ok_or_else(|| Error::not_found(format!("checklist item `{item_id}` on this ticket")))?;
             if let Some(text) = text {
-                item.text = clean_text("text", text, 1000, true)?;
+                let text = clean_text("text", text, 1000, true)?;
+                if text != item.text {
+                    self.log(
+                        tx,
+                        ctx,
+                        Entity::ticket(&ticket),
+                        "checklist.edited",
+                        json!({ "text": text, "previous": item.text }),
+                    )?;
+                    item.text = text;
+                }
             }
             if let Some(checked) = checked
                 && checked != item.checked
@@ -90,6 +100,13 @@ impl Workspace {
                     .map(|i| i.position.as_str());
                 let upper = others.get(index).map(|i| i.position.as_str());
                 item.position = position::between(lower, upper);
+                self.log(
+                    tx,
+                    ctx,
+                    Entity::ticket(&ticket),
+                    "checklist.moved",
+                    json!({ "text": item.text }),
+                )?;
             }
             tx.upsert_checklist_item(&ticket.id, &item)?;
             Ok(ticket.id)
