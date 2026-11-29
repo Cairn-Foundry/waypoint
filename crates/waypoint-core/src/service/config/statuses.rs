@@ -33,9 +33,11 @@ impl Workspace {
             {
                 return Err(Error::invalid("name", "a status already has this name"));
             }
-            // A new status lands at the end of its category, before the first status of the next one.
-            let after = in_category
+            // A new status lands at the end of its category, before the first status of the next one. The
+            // archived ones count, as `move_status` counts them: a restored status never ties with the new one.
+            let after = statuses
                 .iter()
+                .filter(|s| s.category == input.category)
                 .map(|s| s.position.as_str())
                 .max()
                 .map(str::to_owned)
