@@ -8,8 +8,7 @@ target/
 crates/waypoint-desktop/gen/
 .cargo/
 .pnpm-store/
-.claude/worktrees/
-.claude/agent-memory/
+.claude/
 *.db
 *.db-wal
 *.db-shm
