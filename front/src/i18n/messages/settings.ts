@@ -144,6 +144,8 @@ const en = {
     actions_other: '{{count}} actions',
     never: 'never',
     worksClosed: 'The MCP server opens the workspace itself: it works even when the application is closed.',
+    worksClosedRemote:
+      'The command reaches this server through the {{profile}} profile of this machine: it works even when the application is closed.',
     server: {
       hint: 'An agent connects to this server with a personal access token: it then acts as you, and its changes show under your name.',
       profile: 'With the waypoint command line: add the profile, then your MCP client runs the second command',
@@ -343,6 +345,8 @@ const fr: typeof en = {
     actions_other: '{{count}} actions',
     never: 'jamais',
     worksClosed: "Le serveur MCP ouvre l'espace lui-même : il fonctionne même quand l'application est fermée.",
+    worksClosedRemote:
+      "La commande joint ce serveur par le profil {{profile}} de cette machine : elle fonctionne même quand l'application est fermée.",
     server: {
       hint: "Un agent se connecte à ce serveur avec un jeton d'accès personnel : il agit alors en ton nom, et ses changements apparaissent sous ton nom.",
       profile: 'Avec la ligne de commande waypoint : ajoute le profil, puis ton client MCP lance la seconde commande',

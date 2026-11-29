@@ -16,6 +16,8 @@ describe('capabilitiesOf', () => {
     });
     expect(capabilitiesOf({ mode: 'desktop' }).webAddress).toBeNull();
     expect(capabilitiesOf({ mode: 'desktop' }).serverHttp).toBeNull();
+    expect(capabilitiesOf({ mode: 'desktop' }).mcpProfile).toBeNull();
+    expect(capabilitiesOf({ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com', isAdmin: false }).mcpProfile).toBe('team');
   });
 
   it('keeps the configuration read only for a remote member who is not an admin', () => {
@@ -34,6 +36,7 @@ describe('capabilitiesOf', () => {
       signOut,
       webAddress: `${location.origin}${location.pathname}`,
       serverHttp: { baseUrl: '' },
+      mcpProfile: null,
     });
     expect(capabilitiesOf({ ...web, isAdmin: true }).isConfigReadOnly).toBe(false);
   });

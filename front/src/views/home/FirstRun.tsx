@@ -15,7 +15,7 @@ import { NewProjectDialog } from '@/components/NewProjectDialog';
 import { Button } from '@/components/ui/button';
 import { showError } from '@/lib/errors';
 import { useCaptureShortcut } from '@/lib/keyboard';
-import { MCP_COMMAND } from '@/lib/integrations';
+import { mcpCommand } from '@/lib/integrations';
 import { useCapabilities } from '@/lib/session';
 import { shell } from '@/lib/shell';
 
@@ -47,7 +47,7 @@ export function FirstRun() {
   const queryClient = useQueryClient();
   const shortcut = useCaptureShortcut();
   const [isCreating, setCreating] = useState(false);
-  const { canUseLocalWorkspace } = useCapabilities();
+  const { canUseLocalWorkspace, mcpProfile } = useCapabilities();
 
   const importConfig = async () => {
     try {
@@ -82,7 +82,7 @@ export function FirstRun() {
         </Step>
         <Step number={2} title={t('home.firstRun.step2Title')}>
           <p className="m-0 text-[13px] text-muted-foreground">{t('home.firstRun.step2Body')}</p>
-          <CopyCommand command={MCP_COMMAND} />
+          <CopyCommand command={mcpCommand(mcpProfile)} />
         </Step>
         <Step number={3} title={t('home.firstRun.step3Title')}>
           <p className="m-0 text-[13px] text-muted-foreground">

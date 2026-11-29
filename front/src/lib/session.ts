@@ -35,6 +35,11 @@ export interface Capabilities {
    * tokens; null in the shell, whose agents run `waypoint mcp` instead.
    */
   serverHttp: HttpOptions | null;
+  /**
+   * The profile an MCP client of this machine names to reach the workspace shown, since a plain
+   * `waypoint mcp` opens the local one; null on the local workspace and in the web version.
+   */
+  mcpProfile: string | null;
 }
 
 export function capabilitiesOf(session: Session): Capabilities {
@@ -50,6 +55,7 @@ export function capabilitiesOf(session: Session): Capabilities {
           ? `${session.url.replace(/\/+$/, '')}/`
           : null,
     serverHttp: session.mode === 'web' ? session.http : null,
+    mcpProfile: session.mode === 'remote' ? session.profile : null,
   };
 }
 

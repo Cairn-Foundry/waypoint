@@ -52,6 +52,7 @@ describe('HomeView', () => {
     );
     expect(await screen.findByRole('heading', { name: 'Welcome to Waypoint' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Import a configuration' })).toBeNull();
+    expect(screen.getByText('waypoint mcp --profile team')).toBeTruthy();
   });
 
   it('shows the capture shortcut of the settings, spelled for the platform', async () => {

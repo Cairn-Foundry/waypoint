@@ -13,7 +13,7 @@ import { CopyButton } from '@/components/CopyButton';
 import { Button } from '@/components/ui/button';
 import { relativeTime } from '@/lib/dates';
 import { showError } from '@/lib/errors';
-import { MCP_COMMAND, MCP_JSON } from '@/lib/integrations';
+import { mcpCommand, mcpJson } from '@/lib/integrations';
 import { useActorActivity, useAppInfo } from '@/lib/queries';
 import { useCapabilities } from '@/lib/session';
 import { shell } from '@/lib/shell';
@@ -23,7 +23,8 @@ import { ServerIntegrations } from './ServerIntegrations';
 
 export function IntegrationsSection() {
   const { t } = useTranslation();
-  const { serverHttp } = useCapabilities();
+  const { serverHttp, mcpProfile } = useCapabilities();
+  const json = mcpJson(mcpProfile);
   const { data: info } = useAppInfo();
   const { data: activity } = useActorActivity();
   const [isConfirming, setConfirming] = useState(false);
@@ -38,20 +39,26 @@ export function IntegrationsSection() {
   const agents = (activity ?? []).filter((entry) => entry.actor.kind === 'agent');
 
   return (
-    <SettingsSection id="integrations" title={t('settings.integrations.title')} hint={serverHttp ? undefined : t('settings.integrations.worksClosed')}>
+    <SettingsSection id="integrations" title={t('settings.integrations.title')} hint={
+        serverHttp
+          ? undefined
+          : mcpProfile
+            ? t('settings.integrations.worksClosedRemote', { profile: mcpProfile })
+            : t('settings.integrations.worksClosed')
+      }>
       {serverHttp ? (
         <ServerIntegrations http={serverHttp} />
       ) : (
         <>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.command')}</span>
-        <CodeLine text={MCP_COMMAND} />
+        <CodeLine text={mcpCommand(mcpProfile)} />
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">{t('settings.integrations.json')}</span>
         <div className="flex items-start gap-2">
-          <pre className="m-0 flex-1 overflow-x-auto rounded-lg border bg-muted px-3 py-2 font-mono text-xs">{MCP_JSON}</pre>
-          <CopyButton text={MCP_JSON} />
+          <pre className="m-0 flex-1 overflow-x-auto rounded-lg border bg-muted px-3 py-2 font-mono text-xs">{json}</pre>
+          <CopyButton text={json} />
         </div>
       </div>
       <div className="flex flex-col gap-1.5">

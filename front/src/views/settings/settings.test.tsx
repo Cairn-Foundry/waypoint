@@ -12,6 +12,7 @@ import { SettingsView } from '@/views/SettingsView';
 import { DorSection } from '@/views/settings/DorSection';
 import { keyFromName } from '@/views/settings/FieldDialog';
 import { FieldsSection } from '@/views/settings/FieldsSection';
+import { IntegrationsSection } from '@/views/settings/IntegrationsSection';
 import { PersonalSection } from '@/views/settings/PersonalSection';
 import { StatusesSection } from '@/views/settings/StatusesSection';
 
@@ -104,6 +105,26 @@ describe('SettingsView', () => {
     const nav = await screen.findByRole('navigation', { name: 'Settings sections' });
     expect(nav.querySelectorAll('a')).toHaveLength(10);
     expect(await screen.findByRole('heading', { name: 'Statuses' })).toBeTruthy();
+  });
+});
+
+describe('IntegrationsSection', () => {
+  it('names the remote profile in the MCP command, which would open the local workspace without it', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(
+      <SessionContext.Provider value={{ mode: 'remote', profile: 'team', url: 'https://waypoint.example.com', isAdmin: false }}>
+        <IntegrationsSection />
+      </SessionContext.Provider>,
+      client,
+    );
+    expect(await screen.findByText('waypoint mcp --profile team')).toBeTruthy();
+    expect(screen.getByText(/"--profile",\s*"team"/)).toBeTruthy();
+  });
+
+  it('shows the plain command on the local workspace', async () => {
+    const { client } = createFakeClient();
+    renderWithApp(<IntegrationsSection />, client);
+    expect(await screen.findByText('waypoint mcp')).toBeTruthy();
   });
 });
 
