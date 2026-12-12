@@ -1,6 +1,9 @@
-# Waypoint
-
-**Plan your projects in milestones and tickets, then hand them to any agent through MCP.**
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
+    <img alt="Waypoint: plan your projects in milestones and tickets, then hand them to any agent through MCP" src="docs/images/banner-light.png">
+  </picture>
+</p>
 
 Waypoint, by Cairn Foundry, is a local desktop application for framing work: projects, milestones
 (lots), tickets with acceptance criteria, a Definition of Ready, dependencies, and one overview of
@@ -12,6 +15,13 @@ application is closed. An agent can read a ticket, take it atomically, comment, 
 move it, with nothing else to help it. Waypoint itself embeds no AI: the help to break an idea down
 comes from your own MCP client, through the `breakdown_project` and `refine_ticket` prompts.
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.webp">
+    <img alt="Demo: an agent takes a ready ticket through MCP, checks its criteria, comments and moves it to review while the board follows" src="docs/images/demo-light.webp">
+  </picture>
+</p>
+
 - **Local first.** One SQLite file per workspace, readable, yours. No account, no network.
 - **Keyboard first.** A command palette (`Cmd K`), single-key shortcuts, a side panel instead of
   heavy pages.
@@ -19,6 +29,15 @@ comes from your own MCP client, through the `breakdown_project` and `refine_tick
   taking it (`claim_ticket`) is one atomic statement, so two agents never take the same ticket.
 - **Your data stays readable.** Deterministic markdown export, daily backups, a portable
   `waypoint.config.json`.
+
+## In four steps
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/story-dark.png">
+    <img alt="Four steps: frame the work, wait until a ticket is ready, hand it to any agent, see who did what" src="docs/images/story-light.png">
+  </picture>
+</p>
 
 ## Install
 

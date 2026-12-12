@@ -28,7 +28,7 @@ call it:
 The root holds only the project documents and one directory per role: `crates/` is the Cargo
 workspace (`cargo` from there, the desktop crate included), `front/` the pnpm workspace (`pnpm` from
 there, the client package in `front/client`), `deploy/` the server image and its companions,
-`.github/` the CI.
+`docs/` the images of the README, `.github/` the CI.
 
 ## Where things live
 
