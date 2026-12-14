@@ -57,12 +57,35 @@ pub(crate) fn dor_for(tx: &dyn Tx, loaded: &Loaded, ticket: &TicketRow) -> Resul
 }
 
 /// The dependencies of a ticket that are still open, by key: a deleted dependency no longer blocks.
+/// They hold back its completion.
 pub(crate) fn open_dependencies(tx: &dyn Tx, loaded: &Loaded, ticket_id: &str) -> Result<Vec<String>> {
+    dependencies_matching(tx, loaded, ticket_id, |_| Ok(true))
+}
+
+/// The open dependencies that hold back the start of a ticket. One in progress with a merge request
+/// no longer does: the work stacks on its branch, as stacked merge requests do. It still holds back
+/// the completion of the ticket until it is closed.
+pub(crate) fn dependencies_holding_start(tx: &dyn Tx, loaded: &Loaded, ticket_id: &str) -> Result<Vec<String>> {
+    dependencies_matching(tx, loaded, ticket_id, |dependency| {
+        Ok(!rules::is_stacked_dependency(
+            loaded.category_of(&dependency.status_id),
+            &tx.links(&dependency.id)?,
+        ))
+    })
+}
+
+fn dependencies_matching(
+    tx: &dyn Tx,
+    loaded: &Loaded,
+    ticket_id: &str,
+    mut is_kept: impl FnMut(&TicketRow) -> Result<bool>,
+) -> Result<Vec<String>> {
     let mut open = Vec::new();
     for id in tx.dependencies(ticket_id)? {
         if let Some(dependency) = tx.ticket(&id)?
             && dependency.deleted_at.is_none()
             && !loaded.category_of(&dependency.status_id).is_closed()
+            && is_kept(&dependency)?
         {
             open.push(key_of(tx, &dependency)?);
         }
@@ -70,9 +93,9 @@ pub(crate) fn open_dependencies(tx: &dyn Tx, loaded: &Loaded, ticket_id: &str) -
     Ok(open)
 }
 
-/// Why a ticket may not start yet: a dependency still open or a block by hand; `None` when it may.
+/// Why a ticket may not start yet: a dependency that holds it back or a block by hand; `None` when it may.
 pub(crate) fn why_blocked(tx: &dyn Tx, loaded: &Loaded, ticket: &TicketRow) -> Result<Option<String>> {
-    let open = open_dependencies(tx, loaded, &ticket.id)?;
+    let open = dependencies_holding_start(tx, loaded, &ticket.id)?;
     Ok(if !open.is_empty() {
         Some(format!("waits for {}", open.join(", ")))
     } else if ticket.blocked_manual {
@@ -268,6 +291,17 @@ impl Workspace {
             && let Some(why) = why_blocked(tx, loaded, ticket)?
         {
             return Err(Error::Blocked(format!("{} is blocked: {why}", key_of(tx, ticket)?)));
+        }
+        // Work stacked on a dependency still in progress is not done before it: a person may force it.
+        if enters(Category::Done) && !(force && ctx.is_human()) {
+            let open = open_dependencies(tx, loaded, &ticket.id)?;
+            if !open.is_empty() {
+                return Err(Error::Blocked(format!(
+                    "{} waits for {} to be done first",
+                    key_of(tx, ticket)?,
+                    open.join(", ")
+                )));
+            }
         }
         let needs_dor = enters(Category::Ready)
             || (enters(Category::InProgress) && from != Category::Ready)

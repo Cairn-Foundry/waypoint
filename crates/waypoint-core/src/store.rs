@@ -97,7 +97,8 @@ pub struct TicketListRow {
     pub criteria_total: u32,
     pub subtasks_done: u32,
     pub subtasks_total: u32,
-    /// Dependencies not yet closed.
+    /// Dependencies that hold back the start of the ticket: not yet closed, and not in progress with a
+    /// merge request (`rules::is_stacked_dependency`).
     pub open_dependencies: u32,
     pub assignee_ids: Vec<String>,
     pub label_ids: Vec<String>,

@@ -19,6 +19,12 @@ pub(crate) struct SqliteTx<'a> {
     pub conn: &'a rusqlite::Transaction<'a>,
 }
 
+/// A dependency `dt` (status `ds`) that holds back the start of its dependent: open, and not stacked
+/// on, as `waypoint_core::rules::is_stacked_dependency` defines it (in progress with a merge request).
+const HOLDS_START_SQL: &str = "dt.deleted_at IS NULL AND ds.category NOT IN ('done', 'cancelled')
+    AND NOT (ds.category = 'in_progress'
+      AND EXISTS (SELECT 1 FROM link dl WHERE dl.ticket_id = dt.id AND dl.kind = 'merge_request'))";
+
 fn json_text(value: &Value) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "null".into())
 }
@@ -521,13 +527,15 @@ impl Tx for SqliteTx<'_> {
 
     fn claim(&mut self, ticket_id: &str, status_id: &str, position: &str, now: &str) -> Result<bool> {
         let changed = self.run(
-            "UPDATE ticket SET status_id = ?2, position = ?4, status_changed_at = ?3, updated_at = ?3,
+            &format!(
+                "UPDATE ticket SET status_id = ?2, position = ?4, status_changed_at = ?3, updated_at = ?3,
                started_at = coalesce(started_at, ?3)
              WHERE id = ?1 AND deleted_at IS NULL AND blocked_manual = 0
                AND status_id IN (SELECT id FROM status WHERE category = 'ready')
                AND NOT EXISTS (
                  SELECT 1 FROM dependency d JOIN ticket dt ON dt.id = d.depends_on_id JOIN status ds ON ds.id = dt.status_id
-                 WHERE d.ticket_id = ?1 AND dt.deleted_at IS NULL AND ds.category NOT IN ('done', 'cancelled'))",
+                 WHERE d.ticket_id = ?1 AND {HOLDS_START_SQL})"
+            ),
             params![ticket_id, status_id, now, position],
         )?;
         Ok(changed == 1)
@@ -546,7 +554,7 @@ impl Tx for SqliteTx<'_> {
                (SELECT count(*) FROM checklist_item c WHERE c.ticket_id = t.id AND c.kind = 'subtask' AND c.checked = 1),
                (SELECT count(*) FROM checklist_item c WHERE c.ticket_id = t.id AND c.kind = 'subtask'),
                (SELECT count(*) FROM dependency d JOIN ticket dt ON dt.id = d.depends_on_id JOIN status ds ON ds.id = dt.status_id
-                  WHERE d.ticket_id = t.id AND dt.deleted_at IS NULL AND ds.category NOT IN ('done', 'cancelled')),
+                  WHERE d.ticket_id = t.id AND {HOLDS_START_SQL}),
                (SELECT group_concat(a.actor_id) FROM ticket_assignee a WHERE a.ticket_id = t.id),
                (SELECT group_concat(l.label_id) FROM ticket_label l WHERE l.ticket_id = t.id)
              FROM ticket t JOIN status s ON s.id = t.status_id LEFT JOIN project p ON p.id = t.project_id WHERE 1 = 1"

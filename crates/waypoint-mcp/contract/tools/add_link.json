@@ -17,13 +17,17 @@
         "description": "An http or https URL."
       },
       "kind": {
-        "type": "string",
+        "type": [
+          "string",
+          "null"
+        ],
         "enum": [
           "merge_request",
           "document",
-          "other"
+          "other",
+          null
         ],
-        "description": "merge_request (also for a pull request), document or other."
+        "description": "merge_request (also for a pull request), document or other. Left out, it is read from the URL:\na merge or pull request URL is a merge_request, any other one is other."
       },
       "title": {
         "type": [
@@ -34,8 +38,7 @@
     },
     "required": [
       "key",
-      "url",
-      "kind"
+      "url"
     ]
   },
   "outputSchema": {

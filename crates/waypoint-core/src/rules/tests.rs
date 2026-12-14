@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use serde_json::json;
-use waypoint_api::{CustomField, DorRule, DorSettings, FieldType, SelectOption};
+use waypoint_api::{CustomField, DorRule, DorSettings, FieldType, Link, LinkKind, SelectOption};
 
 use super::*;
 
@@ -188,6 +188,24 @@ fn detects_dependency_cycles() {
     assert!(creates_cycle(&edges, "a", "a"));
     assert!(!creates_cycle(&edges, "a", "c"));
     assert!(!creates_cycle(&edges, "d", "a"));
+}
+
+#[test]
+fn lets_work_stack_on_a_dependency_in_progress_with_a_merge_request_only() {
+    let link = |kind: LinkKind| Link {
+        id: "l1".into(),
+        kind,
+        url: "https://git.example.com/demo/1".into(),
+        title: String::new(),
+    };
+    let merge_request = [link(LinkKind::MergeRequest)];
+    assert!(is_stacked_dependency(Category::InProgress, &merge_request));
+    assert!(!is_stacked_dependency(
+        Category::InProgress,
+        &[link(LinkKind::Document)]
+    ));
+    assert!(!is_stacked_dependency(Category::InProgress, &[]));
+    assert!(!is_stacked_dependency(Category::Ready, &merge_request));
 }
 
 #[test]

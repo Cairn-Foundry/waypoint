@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use chrono::Duration;
 use serde_json::json;
-use waypoint_api::{Category, DorRule, ErrorCode, NewTicket, TicketFilter, TicketPatch};
+use waypoint_api::{Category, DorRule, ErrorCode, LinkKind, NewTicket, TicketFilter, TicketPatch};
 use waypoint_core::{Error, Workspace};
 
 use super::{code, empty_patch, project, ready_ticket, ticket, timed, workspace};
@@ -683,4 +683,81 @@ fn only_an_administrator_or_the_person_removes_an_assignee() {
         .expect("joins");
     ws.release_ticket(&me, "DEMO-2", None).expect("an administrator leaves");
     assert_eq!(handles("DEMO-2"), ["alex-example"]);
+}
+
+#[test]
+fn work_stacks_on_a_dependency_in_progress_with_a_merge_request_and_finishes_after_it() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    let agent = ws.ensure_agent("demo-agent").expect("agent");
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Parent"), ready_ticket("Stacked")])
+        .expect("tickets");
+    for key in ["DEMO-1", "DEMO-2"] {
+        ws.set_status(&me, key, "Ready", false, None).expect("ready");
+    }
+    ws.add_dependency(&me, "DEMO-2", "DEMO-1").expect("dependency");
+    ws.claim_ticket(&agent, "DEMO-1").expect("parent claimed");
+
+    // In progress without a merge request, the parent still holds the stacked ticket back.
+    assert_eq!(
+        code(ws.claim_ticket(&agent, "DEMO-2").expect_err("no merge request yet")),
+        ErrorCode::Blocked
+    );
+    ws.add_link(
+        &me,
+        "DEMO-1",
+        "https://git.example.com/demo/1",
+        LinkKind::Document,
+        None,
+    )
+    .expect("document");
+    assert!(
+        ws.get_ticket("DEMO-2").expect("ticket").is_blocked,
+        "a document is not a merge request"
+    );
+
+    ws.add_link(
+        &me,
+        "DEMO-1",
+        "https://git.example.com/demo/-/merge_requests/1",
+        LinkKind::MergeRequest,
+        None,
+    )
+    .expect("merge request");
+    let stacked = ws.get_ticket("DEMO-2").expect("ticket");
+    assert!(!stacked.is_blocked, "startable once its parent has a merge request");
+    let listed = ws
+        .list_tickets(&TicketFilter {
+            blocked: Some(false),
+            ..TicketFilter::default()
+        })
+        .expect("list");
+    assert!(listed.items.iter().any(|t| t.key == "DEMO-2"), "offered as unblocked");
+    assert_eq!(
+        ws.claim_ticket(&agent, "DEMO-2").expect("claim").category,
+        Category::InProgress
+    );
+
+    // It is not done before its parent, unless a person forces it.
+    match ws.set_status(&agent, "DEMO-2", "Done", true, None) {
+        Err(Error::Blocked(message)) => assert!(message.contains("waits for DEMO-1"), "{message}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    ws.set_status(&me, "DEMO-1", "Done", false, None).expect("parent done");
+    ws.set_status(&agent, "DEMO-2", "Done", false, None)
+        .expect("stacked done");
+}
+
+#[test]
+fn a_person_may_force_a_stacked_ticket_done_before_its_parent() {
+    let (ws, me) = workspace();
+    project(&ws, &me, "DEMO", false);
+    ws.create_tickets(&me, "DEMO", vec![ready_ticket("Parent"), ready_ticket("Stacked")])
+        .expect("tickets");
+    ws.add_dependency(&me, "DEMO-2", "DEMO-1").expect("dependency");
+    assert_eq!(
+        code(ws.set_status(&me, "DEMO-2", "Done", false, None).expect_err("unforced")),
+        ErrorCode::Blocked
+    );
+    ws.set_status(&me, "DEMO-2", "Done", true, None).expect("forced");
 }

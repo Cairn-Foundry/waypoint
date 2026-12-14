@@ -11,7 +11,7 @@ use waypoint_api::{Category, Comment, Page, Ticket, TicketFilter, TicketRef, Tic
 use super::{DEFAULT_PAGE, MAX_PAGE};
 use crate::rules::is_ticket_stale;
 use crate::service::milestones::resolve_milestone;
-use crate::service::tickets::{dor_for, key_of, open_dependencies};
+use crate::service::tickets::{dependencies_holding_start, dor_for, key_of};
 use crate::service::{find_project, find_ticket, find_ticket_any};
 use crate::store::{TicketListRow, TicketQuery, Tx};
 use crate::{Error, Loaded, Result, Workspace, actor_ref};
@@ -34,7 +34,7 @@ impl Workspace {
                 None => None,
             };
             let category = loaded.category_of(&row.status_id);
-            let open = open_dependencies(tx, &loaded, &row.id)?;
+            let open = dependencies_holding_start(tx, &loaded, &row.id)?;
             let reference = |tx: &dyn Tx, id: &str| -> Result<Option<TicketRef>> {
                 Ok(match tx.ticket(id)? {
                     Some(t) if t.deleted_at.is_none() => Some(TicketRef {

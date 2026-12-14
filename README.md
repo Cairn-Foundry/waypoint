@@ -133,7 +133,7 @@ every day (`VACUUM INTO`) into `backups/` next to the workspace; the seven most 
 | Ticket | `DEMO-12`: a type, a status, a priority, a description in markdown, acceptance criteria, subtasks, dependencies, links, custom fields, assignees |
 | Status | Renamable, in one of six fixed categories: triage, draft, ready, in progress, done, cancelled |
 | Definition of Ready | The rules a ticket meets before ready: a project, a description, an acceptance criterion, a target repository, and the optional ones you turn on |
-| Blocked | A flag, not a status: set by hand, or while a dependency is not closed |
+| Blocked | A flag, not a status: set by hand, or while a dependency is not closed. A dependency in progress with a merge request no longer blocks the start, so work can stack on its branch; the ticket still waits for it to be closed before it can be done |
 
 The configuration is global and never per project: you can add a "Testing" status in progress, a
 custom field, a type with its description template, and every project gets it.

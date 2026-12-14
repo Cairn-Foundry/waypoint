@@ -4,7 +4,7 @@
 //! The handler of each tool: its arguments into a core call, the answer into a readable view.
 
 use serde_json::Value;
-use waypoint_api::{CaptureInput, TicketFilter};
+use waypoint_api::{CaptureInput, LinkKind, TicketFilter};
 use waypoint_core::{ActorCtx, Result, Workspace};
 
 use super::{
@@ -208,9 +208,25 @@ pub(super) fn set_checklist_item(ws: &Workspace, ctx: &ActorCtx, arguments: Valu
 
 pub(super) fn add_link(ws: &Workspace, ctx: &ActorCtx, arguments: Value) -> Result<Answer> {
     let p: AddLinkParams = params(arguments)?;
+    let kind = p.kind.unwrap_or_else(|| link_kind_of(&p.url));
     ticket(
         ws,
-        ws.add_link(ctx, &p.key, &p.url, p.kind, p.title.as_deref())?,
+        ws.add_link(ctx, &p.key, &p.url, kind, p.title.as_deref())?,
         "link added",
     )
+}
+
+/// The kind of a link given without one, read from its URL: the path of a GitLab merge request or a
+/// GitHub, Gitea or Bitbucket pull request names a merge request; any other link is other.
+pub(crate) fn link_kind_of(url: &str) -> LinkKind {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let is_merge_request =
+        path.split('/').collect::<Vec<_>>().windows(2).any(|pair| {
+            matches!(pair[0], "merge_requests" | "pull" | "pulls" | "pull-requests") && !pair[1].is_empty()
+        });
+    if is_merge_request {
+        LinkKind::MergeRequest
+    } else {
+        LinkKind::Other
+    }
 }

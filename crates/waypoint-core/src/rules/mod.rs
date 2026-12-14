@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::Value;
-use waypoint_api::{Category, CustomField, DorCheck, DorReport, DorRule, DorSettings, FieldType};
+use waypoint_api::{Category, CustomField, DorCheck, DorReport, DorRule, DorSettings, FieldType, Link, LinkKind};
 
 pub mod position;
 
@@ -199,6 +199,13 @@ pub fn creates_cycle(edges: &[(String, String)], ticket: &str, depends_on: &str)
         }
     }
     false
+}
+
+/// True when a dependency, in `category` with `links`, is far enough along for the work that depends on
+/// it to start on top of it: in progress with a merge request, as stacked merge requests are. The
+/// SQLite store holds the same rule in SQL (`HOLDS_START_SQL`).
+pub fn is_stacked_dependency(category: Category, links: &[Link]) -> bool {
+    category == Category::InProgress && links.iter().any(|link| link.kind == LinkKind::MergeRequest)
 }
 
 pub fn parse_time(time: &str) -> Option<DateTime<Utc>> {

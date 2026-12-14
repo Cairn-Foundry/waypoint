@@ -286,6 +286,13 @@ fn an_unknown_field_is_refused_not_ignored() {
     assert_eq!(update["fields"][0]["field"], "labels", "{update}");
     let capture = session.err("capture", json!({ "title": "Idea", "projet": "DEMO" }));
     assert_eq!(capture["fields"][0]["field"], "projet", "{capture}");
+    // The refusal names the accepted fields, for a client that called without the schema.
+    let wrong_name = session.err("get_ticket", json!({ "ticket": "DEMO-1" }));
+    assert_eq!(wrong_name["fields"][0]["field"], "ticket", "{wrong_name}");
+    assert_eq!(
+        wrong_name["fields"][0]["message"], "unknown field; accepted fields: key",
+        "{wrong_name}"
+    );
     let tools = session.rpc("tools/list", json!({}));
     let capture_tool = tools["result"]["tools"]
         .as_array()
@@ -393,6 +400,34 @@ fn an_agent_reads_takes_comments_checks_links_and_moves_a_ticket() {
     assert_eq!(commented["comments"][0]["author_kind"], "agent");
     let linked = session.ok("add_link", json!({ "key": "DEMO-1", "url": "https://git.example.com/demo/game/merge_requests/1", "kind": "merge_request", "title": "MR 1" }));
     assert_eq!(linked["links"][0]["kind"], "merge_request");
+    // Without a kind, the URL tells it.
+    let inferred = session.ok(
+        "add_link",
+        json!({ "key": "DEMO-1", "url": "https://github.com/demo/game/pull/7" }),
+    );
+    let kind_of = |url: &str| {
+        inferred["links"]
+            .as_array()
+            .expect("links")
+            .iter()
+            .find(|link| link["url"] == url)
+            .map(|link| link["kind"].clone())
+    };
+    assert_eq!(
+        kind_of("https://github.com/demo/game/pull/7"),
+        Some(json!("merge_request"))
+    );
+    let other = session.ok(
+        "add_link",
+        json!({ "key": "DEMO-1", "url": "https://docs.example.com/spec" }),
+    );
+    let other_kind = other["links"]
+        .as_array()
+        .expect("links")
+        .iter()
+        .find(|link| link["url"] == "https://docs.example.com/spec")
+        .map(|link| link["kind"].clone());
+    assert_eq!(other_kind, Some(json!("other")));
     assert_eq!(
         session.err(
             "add_link",

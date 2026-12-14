@@ -165,8 +165,9 @@ pub struct AddLinkParams {
     pub key: String,
     /// An http or https URL.
     pub url: String,
-    /// merge_request (also for a pull request), document or other.
-    pub kind: LinkKind,
+    /// merge_request (also for a pull request), document or other. Left out, it is read from the URL:
+    /// a merge or pull request URL is a merge_request, any other one is other.
+    pub kind: Option<LinkKind>,
     pub title: Option<String>,
 }
 
@@ -425,8 +426,13 @@ fn unknown_fields(value: &Value, schema: &Value, path: &str, found: &mut Vec<way
                 };
                 match properties.get(key) {
                     Some(child_schema) => unknown_fields(child, child_schema, &child_path, found),
+                    // The accepted names go with the refusal: a client that deferred the schema of the tool
+                    // corrects its call from the message alone, without loading it first.
                     None if is_closed => {
-                        found.push(issue(child_path, "unknown field: see the input schema of this tool"));
+                        let mut accepted: Vec<&str> = properties.keys().map(String::as_str).collect();
+                        accepted.sort_unstable();
+                        let message = format!("unknown field; accepted fields: {}", accepted.join(", "));
+                        found.push(issue(child_path, &message));
                     }
                     None => {}
                 }
